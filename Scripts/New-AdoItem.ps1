@@ -245,14 +245,14 @@ if ($PSBoundParameters.ContainsKey('FromCard')) {
     }
     $cardTypes = Get-P20WorkItemTypes -Config $cfgCard
     $cardFolders = Get-PromptFolders
-    $found = @()
-    $isId = $false
     . (Join-Path $PSScriptRoot 'Move-CardFolder.ps1')
-    foreach ($folder in @($cardFolders.Current, (Get-P20BacklogFolder -Folders $cardFolders), $cardFolders.Archive)) {
-        $resolved = Resolve-P20CardArgument -Argument $FromCard -Folder $folder -WorkItemTypes $cardTypes
-        $isId = $resolved.IsId
-        $found = @($resolved.Match | Where-Object { $_.Name -like '*.md' })
-        if ($found.Count -gt 0) { break }
+    $walk = Resolve-P20CardInFolders -Argument $FromCard -Folders @($cardFolders.Current, (Get-P20BacklogFolder -Folders $cardFolders), $cardFolders.Archive) -WorkItemTypes $cardTypes
+    $resolved = $walk.Resolved
+    $isId = $resolved.IsId
+    $found = @($walk.Found)
+    if ($resolved.UnknownRepo) {
+        Write-P20UnknownRepositoryRefusal -Result $resolved -Argument $FromCard -Command 'NewItem'
+        exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
     }
     if ($found.Count -eq 0) {
         $said = "No card matching '$FromCard' in current/, backlog/ or archive/."
@@ -261,8 +261,8 @@ if ($PSBoundParameters.ContainsKey('FromCard')) {
         exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
     }
     if ($found.Count -gt 1) {
-        Write-CliError -Message "'$FromCard' matches $($found.Count) cards: $((@($found | ForEach-Object { $_.Name })) -join ', ')." `
-            -Hint 'Pass the full file name of the one you mean.'
+        Write-CliError -Message "'$FromCard' matches $($found.Count) cards: $(Format-P20CardMatchList -Result $resolved -Match $found)." `
+            -Hint (Get-P20RepositoryHint -Result $resolved -Command 'NewItem' -Default 'Pass the full file name of the one you mean.')
         exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
     }
     $cardPath = $found[0].FullName

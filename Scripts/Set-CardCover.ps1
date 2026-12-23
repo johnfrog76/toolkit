@@ -174,16 +174,16 @@ $cardFolders = @($folders.Current, (Get-P20BacklogFolder -Folders $folders), $fo
 
 # current/ first, then backlog/, then archive/. The one rule for "what did they mean?" is
 # Resolve-P20CardArgument: an id is never a partial name.
-$found = @()
-$isId = $false
-foreach ($folder in $cardFolders) {
-    # -AllowPath: a card's full path is that card, whichever Space is active.
-    $resolved = Resolve-P20CardArgument -Argument $Card -Folder $folder -WorkItemTypes $types -AllowPath -PromptsRoot $promptsRoot
-    $isId = $resolved.IsId
-    $found = @($resolved.Match | Where-Object { $_.Name -like '*.md' })
-    if ($found.Count -gt 0) { break }
-}
+# -AllowPath: a card's full path is that card, whichever Space is active.
+$walk = Resolve-P20CardInFolders -Argument $Card -Folders $cardFolders -WorkItemTypes $types -AllowPath -PromptsRoot $promptsRoot
+$resolved = $walk.Resolved
+$isId = $resolved.IsId
+$found = @($walk.Found)
 
+if ($resolved.UnknownRepo) {
+    Write-P20UnknownRepositoryRefusal -Result $resolved -Argument $Card -Command 'Cover'
+    exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
+}
 if ($found.Count -eq 0) {
     if ($isId) {
         Write-CliError -Message "No card with id '$Card' in current/, backlog/ or archive/." `
@@ -196,10 +196,8 @@ if ($found.Count -eq 0) {
     exit 2  # stated refusal
 }
 if ($found.Count -gt 1) {
-    Write-Host "Matches for '$Card':" -ForegroundColor Yellow
-    $found | ForEach-Object { Write-Host "  $($_.Name)" }
-    Write-CliError -Message "'$Card' matches $($found.Count) cards." `
-        -Hint "Pass the full filename of the one you mean."
+    Write-CliError -Message "'$Card' matches $($found.Count) cards: $(Format-P20CardMatchList -Result $resolved -Match $found)." `
+        -Hint (Get-P20RepositoryHint -Result $resolved -Command 'Cover' -Default "Pass the full filename of the one you mean.")
     exit 2  # stated refusal
 }
 

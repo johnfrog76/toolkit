@@ -206,6 +206,10 @@ if ($Card) {
     foreach ($pair in $cardFolders) {
         if (-not $pair[1]) { continue }
         $found = Resolve-P20CardArgument -Argument $Card -Folder @($pair[1]) -WorkItemTypes $types -PromptsRoot $linkRoot
+        if ($found.UnknownRepo) {
+            Write-P20UnknownRepositoryRefusal -Result $found -Argument $Card -Command 'Releases'
+            exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
+        }
         if ($found.Fuzzy) { $fuzzy = $true }
         foreach ($m in @($found.Match)) { if ($m) { $only += ($pair[0] + '/' + [string]$m.Name) } }
     }

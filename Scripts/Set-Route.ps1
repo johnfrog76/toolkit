@@ -266,6 +266,10 @@ if ($cardMode) {
     $types = Get-P20WorkItemTypes -Config $cfg
     $resolved = Resolve-P20CardArgument -Argument ([string]$Number).Trim() -Folder $currentDir -WorkItemTypes $types
     $found = @($resolved.Match | Where-Object { $_.Name -like '*.md' })
+    if ($resolved.UnknownRepo) {
+        Write-P20UnknownRepositoryRefusal -Result $resolved -Argument $Number -Command 'Route'
+        exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
+    }
     if ($found.Count -eq 0) {
         if ($resolved.IsId) {
             Write-CliError -Message "No card with id '$Number' in current/." `
@@ -277,9 +281,8 @@ if ($cardMode) {
         exit 2
     }
     if ($found.Count -gt 1) {
-        Write-Host "Matches for '$Number':" -ForegroundColor Yellow
-        $found | ForEach-Object { Write-Host "  $($_.Name)" }
-        Write-CliError -Message "'$Number' matches $($found.Count) cards in current/." -Hint 'Pass the full filename of the one you mean.'
+        Write-CliError -Message "'$Number' matches $($found.Count) cards in current/: $(Format-P20CardMatchList -Result $resolved -Match $found)." `
+            -Hint (Get-P20RepositoryHint -Result $resolved -Command 'Route' -Default 'Pass the full filename of the one you mean.')
         exit 2
     }
     if ($resolved.Fuzzy) {
