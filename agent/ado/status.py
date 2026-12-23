@@ -30,7 +30,7 @@ from ..core.config import (
 )
 from ..core.consts import folder_current
 from ..core.git_history import folder_changes
-from ..core.parsers import _parse_status_metadata, card_id, status_sort_key
+from ..core.parsers import _parse_status_metadata, card_id, is_backup_file, status_sort_key
 from ..core.tier import _resolve_tier
 from .accounting import _gh_json, space_entry
 
@@ -272,7 +272,7 @@ async def get_status(space: str = ""):
     days = await asyncio.to_thread(folder_changes, space_dir, [d.name for d in folders]) or {}
 
     for f in files:
-        if f.name.startswith("."):
+        if f.name.startswith(".") or is_backup_file(f.name):
             continue
         content = f.read_text(encoding="utf-8-sig", errors="replace")
         meta = _parse_status_metadata(content, type_names, folder=f.parent.name)
