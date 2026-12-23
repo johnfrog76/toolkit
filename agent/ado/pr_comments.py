@@ -15,7 +15,7 @@ the reply box of an open thread.
 
 This module writes NO card. The reply a person posts goes through the bridge
 as ``ReplyPR``, which posts to the tracker and fills the card's ``Reply:``
-slot through ``Write-CardText`` -- one writer, the CLI's. The native ``save``
+slot and ``Posted:`` line through ``Write-CardText`` -- one writer, the CLI's. The native ``save``
 route that used to do the same from Python was retired as the second
 writer it was.
 """
@@ -29,7 +29,7 @@ from pydantic import BaseModel
 
 from ..core import log_writer, model
 from ..core.config import AGENTIC_DIR, PROMPT_SUFFIX, file_in_folder, hub_files, hub_root, resolve_dirs
-from ..core.consts import token_pr_review_heading
+from ..core.consts import token_posted, token_pr_review_heading
 from .design import _inside
 
 api = APIRouter()
@@ -222,7 +222,19 @@ def _parse_pr_comments(content: str) -> tuple[int, int, list[dict]]:
         if rpm:
             reply = rpm.group(1).strip()
 
-        is_open = (decision == _OPEN_DECISION) or (not reply)
+        # A block with a Posted: line is resolved once that line has a value --
+        # a reply drafted in the file is not yet with the tracker. A block
+        # without one (a card from before) reads as it always did.
+        # The block ends where the CLI's writer says it does: the next heading,
+        # a rule or a section heading -- a later section's Posted: is not its.
+        body = block.partition("\n")[2]
+        end = re.search(r"^(?:###\s|---\s*$|## )", body, re.MULTILINE)
+        own = body[: end.start()] if end else body
+        posted = re.search(r"^" + re.escape(token_posted()) + r"(.*)$", own, re.MULTILINE)
+        if posted:
+            is_open = not posted.group(1).strip()
+        else:
+            is_open = (decision == _OPEN_DECISION) or (not reply)
 
         comments.append(
             {

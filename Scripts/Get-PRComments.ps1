@@ -1006,6 +1006,7 @@ try {
             }
             $md += "Decision: take / reject / modify"
             $md += "Reply: "
+            $md += "$($script:Consts.tokens.posted) "
             $md += ""
             $md += "---"
             $md += ""

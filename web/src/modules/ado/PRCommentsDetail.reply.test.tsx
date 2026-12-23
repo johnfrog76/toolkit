@@ -3,6 +3,7 @@ import { MemoryRouter, Route, Routes } from "react-router";
 import {
   NO_STATUS_CHANGE_LABEL,
   PRCommentsDetail,
+  resolveStatusFor,
   REPLY_STATUSES,
   replyStatusesFor,
   statusFor,
@@ -63,7 +64,10 @@ const TRIAGED = {
   reply: "Renamed in 1234567.",
 };
 
-function mount(opts: { hideGuide?: boolean } = { hideGuide: true }) {
+function mount(
+  opts: { hideGuide?: boolean } = { hideGuide: true },
+  comments: DetailResponse["comments"] = [OPEN, TRIAGED],
+) {
   answer.data = {
     file: "Task1-card.prompt.md",
     title: "The card",
@@ -71,7 +75,7 @@ function mount(opts: { hideGuide?: boolean } = { hideGuide: true }) {
     round_num: 1,
     open_count: 2,
     total_count: 2,
-    comments: [OPEN, TRIAGED],
+    comments,
   };
   return render(
     <MemoryRouter initialEntries={["/pr-comments/Task1-card.prompt.md"]}>
@@ -275,9 +279,9 @@ describe("the reply box", () => {
       expect(guide).toContain(control);
       expect(screen.getByRole("button", { name: new RegExp(control, "i") })).toBeTruthy();
     }
-    // Resolve is never drawn for a card read from real data, so the how-to does not name it.
-    expect(guide).not.toMatch(/click \*\*Resolve|click Resolve/);
-    expect(guide).toContain('ReplyPR <pr> <thread> -Reply "..." [-Status <status>]');
+    // Resolve is drawn for a triaged thread whose reply is not posted, and the how-to says so.
+    expect(guide).toContain("click **Resolve**");
+    expect(guide).toContain('ReplyPR <pr> <thread> [-Reply "..."] [-Status <status>]');
   });
 
   it("the agent's typed decline is shown as its own sentence", async () => {
@@ -370,5 +374,72 @@ describe("the page heading", () => {
   it("the card's title is the level-one heading", () => {
     mount();
     expect(screen.getByRole("heading", { level: 1, name: "The card" })).toBeTruthy();
+  });
+});
+
+describe("Resolve posts a reply triaged in the file", () => {
+  it.each([
+    ["ado", "take", "fixed"],
+    ["ado", "reject", "wontFix"],
+    ["ado", "modify", "fixed"],
+    ["github", "take", "fixed"],
+    ["github", "reject", "closed"],
+    ["github", "modify", "fixed"],
+  ] as const)(
+    "on %s a %s thread posts its drafted reply with status %s",
+    async (tracker, decision, status) => {
+      env.tracker = tracker;
+      runCommand.mockReturnValue({ unwrap: () => Promise.resolve({ status: "success" }) });
+      mount({ hideGuide: true }, [{ ...TRIAGED, decision }]);
+      fireEvent.click(screen.getByRole("button", { name: /resolve/i }));
+      await waitFor(() => expect(runCommand).toHaveBeenCalledTimes(1));
+      expect(runCommand).toHaveBeenCalledWith({
+        name: "ReplyPR",
+        params: ["77", "5000003", "-Reply", "Renamed in 1234567.", "-Status", status],
+      });
+    },
+  );
+
+  it.each([
+    ["take \u2014 rename and simplify", "fixed"],
+    ["take (deferred to the next round)", "fixed"],
+    ["**take** (engineer accepted the change)", "fixed"],
+    ["Taking it", "fixed"],
+    ["modified, kept the old name", "fixed"],
+    ["reject (build noise, not ours)", "wontFix"],
+    ["_Rejected_ as noise", "wontFix"],
+    ["rejecting", "wontFix"],
+    ["something else entirely", "fixed"],
+  ])("an annotated decision %j resolves with %s on Azure DevOps", (decision, status) => {
+    expect(resolveStatusFor(decision, "ado")).toBe(status);
+  });
+
+  it("an annotated reject is closed on GitHub, and no decision ever sends active or no status", () => {
+    expect(resolveStatusFor("reject (build noise)", "github")).toBe("closed");
+    for (const d of ["take (x)", "**reject** (x)", "modify - x", "taking", "", "?"]) {
+      for (const t of ["ado", "github"]) {
+        expect(["fixed", "wontFix", "closed"]).toContain(resolveStatusFor(d, t));
+      }
+    }
+  });
+
+  it("an annotated decision posts through Resolve with its status", async () => {
+    runCommand.mockReturnValue({ unwrap: () => Promise.resolve({ status: "success" }) });
+    mount({ hideGuide: true }, [{ ...TRIAGED, decision: "**reject** (build noise)" }]);
+    fireEvent.click(screen.getByRole("button", { name: /resolve/i }));
+    await waitFor(() => expect(runCommand).toHaveBeenCalledTimes(1));
+    expect(runCommand.mock.calls[0][0].params.slice(-2)).toEqual(["-Status", "wontFix"]);
+  });
+
+  it("a triaged thread whose reply was posted is resolved and offers no Resolve", () => {
+    mount({ hideGuide: true }, [{ ...TRIAGED, is_open: false }]);
+    expect(screen.queryByRole("button", { name: /resolve/i })).toBeNull();
+    expect(screen.getByText("Resolved")).toBeTruthy();
+  });
+
+  it("a triaged thread not yet posted reads Triaged, with Resolve", () => {
+    mount({ hideGuide: true }, [TRIAGED]);
+    expect(screen.getByText("Triaged")).toBeTruthy();
+    expect(screen.getByRole("button", { name: /resolve/i })).toBeTruthy();
   });
 });

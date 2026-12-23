@@ -120,6 +120,8 @@ export const TOKENS = consts.tokens as {
   tags: string;
   /** The words in the bullet Land writes between the pull request's number and the base branch. */
   squashPhrase: string;
+  /** The line under a review thread's `Reply:` that ReplyPR fills with the day it posted the reply. */
+  posted: string;
 };
 
 /** The folders a card lives in -- in play, done, planned -- the Space's folder for its pictures, and its folder of release orders
