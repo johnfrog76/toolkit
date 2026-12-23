@@ -185,15 +185,13 @@ wraps GitHub milestones"
 
 **Issue:** [#781](https://github.com/johnfrog76/toolkit/issues/781)
 
-### A lightweight tag ends a release's milestone window at its commit
+### Two release tags on one commit share one moment
 
-**What you see:** On Team Agile's Releases tab, and in `Releases`, each shipped release lists the GitHub
-milestones reached in its window, which ends at the moment its tag was cut. A lightweight tag (`git tag
-v1.2.0`, no `-a`) records no moment of its own, so the window ends at the tagged commit's time instead. An
-issue closed after the release commit and before the tag was pushed then counts toward the next release, and
-a milestone whose last issue closed in that gap is listed under the next release. An annotated tag (`git tag
--a`) keeps the moment it was cut. A patch tagged on an older line after a newer release has a window of its
-own, by time: that is on purpose, and stays.
+**What you see:** On Team Agile's Releases tab, and in `Releases`, two release tags on one commit share one
+moment. With no dated `CHANGELOG.md` headings to tell them apart, the lower version takes the milestones
+reached in that window and the other shows none. The same happens when a later release is cut the same day as
+a lightweight one that has a dated heading: that release's day ends at the later tag's moment, so the later
+release lists no milestones, and the ones closed up to its commit sit under the release before it.
 
 **Where you meet it:** [Team Agile](modules/solitaire-agile.md#releases-what-shipped-read-from-git), "Releases:
 what shipped, read from git"

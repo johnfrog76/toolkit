@@ -276,7 +276,10 @@ foreach ($pair in $cardFolders) {
 }
 
 # -- Git: the release tags, each one's commits, and which card hashes are here --------
-$refs = Read-P20TagRefs -Root $root
+# Each tag's CHANGELOG.md is read once, for its notes and, where milestones are computed
+# (not -Card or -CardsOnly), for a lightweight tag's window end.
+$changelogCache = @{}
+$refs = Read-P20TagRefs -Root $root -Windows:(-not ([bool]$CardsOnly -or [bool]$Card)) -Cache $changelogCache
 $tags = @($refs.tags)
 $checkpoints = @($refs.checkpoints)
 $readStatus = New-P20ReleaseReadStatus
@@ -291,7 +294,7 @@ $fill = Invoke-P20ReleasesFill -Cards $cards -Tags $tags -FirstIn $firstIn -Know
 
 # -- Each release's page and notes, and the release in progress after the last tag ---
 foreach ($t in @($fill.tags)) {
-    $notes = Read-P20ReleaseNotes -Root $root -Tag ([string]$t.tag)
+    $notes = Read-P20ReleaseNotes -Root $root -Tag ([string]$t.tag) -Cache $changelogCache
     $t['url'] = Get-P20ReleaseUrl -Repo $read.repo -Tag ([string]$t.tag)
     $t['entries'] = $notes.entries
     $t['entriesLine'] = [string]$notes.line

@@ -2156,8 +2156,9 @@ milestone read is made, and the plans' and the releases' milestones come back em
   reached, and never listed.
 - **When**: its last issue's close, the latest `closed_at` of its issues.
 - **The window**: a release's runs from the moment the release tag before it **in time** was cut, not
-  included, to its own moment, included (each tag's `creatordate`, read with its day by the one
-  `for-each-ref`; a lightweight tag's is its commit's). The first release in time has no start. Windows go by
+  included, to its own moment, included (each tag's `creatordate`, read with its day and object type by the
+  one `for-each-ref`; a lightweight tag's own moment is its commit's, and its window
+  ends by its changelog heading, below). The first release in time has no start. Windows go by
   time, not by version, so a patch tagged on an older line after a newer release (`v1.0.1` cut after
   `v1.1.0`) has a window of its own and none overlaps: a milestone is listed under one release and **no
   other**, whatever its title says or a plan wrapped -- one reached earlier than planned is listed where it
@@ -2169,8 +2170,29 @@ milestone read is made, and the plans' and the releases' milestones come back em
   are git's, still show. The text says it once, under the releases rather than under each: `The GitHub
   milestones the releases reached were not read.`, then the reason on the next line. The tracker is not asked
   where there is no release tag.
-- **A lightweight tag's moment is its commit's**, so an issue closed after the release commit and before the tag
-  was cut counts toward the next release; see [Known gaps](../KNOWN-GAPS.md#a-lightweight-tag-ends-a-releases-milestone-window-at-its-commit).
+- **A lightweight tag's window end.** A lightweight tag (`git tag vx.y.z`) records no moment of its own, only
+  its commit's, and a release's issues are often closed after that commit merges. So its window ends at the
+  last second (23:59:59) of the day its release is dated in `CHANGELOG.md`: the `## [x.y.z] - yyyy-MM-dd`
+  heading of the tag's own version (`v1.2.0` and `1.2.0` are one release, in the tag and the heading;
+  `Get-P20ChangelogReleaseDay`), read from the tagged commit's tree (`git show refs/tags/<tag>:CHANGELOG.md`,
+  either line ending; a heading inside a fenced code block is not one). The day ends in **the offset the
+  tagged commit carries** (`-08:00`, `+05:30`; the one `Get-P20DayEnd` turns a day and an offset into a
+  moment), so it is the last second local to whoever cut the release, compared in UTC. The end is
+  **capped at the next tag's own moment**, taking tags in time order (its commit's time, or an annotated tag's
+  own), and is **never before its own commit**. So a same-day `v1.7.0` and `v1.7.1` on different commits each
+  keep the milestones closed up to their own end, and a lightweight end never passes a later tag
+  (`Set-P20TagWindowEnds`). A tag whose commit has no `CHANGELOG.md`, no heading for its version or a heading
+  whose date is not a day ends at its commit's time, as it always did. **An annotated tag keeps its own time**
+  (`%(objecttype)` is `tag`), and its heading is not read. The GitHub Release's publish time is not used: it
+  is GitHub's alone and can lag the cut. Two tags on one commit share one moment, so the lower version's
+  window ends there and the other's runs on to its own end; with no headings the lower version takes every
+  milestone and the other's window is empty. So does a later tag cut the same day as a capped lightweight
+  release, when it is annotated or has no heading of its own: the release before it keeps the milestones
+  closed up to the later tag's moment, and the later one lists none. Two windows with the same end keep the
+  tags' own time order, so a patch tagged later the same day keeps a window of its own
+  ([Known gaps](../KNOWN-GAPS.md#two-release-tags-on-one-commit-share-one-moment)).
+  Each tag's `CHANGELOG.md` is one `git show` however many readers want it (the window and the release's
+  notes share it), and `-Card` and `-CardsOnly`, which compute no milestone, read none for a window.
 
 `Tests/fixtures/rituals/release-timeline.json`'s `shippedGroups` holds the groups -- three releases, a card in
 each group, a card carried into a release and out of the next, a plan passed over, a card shipped early, one
@@ -2178,8 +2200,12 @@ shipped and left open, one dropped with nothing to ship, a card's two rounds, a 
 releases whose planned cards are each in no group (shipped earlier, archived with nothing to ship, both) -- and
 its `reachedMilestones` the windows: a milestone reached before the first tag, one by its last close, one
 reached earlier than planned, one in a patch's window, one at a tag's very moment, one after the newest tag,
-one still open and one with no issues; and the tracker unread. Both are asserted by `tkTestToolkit -Releases`
-and by `Tests/test_ritual_releases.py`.
+one still open and one with no issues; and the tracker unread; and its `reachedMilestones.windowEnds` where a
+window ends: a lightweight tag with a dated heading (CRLF, and the tag's other spelling), with none, with a
+heading for another version, with no changelog at its commit, one inside a code fence, an annotated tag whose
+heading is ignored, a heading dated before its commit, a date that is not a day, a same-day pair on different
+commits, a day-end that would pass a later tag, commits at `-08:00`, `+02:00`, `+05:30` and on a
+daylight-saving change day, and two tags on one commit with and without headings. Both are asserted by `tkTestToolkit -Releases` and by `Tests/test_ritual_releases.py`.
 
 **The suggested version** (#327). The release in progress suggests its number from the kinds of the
 `changelog.d/` entries waiting to fold. The base is the newest release tag -- the one the read already counts
@@ -3144,9 +3170,8 @@ Each of these is a block on [Known gaps](../KNOWN-GAPS.md), with its issue:
 - **No verb writes a plan's GitHub milestone line.** A plan reads the milestones its order file names, and a
   shipped release lists the ones reached in its window, but the `**GitHub milestone:**` line is written by hand
   ([No verb writes a plan's GitHub milestone line](../KNOWN-GAPS.md#no-verb-writes-a-plans-github-milestone-line)).
-- **A lightweight tag ends a release's milestone window at its commit.** An issue closed after the release
-  commit and before the tag was cut counts toward the next release
-  ([A lightweight tag ends a release's milestone window at its commit](../KNOWN-GAPS.md#a-lightweight-tag-ends-a-releases-milestone-window-at-its-commit)).
+- **Two release tags on one commit share one moment.** The lower version takes the milestones and the other
+  shows none ([Two release tags on one commit share one moment](../KNOWN-GAPS.md#two-release-tags-on-one-commit-share-one-moment)).
 - **A shipped release's previous release is read by version.** With a patch tagged after a later release
   (`v1.7.1` after `v1.8.0`), the later release's groups can show a card as carried from the patch
   ([A shipped release's carried-in cards are read by version, not by date](../KNOWN-GAPS.md#a-shipped-releases-carried-in-cards-are-read-by-version-not-by-date)).

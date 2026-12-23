@@ -423,9 +423,12 @@ function Invoke-P20Checkpoints {
 function ConvertFrom-P20TagRefs {
     <#
       `git for-each-ref` lines -- name, a tab, its day (yyyy-MM-dd), and, after
-      another tab, its moment (ISO 8601 with its offset) -- into the release tags,
-      newest version first: @{ tag; date; version; at }, at '' where the line has
-      no moment. Anything that is not a release tag, or whose version does not
+      another tab, its moment (ISO 8601 with its offset) and, after a third, its
+      object type (`tag` for an annotated tag, `commit` for a lightweight one) --
+      into the release tags, newest version first: @{ tag; date; version; at;
+      annotated; windowEnd }, at '' where the line has no moment, annotated true
+      only where the type says `tag`, windowEnd '' until Set-P20TagWindowEnds
+      fills it. Anything that is not a release tag, or whose version does not
       parse, is left out.
     #>
     param([string[]]$Lines = @())
@@ -440,9 +443,105 @@ function ConvertFrom-P20TagRefs {
         if ($cols.Count -ge 2) { $date = $cols[1].Trim() }
         $at = ''
         if ($cols.Count -ge 3) { $at = $cols[2].Trim() }
-        $rows += , @{ tag = $name; date = $date; version = $version; at = $at }
+        $annotated = ($cols.Count -ge 4 -and $cols[3].Trim() -ceq 'tag')
+        $rows += , @{ tag = $name; date = $date; version = $version; at = $at; annotated = $annotated; windowEnd = '' }
     }
     return @($rows | Sort-Object -Property @{ Expression = { $_.version }; Descending = $true })
+}
+
+function Get-P20ChangelogReleaseDay {
+    <#
+      PURE. The day a CHANGELOG.md dates a release: the date, as a DateTime with no
+      zone, of the `## [x.y.z] - yyyy-MM-dd` heading whose version is -Tag's by
+      Test-P20SameRelease (a tag with or without its v, a heading either way). The
+      first such heading counts, and a line inside a fenced block (``` or ~~~, closed
+      by a fence of the same character, as long and with no text after it) is not a heading. $null when the text has none, or when its date is not a day --
+      the caller then reads the commit's own time. Either line ending reads.
+    #>
+    param([AllowEmptyString()][AllowNull()][string]$Text, [string]$Tag)
+    $mark = ''
+    $width = 0
+    foreach ($line in @("$Text" -split "\r?\n")) {
+        $f = [regex]::Match($line, '^\s{0,3}(`{3,}|~{3,})(.*)$')
+        if ($mark) {
+            # A closing fence: the opener's character, at least as long, and nothing after it.
+            if ($f.Success -and $f.Groups[1].Value.Substring(0, 1) -ceq $mark -and $f.Groups[1].Value.Length -ge $width -and -not $f.Groups[2].Value.Trim()) { $mark = '' }
+            continue
+        }
+        if ($f.Success) {
+            $mark = $f.Groups[1].Value.Substring(0, 1)
+            $width = $f.Groups[1].Value.Length
+            continue
+        }
+        $m = [regex]::Match($line, '^##\s+\[([^\]]+)\]\s+-\s+(\S+)\s*$')
+        if (-not $m.Success) { continue }
+        if (-not (Test-P20SameRelease -A $m.Groups[1].Value -B $Tag)) { continue }
+        $day = [DateTime]::MinValue
+        $ok = [DateTime]::TryParseExact($m.Groups[2].Value, 'yyyy-MM-dd', [System.Globalization.CultureInfo]::InvariantCulture, [System.Globalization.DateTimeStyles]::None, [ref]$day)
+        if (-not $ok) { return $null }
+        return $day.Date
+    }
+    return $null
+}
+
+function Get-P20DayEnd {
+    <#
+      PURE. The one place a heading's day becomes a moment: the last second of -Day
+      (23:59:59) at -Offset (a TimeSpan from UTC), as a UTC DateTime. Which offset is
+      the caller's choice (Set-P20TagWindowEnds passes the tagged commit's own).
+    #>
+    param([DateTime]$Day, [TimeSpan]$Offset = ([TimeSpan]::Zero))
+    return ([DateTimeOffset]::new($Day.Year, $Day.Month, $Day.Day, 23, 59, 59, $Offset)).UtcDateTime
+}
+
+function Get-P20MomentOffset {
+    # The UTC offset an ISO 8601 moment's text carries (+02:00, -08:00, +05:30); Z, a
+    # bare day or anything else is UTC.
+    param([AllowEmptyString()][AllowNull()][string]$Text)
+    $m = [regex]::Match("$Text", '([+-])(\d{2}):(\d{2})$')
+    if (-not $m.Success) { return [TimeSpan]::Zero }
+    $span = New-Object System.TimeSpan([int]$m.Groups[2].Value, [int]$m.Groups[3].Value, 0)
+    if ($m.Groups[1].Value -ceq '-') { return $span.Negate() }
+    return $span
+}
+
+function Set-P20TagWindowEnds {
+    <#
+      PURE. Where a release's milestone window ends, for the tags of
+      ConvertFrom-P20TagRefs. An annotated tag keeps its own time (windowEnd stays
+      ''). A lightweight tag records none, so its window ends at the last second of
+      the day its CHANGELOG.md heading dates the release (Get-P20ChangelogReleaseDay,
+      read at the tagged commit: -Changelogs maps each tag to that text), in the
+      offset its commit carries (Get-P20DayEnd), taking the EARLIER of that and the
+      next tag's own moment in time order -- its commit's time, or an annotated
+      tag's own -- and never before its own commit. With no usable heading it stays
+      '' and the commit's time stands. The end is an ISO 8601 UTC moment. Returns the
+      same tags, filled, each with its place in time order (order).
+    #>
+    param($Tags = @(), [hashtable]$Changelogs = @{})
+    $timed = @()
+    foreach ($t in @($Tags)) {
+        if ($null -eq $t) { continue }
+        $t['windowEnd'] = ''
+        $m = ConvertTo-P20Moment $t.at
+        $text = [string]$t.at
+        if ($null -eq $m) { $m = ConvertTo-P20Moment $t.date; $text = '' }
+        if ($null -ne $m) { $timed += , @{ row = $t; m = $m; text = $text } }
+    }
+    $timed = @($timed | Sort-Object -Property @{ Expression = { $_.m } }, @{ Expression = { $_.row.version } })
+    for ($i = 0; $i -lt $timed.Count; $i++) {
+        $t = $timed[$i].row
+        # The tags' own time order, which Select-P20ReachedMilestones keeps when two ends tie.
+        $t['order'] = $i
+        if ($t.annotated) { continue }
+        $day = Get-P20ChangelogReleaseDay -Text ([string]$Changelogs[[string]$t.tag]) -Tag ([string]$t.tag)
+        if ($null -eq $day) { continue }
+        $end = Get-P20DayEnd -Day $day -Offset (Get-P20MomentOffset $timed[$i].text)
+        if ($i + 1 -lt $timed.Count -and $timed[$i + 1].m -lt $end) { $end = $timed[$i + 1].m }
+        if ($end -lt $timed[$i].m) { $end = $timed[$i].m }
+        $t['windowEnd'] = $end.ToString('yyyy-MM-ddTHH:mm:ssZ', [System.Globalization.CultureInfo]::InvariantCulture)
+    }
+    return @($Tags)
 }
 
 function Get-P20CardRelease {
@@ -1110,8 +1209,10 @@ function Select-P20ReachedMilestones {
           window at most, and a milestone is listed under that release and no other,
           whatever its title says or a plan wrapped -- one reached earlier than
           planned is listed where it was reached. One reached after the newest tag
-          is in no shipped release's window. A tag's moment is its at, else its day
-          (read as its first moment, UTC); a tag with neither is no window.
+          is in no shipped release's window. A tag's moment is its windowEnd where
+          Set-P20TagWindowEnds gave one (a lightweight tag's dated changelog
+          heading), else its at, else its day (read as its first moment, UTC); a tag
+          with none is no window.
 
       Returns a map of each tag to the ordered @{ milestones; line }: milestones
       ConvertTo-P20PlanMilestoneRow's rows with reachedAt (the moment, ISO 8601 UTC)
@@ -1125,16 +1226,18 @@ function Select-P20ReachedMilestones {
     foreach ($t in @($Tags)) {
         if ($null -eq $t) { continue }
         $out[[string]$t.tag] = [ordered]@{ milestones = [object[]]@(); line = ''; why = '' }
-        $at = ConvertTo-P20Moment $t.at
+        $at = ConvertTo-P20Moment $t.windowEnd
+        if ($null -eq $at) { $at = ConvertTo-P20Moment $t.at }
         if ($null -eq $at) { $at = ConvertTo-P20Moment $t.date }
-        if ($null -ne $at) { $timed += , @{ tag = [string]$t.tag; at = $at; version = $t.version } }
+        if ($null -ne $at) { $timed += , @{ tag = [string]$t.tag; at = $at; version = $t.version; order = $t.order } }
     }
     if ($null -eq $Tracker) { return $out }
     if (-not $Tracker.ok) {
         foreach ($key in @($out.Keys)) { $out[$key].line = Format-P20ReleasesWord 'reachedUnread'; $out[$key].why = [string]$Tracker.why }
         return $out
     }
-    $timed = @($timed | Sort-Object -Property @{ Expression = { $_.at } }, @{ Expression = { $_.version } })
+    # Ties on the end keep the tags' own time order (Set-P20TagWindowEnds's), else version.
+    $timed = @($timed | Sort-Object -Property @{ Expression = { $_.at } }, @{ Expression = { $_.order } }, @{ Expression = { $_.version } })
     $found = @()
     foreach ($m in @($Tracker.milestones)) {
         if ($null -eq $m) { continue }
@@ -1621,14 +1724,38 @@ function Read-P20ReleaseTags {
     return @((Read-P20TagRefs -Root $Root).tags)
 }
 
+function Read-P20TagChangelog {
+    # A tag's CHANGELOG.md as it stood at the tag: @{ Code; Text }. -Cache (a hashtable
+    # the caller holds for one read) keeps the answer, so the window and the notes share
+    # one `git show` per tag.
+    param([string]$Root, [string]$Tag, [hashtable]$Cache = $null)
+    if ($null -ne $Cache -and $Cache.ContainsKey($Tag)) { return $Cache[$Tag] }
+    $shown = Invoke-P20TrackerRead 'git' @('-C', $Root, 'show', ('refs/tags/' + $Tag + ':CHANGELOG.md'))
+    $got = @{ Code = [int]$shown.Code; Text = (@($shown.Out) -join "`n") }
+    if ($null -ne $Cache) { $Cache[$Tag] = $got }
+    return $got
+}
+
 function Read-P20TagRefs {
     # The clone's local tags, read once: @{ tags; checkpoints } -- the release
     # tags newest version first (ConvertFrom-P20TagRefs) and the checkpoints
-    # oldest first (ConvertFrom-P20CheckpointRefs). Never fetches.
-    param([string]$Root)
-    $read = Invoke-P20TrackerRead 'git' @('-C', $Root, 'for-each-ref', '--format=%(refname:strip=2)%09%(creatordate:short)%09%(creatordate:iso-strict)', 'refs/tags')
+    # oldest first (ConvertFrom-P20CheckpointRefs). Never fetches. -Windows also
+    # fills each lightweight tag's windowEnd (Set-P20TagWindowEnds) from its changelog,
+    # read through -Cache; without it no CHANGELOG.md is read.
+    param([string]$Root, [switch]$Windows, [hashtable]$Cache = $null)
+    $read = Invoke-P20TrackerRead 'git' @('-C', $Root, 'for-each-ref', '--format=%(refname:strip=2)%09%(creatordate:short)%09%(creatordate:iso-strict)%09%(objecttype)', 'refs/tags')
     if ($read.Code -ne 0) { return @{ tags = @(); checkpoints = @() } }
-    return @{ tags = @(ConvertFrom-P20TagRefs -Lines @($read.Out)); checkpoints = @(ConvertFrom-P20CheckpointRefs -Lines @($read.Out)) }
+    $tags = @(ConvertFrom-P20TagRefs -Lines @($read.Out))
+    if ($Windows) {
+        $changelogs = @{}
+        foreach ($t in $tags) {
+            if ($t.annotated) { continue }
+            $got = Read-P20TagChangelog -Root $Root -Tag ([string]$t.tag) -Cache $Cache
+            if ($got.Code -eq 0) { $changelogs[[string]$t.tag] = [string]$got.Text }
+        }
+        $tags = @(Set-P20TagWindowEnds -Tags $tags -Changelogs $changelogs)
+    }
+    return @{ tags = $tags; checkpoints = @(ConvertFrom-P20CheckpointRefs -Lines @($read.Out)) }
 }
 
 function New-P20ReleaseReadStatus {
@@ -2069,11 +2196,11 @@ function Read-P20ReleaseNotes {
       when the tag has no CHANGELOG.md or the file has no section for it -- a
       state, never an error.
     #>
-    param([string]$Root, [string]$Tag)
+    param([string]$Root, [string]$Tag, [hashtable]$Cache = $null)
     $version = "$Tag" -replace '^v', ''
-    $read = Invoke-P20TrackerRead 'git' @('-C', $Root, 'show', ('refs/tags/' + $Tag + ':CHANGELOG.md'))
+    $read = Read-P20TagChangelog -Root $Root -Tag $Tag -Cache $Cache
     if ($read.Code -ne 0) { return @{ entries = $null; line = (Format-P20ReleasesWord 'noChangelog' @{ tag = $Tag }); notes = [object[]]@() } }
-    $text = (@($read.Out) -join "`n")
+    $text = [string]$read.Text
     $n = Get-P20ChangelogEntryCount -Text $text -Version $version
     if ($null -eq $n) { return @{ entries = $null; line = (Format-P20ReleasesWord 'noSection' @{ version = $version; tag = $Tag }); notes = [object[]]@() } }
     $notes = [object[]]@(ConvertTo-P20ReleaseNotes -Changelog $text -Section $version)
