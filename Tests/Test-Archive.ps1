@@ -1389,6 +1389,39 @@ catch {
 }
 finally { Remove-Item $rvBase -Recurse -Force -ErrorAction SilentlyContinue }
 
+# -- A backup copy of a card is not a card, typed as the Archive verb --------------------
+Write-Host "-- Archive <id> beside a backup copy, typed as a verb --" -ForegroundColor Cyan
+
+$bkBase = Join-Path ([System.IO.Path]::GetTempPath()) ("p20-archive-backup-" + [System.Guid]::NewGuid().Guid.Substring(0, 8))
+try {
+    $bkHub = Join-Path $bkBase 'hub'
+    $bkLog = Join-Path $bkBase 'log'
+    $bkCur = Join-Path $bkHub 'solo/current'
+    New-Item -ItemType Directory -Path $bkCur, $bkLog -Force | Out-Null
+    Write-FixtureText (Join-Path $bkHub 'hub.json') '{ "hub": 1, "spaces": [ { "slug": "solo", "name": "Solo", "status": "local", "promptsFolder": "solo" } ] }'
+    Write-FixtureText (Join-Path $bkCur '141-x.prompt.md') "# 141: x`n"
+    Write-FixtureText (Join-Path $bkCur '141-x.prompt.md.orig') "# 141: x (before the merge)`n"
+    Write-FixtureText (Join-Path $bkCur '141-x.prompt.md~') "# 141: x (editor copy)`n"
+    $bkPrefix = (Get-Content (Join-Path $pkgRoot 'config.default.json') -Raw | ConvertFrom-Json).commandPrefix
+    $bkRun = {
+        param([string]$Commands)
+        $ErrorActionPreference = 'Continue'
+        $q = { param([string]$s) $s -replace "'", "''" }
+        $pre = "`$env:PSModulePath = '$(& $q $pkgRoot)'; `$env:PROMPTS_ROOT = '$(& $q $bkHub)'; `$env:P20_ACTIVE_SPACE = 'solo'; " +
+            "`$env:P20_USAGE_LOG_DIR = '$(& $q $bkLog)'; Set-Location '$(& $q $bkBase)'; " +
+            "Import-Module '$(& $q $pkgRoot)/Prompt20Toolkit/Prompt20Toolkit.psd1' -Force 3>`$null 6>`$null; "
+        return ((Invoke-P20TestHost -NonInteractive -Command ($pre + $Commands + "; 'EXIT=' + `$LASTEXITCODE") | ForEach-Object { "$_" }) -join "`n")
+    }
+    $out = & $bkRun "${bkPrefix}Archive 141"
+    Assert-True "'Archive 141' beside its .orig and ~ copies is not ambiguous, and exits 0" ($out -match 'EXIT=0' -and $out -notmatch 'matches') $out
+    Assert-True "and the card is archived" (Test-Path (Join-Path $bkHub 'solo/archive/141-x.prompt.md')) $out
+    Assert-True "and the backup copies are left where they were, untouched" ((Test-Path (Join-Path $bkCur '141-x.prompt.md.orig')) -and (Test-Path (Join-Path $bkCur '141-x.prompt.md~'))) $out
+}
+catch {
+    Assert-True "the backup-copy cases ran to the end without a terminating error -- $($_.Exception.Message)" $false
+}
+finally { Remove-Item $bkBase -Recurse -Force -ErrorAction SilentlyContinue }
+
 Write-Host ""
 
 Write-Host "═══════════════════════════════════════════════════════" -ForegroundColor Cyan

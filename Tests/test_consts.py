@@ -486,6 +486,8 @@ EXPECTED = {
     ("prRoles", "reviewer"): "Reviewer",
     # The typed plan readings' subfolder of usage/: the CLI writes it, the agent fingerprints it.
     ("usage", "readingsFolder"): "readings",
+    # The endings of a backup copy of a card file, never a card: is_backup_file reads them.
+    ("cardFiles", "backupSuffixes"): ["~", ".orig", ".bak", ".rej", ".swp", ".tmp"],
     # The words a cost line puts before the models it leaves out: the CLI and the web read them.
     ("usage", "unpricedPhrase"): "not counting",
     # The org chart's hub file: the agent reads it through org_file().
@@ -559,6 +561,7 @@ class TheFileParses(unittest.TestCase):
             "repository",
             "stamps",
             "tokens",
+            "cardFiles",
             "regex",
             "status",
             "folders",
@@ -792,6 +795,7 @@ class ThisHalfReadsIt(unittest.TestCase):
         )
         self.assertEqual(C.usage_env_flag(), EXPECTED[("usage", "envFlag")])
         self.assertEqual(C.usage_burn_route(), EXPECTED[("usage", "burnRoute")])
+        self.assertEqual(list(C.card_backup_suffixes()), EXPECTED[("cardFiles", "backupSuffixes")])
         self.assertEqual(C.usage_readings_folder(), EXPECTED[("usage", "readingsFolder")])
         self.assertEqual(C.org_file(), EXPECTED[("org", "file")])
         self.assertEqual(C.org_roles_folder(), EXPECTED[("org", "rolesFolder")])

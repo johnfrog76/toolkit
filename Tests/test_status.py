@@ -191,6 +191,19 @@ class TheModifiedDayTable(StatusCase):
         self.assertEqual(set(days.values()), {"2026-04-01"})
         self.assertEqual([c[0] for c in calls], ["git"])
 
+    def test_a_backup_copy_of_a_card_is_not_a_row(self):
+        build_hub(self.hub, {"repository": False, "uncommitted": []})
+        for rel in (
+            "current/Task141-live.prompt.md",
+            "current/Task141-live.prompt.md.orig",
+            "current/Task141-live.prompt.md~",
+            "backlog/Task150-later.prompt.md",
+            "backlog/Task150-later.prompt.md.BAK",
+        ):
+            (self.hub / SPACE / rel).write_text("# x\n", encoding="utf-8")
+        days, _calls = self.read_status()
+        self.assertEqual(sorted(days), ["Task141-live.prompt.md", "Task150-later.prompt.md"])
+
     def test_a_space_with_only_current_names_only_current(self):
         build_hub(self.hub, {"repository": False, "uncommitted": []})
         (self.hub / SPACE / "backlog").rmdir()
