@@ -4,6 +4,7 @@
 // the open threads of the card that fetched the pull request's review comments.
 // Only this half reads the votes; the agent passes Azure DevOps's numbers through.
 // Pinned by a table: needsYou.test.ts.
+import { PR_ROLES } from "../../shell/consts";
 import type { PRInfo } from "./api.ado";
 
 /** Azure DevOps's reviewer votes, as `az repos pr list` answers them. */
@@ -16,7 +17,7 @@ export const ADO_VOTE = {
 } as const;
 
 /** The roles /prs serves. */
-export const PR_ROLE = { author: "Author", reviewer: "Reviewer" } as const;
+export const PR_ROLE = PR_ROLES;
 
 /** The votes that hand a pull request back to its author. */
 const BACK_TO_AUTHOR: readonly number[] = [ADO_VOTE.waitingForAuthor, ADO_VOTE.rejected];
