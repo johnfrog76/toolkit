@@ -409,6 +409,23 @@ class TheRouteServesTheModel(unittest.TestCase):
         body = self.client.get("/api/env").json()
         self.assertEqual(body["cardTypes"], ["User Story", "Task", "Bug", "Spike", "Chore"])
 
+    @unreachable("az")
+    def test_env_names_the_triage_severities_in_the_ceremonys_order(self):
+        """The shipped ceremony names sev1 to sev3, and /env carries exactly the list
+        the issue report counts by, in its order."""
+        from agent.ado.accounting import triage_severities
+
+        body = self.client.get("/api/env").json()
+        self.assertEqual(body["triageSeverities"], ["sev1", "sev2", "sev3"])
+        self.assertEqual(body["triageSeverities"], triage_severities())
+
+    @unreachable("az")
+    def test_env_follows_a_ceremony_that_names_other_severities(self):
+        ceremony = {"triage": {"severities": ["p1", "p2", "p3", "p4"]}}
+        with mock.patch("agent.solitaire.standup.ceremonies", return_value=ceremony):
+            body = self.client.get("/api/env").json()
+        self.assertEqual(body["triageSeverities"], ["p1", "p2", "p3", "p4"])
+
     def test_the_agent_reads_the_type_table_without_its_comment_key(self):
         types = config.load_config()["workItemTypes"]
         self.assertNotIn("_comment", types)

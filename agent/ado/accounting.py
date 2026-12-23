@@ -34,7 +34,7 @@ import threading
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import UTC
+from datetime import UTC, datetime, timedelta
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
@@ -628,6 +628,40 @@ class IssueReport(BaseModel):
     reason: str | None = None
 
 
+def tally_open_issue(
+    rep: IssueReport, milestones: dict[str, int], labels: list[str], milestone: str, severities: list[str]
+) -> None:
+    """Count ONE open issue into ``rep`` and ``milestones``: each ceremony severity its
+    labels name into ``sev``, its kind label (Feature -> ``feat``, any other -> ``bug``)
+    into ``kind``, and its milestone's title. The one rule both readers of a backlog
+    share -- the pane's ``gh issue list`` and the Studio ledger's GraphQL rows each
+    shape an issue into (labels, milestone title) and call this."""
+    for sev in severity_counts(labels, severities):
+        rep.sev[sev] = rep.sev.get(sev, 0) + 1
+    k = label_type(labels)
+    if k:
+        key = "feat" if k == "Feature" else "bug"
+        rep.kind[key] = rep.kind.get(key, 0) + 1
+    if milestone:
+        milestones[milestone] = milestones.get(milestone, 0) + 1
+
+
+def closed_within(raw: object, since: datetime) -> bool:
+    """Whether an ISO ``closedAt`` is at or after ``since``; one that is empty or
+    not a timestamp is not."""
+    try:
+        return datetime.fromisoformat(str(raw or "")) >= since
+    except ValueError:
+        return False
+
+
+def finish_issue_report(rep: IssueReport, milestones: dict[str, int], failures: list[str]) -> None:
+    """Seal a report once every repository is counted: milestones by open count,
+    most first, and the first failure as the reason when nothing at all was counted."""
+    rep.milestones = [MilestoneCount(title=t, open=n) for t, n in sorted(milestones.items(), key=lambda x: -x[1])]
+    rep.reason = failures[0] if (failures and rep.open == 0 and rep.closed == 0) else None
+
+
 def _github_issue_report(org: str, projects: list[dict]) -> IssueReport:
     """The report as ``gh issue list --state all`` counts it, one call per repo.
     No route calls it any more -- ``/issue-report`` reads the Studio ledger's
@@ -637,8 +671,6 @@ def _github_issue_report(org: str, projects: list[dict]) -> IssueReport:
     severities = triage_severities()
     if not repos:
         return IssueReport(reason="This GitHub space names no repository.")
-    from datetime import datetime, timedelta
-
     week_ago = datetime.now(UTC) - timedelta(days=7)
     rep = IssueReport(severities=list(severities))
     mil: dict[str, int] = {}
@@ -676,26 +708,13 @@ def _github_issue_report(org: str, projects: list[dict]) -> IssueReport:
             if str(r.get("state", "")).upper() == "CLOSED":
                 rep.closed += 1
                 closed_at = str(r.get("closedAt") or "")
-                if closed_at:
-                    try:
-                        when = datetime.fromisoformat(closed_at)
-                        if when >= week_ago:
-                            rep.closed_recent += 1
-                    except ValueError:
-                        pass
+                if closed_within(closed_at, week_ago):
+                    rep.closed_recent += 1
                 continue
             rep.open += 1
-            for sev in severity_counts(labels, severities):
-                rep.sev[sev] = rep.sev.get(sev, 0) + 1
-            k = label_type(labels)
-            if k:
-                key = "feat" if k == "Feature" else "bug"
-                rep.kind[key] = rep.kind.get(key, 0) + 1
-            m = (r.get("milestone") or {}).get("title", "") if r.get("milestone") else ""
-            if m:
-                mil[m] = mil.get(m, 0) + 1
-    rep.milestones = [MilestoneCount(title=t, open=n) for t, n in sorted(mil.items(), key=lambda x: -x[1])]
-    rep.reason = failures[0] if (failures and rep.open == 0 and rep.closed == 0) else None
+            milestone = (r.get("milestone") or {}).get("title", "") if r.get("milestone") else ""
+            tally_open_issue(rep, mil, labels, milestone, severities)
+    finish_issue_report(rep, mil, failures)
     log_writer.write_log("CMD", "agent/issue-report", f"open={rep.open} closed={rep.closed}")
     return rep
 
