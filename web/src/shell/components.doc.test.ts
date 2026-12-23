@@ -62,6 +62,7 @@ const SOURCES: Record<string, { type: string } | "none"> = {
   ConfirmDialog: { type: "ConfirmDialogProps" },
   DialogDismiss: { type: "DialogDismissProps" },
   lazyFallback: "none",
+  PageLoading: { type: "PageLoadingProps" },
   EmptyState: { type: "EmptyMessage" },
   CodeSpans: { type: "CodeSpansProps" },
   RefreshButton: { type: "RefreshButtonProps" },

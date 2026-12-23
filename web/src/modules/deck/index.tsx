@@ -1,6 +1,7 @@
 import { Suspense, lazy } from "react";
-import { Spinner } from "@fluentui/react-components";
+import type { ReactElement } from "react";
 import { AZURE_DEMO_SPACE } from "../../shell/consts";
+import { lazyFallback, pageFallback } from "../../shell/lazy";
 import { HOME_BANNER_SLOT } from "../../shell/slots";
 import type { CardContext, ToolkitModule } from "../../shell/registry";
 import { DECKS_HOME, DECK_PAGE_ROUTE, DECK_PLAY_PREFIX } from "./paths";
@@ -39,11 +40,17 @@ const PoetBanner = lazy(() => import("./PoetBanner"));
 // Archive -- between the list and the player (docs/modules/deck.md, "A deck's page").
 const DeckPage = lazy(() => import("./DeckPage").then((m) => ({ default: m.DeckPage })));
 
-const loading = <Spinner size="tiny" label="Loading decks..." />;
+// What each route shows while its chunk arrives: the shell's page-level state, on the ground the page
+// will draw on. The launcher is card-sized (a Growth slot card), so it takes the shell's card fallback
+// on its own and the page-level one only on its own route.
+const LOADING_DECKS = pageFallback("Loading decks...");
+const LOADING_DECK = pageFallback("Loading the deck...");
+const LOADING_DECK_ROOM = pageFallback("Loading the deck...", "room");
+const LOADING_NOTES_ROOM = pageFallback("Loading the speaker notes...", "room");
 
-function Launcher() {
+function Launcher({ fallback = lazyFallback }: { fallback?: ReactElement }) {
   return (
-    <Suspense fallback={loading}>
+    <Suspense fallback={fallback}>
       <DeckLauncher />
     </Suspense>
   );
@@ -70,7 +77,7 @@ export const deckModule: ToolkitModule = {
     {
       path: "/deck/:deckId",
       element: (
-        <Suspense fallback={loading}>
+        <Suspense fallback={LOADING_DECK_ROOM}>
           <DeckHost />
         </Suspense>
       ),
@@ -78,16 +85,16 @@ export const deckModule: ToolkitModule = {
     {
       path: "/deck/:deckId/notes",
       element: (
-        <Suspense fallback={loading}>
+        <Suspense fallback={LOADING_NOTES_ROOM}>
           <DeckNotesHost />
         </Suspense>
       ),
     },
-    { path: DECKS_HOME, element: <Launcher /> },
+    { path: DECKS_HOME, element: <Launcher fallback={LOADING_DECKS} /> },
     {
       path: DECK_PAGE_ROUTE,
       element: (
-        <Suspense fallback={loading}>
+        <Suspense fallback={LOADING_DECK}>
           <DeckPage />
         </Suspense>
       ),
