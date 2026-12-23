@@ -135,7 +135,7 @@ export function issuesPhrase(report: IssueReport | undefined): string | null {
   if (report.reason) return report.reason;
   const parts = [report.open === 0 ? "no open issues" : `${report.open} open`];
   if (report.closed_recent > 0) parts.push(`${report.closed_recent} closed this week`);
-  const top = reportSeverities({ sev: report.sev ?? {}, severities: report.severities })[0];
+  const top = reportSeverities({ severities: report.severities })[0];
   const topCount = top ? (report.sev?.[top] ?? 0) : 0;
   if (topCount > 0) parts.push(`${topCount} ${top} open`);
   return parts.join(", ");

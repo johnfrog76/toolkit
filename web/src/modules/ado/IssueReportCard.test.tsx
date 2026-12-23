@@ -98,7 +98,7 @@ describe("the Issue Report", () => {
     expect(labels).toEqual(["1p1", "3p2"]);
   });
 
-  it("from an older agent with no severities list, sorts the names it counted", () => {
+  it("from an older agent with no severities list, draws the shipped names in their order", () => {
     useGetIssueReportQuery.mockReturnValue({
       data: { ...DEFAULT_DATA, sev: { sev3: 4, sev1: 1 }, kind: {} },
       isLoading: false,

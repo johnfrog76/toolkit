@@ -63,3 +63,13 @@ test("colours by rank in the report's list, the third colour for every rank past
   expect(byLabel.get("p3")).toBe(tokens.colorPaletteYellowForeground1);
   expect(byLabel.get("p4")).toBe(tokens.colorPaletteYellowForeground1);
 });
+
+test("an older agent's report, with no list, colours the shipped names as it always did", () => {
+  calls.length = 0;
+  mockReport.sev = { sev2: 3, sev3: 1 };
+  mockReport.severities = undefined;
+  render(<IssueReportCard />);
+  const byLabel = new Map(calls.map((c) => [c.label, c.color]));
+  expect(byLabel.get("sev2")).toBe(tokens.colorPaletteDarkOrangeForeground1);
+  expect(byLabel.get("sev3")).toBe(tokens.colorPaletteYellowForeground1);
+});
