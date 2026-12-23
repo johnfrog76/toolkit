@@ -301,7 +301,7 @@ $pattern = Get-P20CardIdPattern -WorkItemTypes $types
 # -- The item: a card in current/, else the issue of that number ---------------
 $item = $null
 $resolved = Resolve-P20CardArgument -Argument $wanted -Folder $currentDir -WorkItemTypes $types
-$found = @($resolved.Match | Where-Object { $_.Name -like '*.md' })
+$found = @($resolved.Match | Where-Object { Test-P20CardFileName -Name $_.Name -Pattern (Get-P20CardIdPattern -WorkItemTypes $types) })
 if ($resolved.UnknownRepo) {
     Write-P20UnknownRepositoryRefusal -Result $resolved -Argument $wanted -Command 'StartWork'
     exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
@@ -345,7 +345,7 @@ else {
     # for them. An id, or a whole file name; never a partial one.
     $backlogDir = Join-Path $spaceRoot ([string]$c.folders.backlog)
     $plannedHit = Resolve-P20CardArgument -Argument $wanted -Folder $backlogDir -WorkItemTypes $types
-    $planned = @($plannedHit.Match | Where-Object { $_.Name -like '*.md' })
+    $planned = @($plannedHit.Match | Where-Object { Test-P20CardFileName -Name $_.Name -Pattern (Get-P20CardIdPattern -WorkItemTypes $types) })
     if ($planned.Count -gt 0 -and -not $plannedHit.Fuzzy) {
         $plannedId = Get-P20CardId -Name $planned[0].Name -Pattern $pattern
         if (-not $plannedId) { $plannedId = $wanted }
@@ -356,7 +356,7 @@ else {
     # An archived card is Done -- said as such, not as "no card".
     if ($resolved.IsId) {
         $archivedHit = Resolve-P20CardArgument -Argument $wanted -Folder $archiveDir -WorkItemTypes $types
-        $archived = @($archivedHit.Match | Where-Object { $_.Name -like '*.md' })
+        $archived = @($archivedHit.Match | Where-Object { Test-P20CardFileName -Name $_.Name -Pattern (Get-P20CardIdPattern -WorkItemTypes $types) })
         if ($archived.Count -gt 0) {
             Write-CliError -Message "Card $wanted is archived: $(Get-P20RelativeTo -Path $archived[0].FullName -Root $hubRoot) is Done." `
                 -Hint "To work it again, '${p}NewPrompt' scaffolds a fresh card and Archive keeps every round."

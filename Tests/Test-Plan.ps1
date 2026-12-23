@@ -483,6 +483,30 @@ try {
     }
 
     Write-Host ""
+    Write-Host "-- A card kept under another name is planned and ranked -" -ForegroundColor Cyan
+
+    # A card the Backlog shows is a card the verbs act on: any name that carries an id and
+    # does not start with a dot, whatever its extension.
+    $txtDir = Split-Path $t3mx -Parent
+    $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+    $txtCard = Join-Path $txtDir 'TaskP4WN-kept-as-text.txt'
+    $bareCard = Join-Path $txtDir 'TaskV6HK-kept-bare'
+    [System.IO.File]::WriteAllText($txtCard, "# Task P4WN: Kept as text`n`n---`n`n**Created:** 2026-10-17`n", $utf8NoBom)
+    [System.IO.File]::WriteAllText($bareCard, "# Task V6HK: Kept bare`n`n---`n`n**Created:** 2026-10-17`n", $utf8NoBom)
+    $out = Invoke-Verbs ("${prefix}Plan P4WN -Milestone 'M2 -- 1.2.0'; 'TXT-EXIT=' + `$LASTEXITCODE; ${prefix}Plan V6HK -Milestone 'M2 -- 1.2.0'; 'BARE-EXIT=' + `$LASTEXITCODE")
+    Assert-True "'Plan P4WN -Milestone' on a .txt card exits 0 and plans it" ($out -match 'TXT-EXIT=0' -and $out -match [regex]::Escape('P4WN is at the bottom of M2 -- 1.2.0''s order')) $out
+    Assert-True "'Plan V6HK -Milestone' on a card with no extension exits 0 too" ($out -match 'BARE-EXIT=0') $out
+    Assert-True 'the .txt card carries the Release line, and is still the same file' ((Get-P20CardMilestone ([System.IO.File]::ReadAllText($txtCard))) -ceq 'M2 -- 1.2.0')
+    Assert-True 'both are in the order' ((Get-Order $m2Path) -match 'P4WN' -and (Get-Order $m2Path) -match 'V6HK') (Get-Order $m2Path)
+    $out = Invoke-Verbs ("${prefix}Plan P4WN -Rank top; 'TXTRANK-EXIT=' + `$LASTEXITCODE")
+    Assert-True "'Plan P4WN -Rank top' ranks the .txt card, exit 0" ($out -match 'TXTRANK-EXIT=0' -and (Get-Order $m2Path).StartsWith('P4WN,')) "$out $(Get-Order $m2Path)"
+    $txtRead = @(Get-P20SpaceMilestoneOrders -SpaceDir $space | Where-Object { $_.Title -ceq 'M2 -- 1.2.0' })
+    Assert-True 'the order read counts both as ranked, and neither as stale' ($txtRead.Count -eq 1 -and (@($txtRead[0].Ranked) -contains 'P4WN') -and (@($txtRead[0].Ranked) -contains 'V6HK') -and $txtRead[0].Stale -eq 0) "ranked [$(@($txtRead[0].Ranked) -join ',')] stale $($txtRead[0].Stale)"
+    $openIds = @(Get-P20SpaceOpenCards -SpaceDir $space | ForEach-Object { $_.Id })
+    Assert-True 'the open-card read lists both' ($openIds -contains 'P4WN' -and $openIds -contains 'V6HK') ($openIds -join ',')
+    Remove-Item -LiteralPath $txtCard, $bareCard -Force
+
+    Write-Host ""
     Write-Host "-- On an Azure DevOps Space the board keeps the order -" -ForegroundColor Cyan
 
     $aHub = Join-Path $base 'ado-hub'

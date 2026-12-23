@@ -219,7 +219,7 @@ else {
     $typedFolders = Get-PromptFolders
     $resolved = Resolve-P20CardArgument -Argument $typed -Folder @($typedFolders.Current, (Get-P20BacklogFolder -Folders $typedFolders)) `
         -WorkItemTypes (Get-P20WorkItemTypes -Config $cfg)
-    $match = @($resolved.Match | Where-Object { $_.Name -like '*.md' })
+    $match = @($resolved.Match | Where-Object { Test-P20CardFileName -Name $_.Name -Pattern (Get-P20CardIdPattern -WorkItemTypes (Get-P20WorkItemTypes -Config $cfg)) })
     if ($resolved.UnknownRepo) {
         Write-P20UnknownRepositoryRefusal -Result $resolved -Argument $typed -Command 'ThreadHash'
         exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"

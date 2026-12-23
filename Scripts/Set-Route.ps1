@@ -265,7 +265,7 @@ if ($cardMode) {
     $currentDir = Join-Path $spaceRoot ([string](Get-P20Consts).folders.current)
     $types = Get-P20WorkItemTypes -Config $cfg
     $resolved = Resolve-P20CardArgument -Argument ([string]$Number).Trim() -Folder $currentDir -WorkItemTypes $types
-    $found = @($resolved.Match | Where-Object { $_.Name -like '*.md' })
+    $found = @($resolved.Match | Where-Object { Test-P20CardFileName -Name $_.Name -Pattern (Get-P20CardIdPattern -WorkItemTypes $types) })
     if ($resolved.UnknownRepo) {
         Write-P20UnknownRepositoryRefusal -Result $resolved -Argument $Number -Command 'Route'
         exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
@@ -594,7 +594,7 @@ if ($Seat) {
     )
     $seatTypes = Get-P20WorkItemTypes -Config $cfg
     $seatMatch = Resolve-P20CardArgument -Argument $n -Folder $seatFolders -WorkItemTypes $seatTypes
-    $seatCards = @($seatMatch.Match | Where-Object { $_.Name -like '*.md' })
+    $seatCards = @($seatMatch.Match | Where-Object { Test-P20CardFileName -Name $_.Name -Pattern (Get-P20CardIdPattern -WorkItemTypes $seatTypes) })
     if ($seatCards.Count -gt 1) {
         Write-Host "Cards carrying #${n}:" -ForegroundColor Yellow
         $seatCards | ForEach-Object { Write-Host "  $($_.Name)" }

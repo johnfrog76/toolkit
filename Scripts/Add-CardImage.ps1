@@ -196,7 +196,7 @@ function Get-P20CardRoundSiblings {
     $found = @()
     foreach ($folder in @($Folders | Where-Object { $_ })) {
         $r = Resolve-P20CardArgument -Argument $id -Folder $folder -WorkItemTypes $WorkItemTypes
-        $found += @($r.Match | Where-Object { $_.Name -like '*.md' -and $_.FullName -ne $CardFile.FullName })
+        $found += @($r.Match | Where-Object { (Test-P20CardFileName -Name $_.Name -Pattern $pattern) -and $_.FullName -ne $CardFile.FullName })
     }
     return $found
 }
