@@ -1,5 +1,5 @@
 {
-  "_": "A plan that wraps GitHub milestones (docs/modules/solitaire-agile.md, \"Releases: what shipped, read from git\", where a plan wraps GitHub milestones): one row per input the rule distinguishes. Each row is a plan's order file (`files`, keyed as Read-P20ReleaseOrderFiles keys them), the Space's cards as the Releases read holds them (`release` is the card's release as Get-P20CardMilestone reads it, the Sprint fallback included), and `tracker`, the read of the milestones the order file's `**GitHub milestone:**` lines name -- null when it names none, else ok with each found milestone and its issues, or ok false with why. `expect` is what Releases -AsJson carries in `next`: `asked`, the titles the verb asks the tracker about; the plan's one ordered list (`cards`, each row a card or an issue, with its source chips: none on a card held by its release line alone, the milestone's title on a milestone's row, and that and the release line on a joined card); its progress; each wrapped milestone with its own progress or its sentence; and `milestonesLine`, why the tracker was not read. The rule is the CLI's alone (Scripts/Read-Releases.ps1, Invoke-P20ReleasePlan): tkTestToolkit -Releases runs every row through it, Tests/test_ritual_releases.py holds GET /api/ritual/releases to serve each row's `next` unchanged, and the web's ReleaseFieldset.test.tsx draws them.",
+  "_": "A plan that wraps GitHub milestones (docs/modules/solitaire-agile.md, \"Releases: what shipped, read from git\", where a plan wraps GitHub milestones): one row per input the rule distinguishes. Each row is a plan's order file (`files`, keyed as Read-P20ReleaseOrderFiles keys them), the Space's cards as the Releases read holds them (`release` is the card's release as Get-P20CardMilestone reads it, the Sprint fallback included), and `tracker`, the read of the milestones the order file's `**GitHub milestone:**` lines name -- null when it names none, else ok with each found milestone and its issues, or ok false with why. `expect` is what Releases -AsJson carries in `next`: `asked`, the titles the verb asks the tracker about; the plan's one ordered list (`cards`, each row a card or an issue, with its source chips: none on a card held by its release line alone, the milestone's title on a milestone's row, and that and the release line on a joined card); its progress; each wrapped milestone with its own progress or its sentence; `milestonesLine`, the sentence that the tracker was not read, ending at its full stop; and `milestonesWhy`, gh's own words for why, apart from it. The rule is the CLI's alone (Scripts/Read-Releases.ps1, Invoke-P20ReleasePlan): tkTestToolkit -Releases runs every row through it, Tests/test_ritual_releases.py holds GET /api/ritual/releases to serve each row's `next` unchanged, and the web's ReleaseFieldset.test.tsx draws them.",
   "tags": [
     "v1.1.0\t2026-11-20"
   ],
@@ -75,7 +75,8 @@
         "progressLine": "1 of 2 cards done",
         "planLine": "",
         "milestones": [],
-        "milestonesLine": ""
+        "milestonesLine": "",
+        "milestonesWhy": ""
       }
     },
     {
@@ -229,7 +230,8 @@
             "line": "0 of 2 issues closed"
           }
         ],
-        "milestonesLine": ""
+        "milestonesLine": "",
+        "milestonesWhy": ""
       }
     },
     {
@@ -429,7 +431,8 @@
             "line": "0 of 1 issue closed"
           }
         ],
-        "milestonesLine": ""
+        "milestonesLine": "",
+        "milestonesWhy": ""
       }
     },
     {
@@ -571,7 +574,8 @@
             "line": "0 of 1 issue closed"
           }
         ],
-        "milestonesLine": ""
+        "milestonesLine": "",
+        "milestonesWhy": ""
       }
     },
     {
@@ -713,7 +717,8 @@
             "line": "0 of 1 issue closed"
           }
         ],
-        "milestonesLine": ""
+        "milestonesLine": "",
+        "milestonesWhy": ""
       }
     },
     {
@@ -867,7 +872,8 @@
             "line": "0 of 2 issues closed"
           }
         ],
-        "milestonesLine": ""
+        "milestonesLine": "",
+        "milestonesWhy": ""
       }
     },
     {
@@ -993,7 +999,8 @@
             "line": "1 of 1 issue closed"
           }
         ],
-        "milestonesLine": ""
+        "milestonesLine": "",
+        "milestonesWhy": ""
       }
     },
     {
@@ -1072,7 +1079,8 @@
         "progressLine": "1 of 2 cards done",
         "planLine": "",
         "milestones": [],
-        "milestonesLine": "The GitHub milestones this plan wraps were not read (gh is not installed here), so only its cards show."
+        "milestonesLine": "The GitHub milestones this plan wraps were not read, so only its cards show.",
+        "milestonesWhy": "gh is not installed here"
       }
     },
     {
@@ -1180,7 +1188,8 @@
             "line": "No GitHub milestone titled Sprint 99 in acme/widgets."
           }
         ],
-        "milestonesLine": ""
+        "milestonesLine": "",
+        "milestonesWhy": ""
       }
     },
     {
@@ -1345,7 +1354,8 @@
             "line": "0 of 2 issues closed"
           }
         ],
-        "milestonesLine": ""
+        "milestonesLine": "",
+        "milestonesWhy": ""
       }
     }
   ]

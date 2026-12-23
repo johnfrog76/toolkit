@@ -139,6 +139,20 @@ tracker read the list is joined to does not carry an issue's type.
 **Issue:** [#301](https://github.com/johnfrog76/toolkit/issues/301), with [#1015](https://github.com/johnfrog76/toolkit/issues/1015) for
 the Backlog list's release picker and the releases it offers
 
+### A shipped release's carried-in cards are read by version, not by date
+
+**What you see:** A shipped release's groups on Team Agile's Releases tab, and in `Releases`, take the
+release before it by version, not by the date it was tagged. Where a patch is tagged after a later release
+-- `v1.7.0`, then `v1.8.0`, then a maintenance `v1.7.1` -- a card still open with the line `v1.7.1` shows
+under `v1.8.0` as `Carried from v1.7.1`, although `v1.8.0` was cut before `v1.7.1` existed. The release in
+progress is not affected.
+
+**Where you meet it:** [Team Agile](modules/solitaire-agile.md#releases-what-shipped-read-from-git), "Releases:
+what shipped, read from git"; [Releases](hub/milestones.md#a-plan-a-release-named-for-its-tag), "A plan: a release
+named for its tag"
+
+**Issue:** [#1144](https://github.com/johnfrog76/toolkit/issues/1144)
+
 ### A stray tag in the same major version passes the plans below it
 
 **What you see:** Team Agile's Releases tab reads a plan as passed when a release tag of its own major version is
@@ -158,20 +172,33 @@ named for its tag"
 
 **Issue:** [#785](https://github.com/johnfrog76/toolkit/issues/785)
 
-### A shipped release's GitHub milestones frame is empty
+### No verb writes a plan's GitHub milestone line
 
-**What you see:** On Team Agile's Releases tab the release in progress lists the GitHub milestones its plan
-wraps (its order file's `**GitHub milestone:**` lines), each with its progress. A shipped release's frame
-still says `No GitHub milestone was attached to this release.`: the milestones reached between its tag and
-the one before it are not read, and planned-and-shipped, carried and shipped-without-a-plan are not shown
-side by side. A plan that wraps no milestone says `No GitHub milestone is attached to this release yet.`, as
-before. No verb writes the `**GitHub milestone:**` line either: it is written by hand. Where the repository
-has GitHub milestones, they are still listed under the releases, in the panel the Stats tab draws too.
+**What you see:** On Team Agile's Releases tab a plan lists the GitHub milestones its order file names
+(`**GitHub milestone:** <title>`, one line each), with their issues beside its cards, and each shipped release
+lists the milestones reached in its window. A plan that names none says `No GitHub milestone is attached to
+this release yet.` The `**GitHub milestone:**` line is written by hand: `Plan` does not write it.
 
 **Where you meet it:** [Team Agile](modules/solitaire-agile.md#the-releases-tab-one-release-per-page), "The
-Releases tab: one release per page"
+Releases tab: one release per page"; [Releases](hub/milestones.md#a-plan-wraps-github-milestones), "A plan
+wraps GitHub milestones"
 
-**Issue:** [#776](https://github.com/johnfrog76/toolkit/issues/776)
+**Issue:** [#781](https://github.com/johnfrog76/toolkit/issues/781)
+
+### A lightweight tag ends a release's milestone window at its commit
+
+**What you see:** On Team Agile's Releases tab, and in `Releases`, each shipped release lists the GitHub
+milestones reached in its window, which ends at the moment its tag was cut. A lightweight tag (`git tag
+v1.2.0`, no `-a`) records no moment of its own, so the window ends at the tagged commit's time instead. An
+issue closed after the release commit and before the tag was pushed then counts toward the next release, and
+a milestone whose last issue closed in that gap is listed under the next release. An annotated tag (`git tag
+-a`) keeps the moment it was cut. A patch tagged on an older line after a newer release has a window of its
+own, by time: that is on purpose, and stays.
+
+**Where you meet it:** [Team Agile](modules/solitaire-agile.md#releases-what-shipped-read-from-git), "Releases:
+what shipped, read from git"
+
+**Issue:** [#791](https://github.com/johnfrog76/toolkit/issues/791)
 
 ### A webhook set after the agent started is not seen
 
