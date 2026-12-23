@@ -734,7 +734,7 @@ try {
     foreach ($file in @('utilities.psm1', 'config.default.json', 'consts.json')) { Copy-Item (Join-Path $pkgRoot $file) $vPkg -Force }
     Copy-Item (Join-Path $pkgRoot 'Scripts') $vPkg -Recurse -Force
     Copy-Item (Join-Path $pkgRoot 'Config') $vPkg -Recurse -Force
-    $hubJson = '{ "hub": 1, "spaces": [ { "slug": "board", "name": "Board", "status": "active", "promptsFolder": "board", "org": "https://dev.azure.com/acme-org" }, { "slug": "mine", "name": "Mine", "status": "local", "promptsFolder": "mine" }, { "slug": "wip", "name": "Wip", "status": "local", "promptsFolder": "wip" } ] }'
+    $hubJson = '{ "hub": 1, "spaces": [ { "slug": "board", "name": "Board", "status": "active", "promptsFolder": "board", "org": "https://dev.azure.com/acme-org" }, { "slug": "mine", "name": "Mine", "status": "local", "promptsFolder": "mine" }, { "slug": "wip", "name": "Wip", "status": "local", "promptsFolder": "wip" }, { "slug": "bak", "name": "Bak", "status": "local", "promptsFolder": "bak" } ] }'
     [System.IO.File]::WriteAllText((Join-Path $vHub 'hub.json'), $hubJson, (New-Object System.Text.UTF8Encoding($false)))
     foreach ($f in @('board', 'mine')) { New-Item -ItemType Directory -Path (Join-Path $vHub "$f/current") -Force | Out-Null }
     $card = "# Task 142: Already closed`n`n---`n`n**ADO Link:** https://dev.azure.com/acme-org/Proj/_workitems/edit/142"
@@ -748,6 +748,12 @@ try {
     }
     foreach ($n in @('C3D4', 'E5F6')) {
         [System.IO.File]::WriteAllText((Join-Path $vHub "wip/backlog/Task$n-planned.prompt.md"), "# Task ${n}: Planned`n", (New-Object System.Text.UTF8Encoding($false)))
+    }
+
+    # A backup copy beside a card, in current/ and in backlog/: the ledger lists the card once and never the copy.
+    foreach ($f in @('bak/current', 'bak/backlog')) { New-Item -ItemType Directory -Path (Join-Path $vHub $f) -Force | Out-Null }
+    foreach ($n in @('bak/current/Task141-live.prompt.md', 'bak/current/Task141-live.prompt.md.orig', 'bak/current/Task141-live.prompt.md~', 'bak/backlog/Task150-later.prompt.md', 'bak/backlog/Task150-later.prompt.md.BAK')) {
+        [System.IO.File]::WriteAllText((Join-Path $vHub $n), "# Task 141: Live`n", (New-Object System.Text.UTF8Encoding($false)))
     }
 
     function Invoke-StatusVerb([string]$Space, [string]$Snippet, $Limit = $null) {
@@ -791,6 +797,10 @@ Import-Module '$pkg/utilities.psm1' -Force -DisableNameChecking *>`$null
     $text = Invoke-StatusVerb 'wip' 'tkStatus' 2
     Assert-True "typed as the verb, past the limit it says 'of N' and still lists every card (no gate)" `
         ($text -match 'in play: 3 of 2' -and $text -match 'Active prompts \(3\)' -and $text -match 'EXIT=0') $text
+    $text = Invoke-StatusVerb 'bak' 'tkStatus'
+    Assert-True "typed as the verb, a card beside its .orig and ~ copies is listed once" `
+        ((([regex]::Matches($text, 'Task141-live\.prompt\.md')).Count -ge 1) -and $text -notmatch '\.orig' -and $text -notmatch 'prompt\.md~' -and $text -match 'Active prompts \(1\)' -and $text -match 'EXIT=0') $text
+    Assert-True "typed as the verb, the backlog line names the planned card and not its .BAK copy" ($text -match 'Task150-later\.prompt\.md' -and $text -notmatch '\.BAK' -and $text -match '\(1\), planned') $text
     $text = Invoke-StatusVerb 'board' 'tkStatus -Help'
     Assert-True "-Help names -Board" ($text -match '-Board') $text
 }
