@@ -79,6 +79,9 @@
     "markdown-it": ">=15.0.3",
     "test-exclude": "^8.0.0",
     "jsdom": "^30.0.0",
+    "@types/jsdom": {
+      "parse5": "^8.1.1"
+    },
     "@istanbuljs/load-nyc-config": {
       "js-yaml": "^4.1.1"
     },
