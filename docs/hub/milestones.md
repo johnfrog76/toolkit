@@ -443,9 +443,10 @@ lives in the hub, not in the repository the tag is in, so there is no copy of th
 What a shipped release was planned to hold is read from the cards' release lines as they stand -- which is
 exactly what the plan was, because no verb moves a line when a tag is cut. A card is **planned for** a release
 `T` when its line names a version above the release tag before `T` and at or below `T` (`T` itself, or a plan
-the tags up to `T` pass, a maintenance plan only on its own line; `1.9.0` and `v1.9.0` are one version), or when it was **carried into** `T`: its line names a plan at or below the release
+the tags up to `T` pass, a maintenance plan only on its own line; `1.9.0` and `v1.9.0` are one version), or when it was **carried into** `T` (never a maintenance release): its line names a plan at or below the release
 before `T`, and it was carried past that release by the carried rule and had shipped in none. Those are the cards
-the Releases tab listed while `T` was being built. Then:
+the Releases tab listed while `T` was being built, except where a patch was tagged after a later release
+([Known gaps](../KNOWN-GAPS.md#a-shipped-releases-carried-in-cards-are-read-by-version-not-by-date)). Then:
 
 | Group | A card that |
 | --- | --- |

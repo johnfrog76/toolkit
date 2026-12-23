@@ -546,6 +546,7 @@ class TheRoute(unittest.TestCase):
             [
                 "a maintenance plan, not tagged",
                 "a maintenance plan, tagged",
+                "a maintenance release takes no carried card",
                 "a release line in either spelling",
                 "a release with no plan",
                 "every planned card in no group",

@@ -1887,6 +1887,157 @@
             "plannedLine": ""
           }
         }
+      },
+      {
+        "name": "a maintenance release takes no carried card",
+        "_": "Nothing is carried into a maintenance plan, so a shipped maintenance release has no card carried into it: an open card of v1.7.0 is carried past it into v1.8.0, and a card of v1.7.0 that shipped in v1.7.1 shipped there without being planned.",
+        "refs": [
+          "v1.7.0\t2026-09-01\t2026-09-01T12:00:00Z",
+          "v1.7.1\t2026-09-15\t2026-09-15T12:00:00Z",
+          "v1.8.0\t2026-10-01\t2026-10-01T12:00:00Z"
+        ],
+        "files": {
+          "releases/v1-7-1.md": "# v1.7.1\n\n**Maintenance:** yes\n\n## Order\n"
+        },
+        "cards": [
+          {
+            "id": "81",
+            "file": "Task81-open-from-the-first.prompt.md",
+            "folder": "current",
+            "title": "Open from the first release",
+            "release": "v1.7.0",
+            "created": "2026-08-20",
+            "status": "Active",
+            "state": "noCommit",
+            "shippedIn": ""
+          },
+          {
+            "id": "82",
+            "file": "Task82-the-patch.prompt.md",
+            "folder": "archive",
+            "title": "The patch's own card",
+            "release": "v1.7.1",
+            "created": "2026-09-02",
+            "status": "Done",
+            "state": "shipped",
+            "shippedIn": "v1.7.1"
+          },
+          {
+            "id": "83",
+            "file": "Task83-late-from-the-first.prompt.md",
+            "folder": "archive",
+            "title": "Late from the first release",
+            "release": "v1.7.0",
+            "created": "2026-08-20",
+            "status": "Done",
+            "state": "shipped",
+            "shippedIn": "v1.7.1"
+          }
+        ],
+        "expect": {
+          "v1.7.0": {
+            "plannedShipped": [],
+            "carried": [
+              {
+                "id": "81",
+                "file": "Task81-open-from-the-first.prompt.md",
+                "folder": "current",
+                "title": "Open from the first release",
+                "status": "Active",
+                "shippedIn": null,
+                "shippedLine": "",
+                "carriedFrom": null,
+                "carriedLine": "",
+                "kind": "card",
+                "issue": null,
+                "state": null,
+                "url": "",
+                "sources": []
+              },
+              {
+                "id": "83",
+                "file": "Task83-late-from-the-first.prompt.md",
+                "folder": "archive",
+                "title": "Late from the first release",
+                "status": "Done",
+                "shippedIn": "v1.7.1",
+                "shippedLine": "Shipped in v1.7.1",
+                "carriedFrom": null,
+                "carriedLine": "",
+                "kind": "card",
+                "issue": null,
+                "state": null,
+                "url": "",
+                "sources": []
+              }
+            ],
+            "unplanned": [],
+            "plannedLine": ""
+          },
+          "v1.7.1": {
+            "plannedShipped": [
+              {
+                "id": "82",
+                "file": "Task82-the-patch.prompt.md",
+                "folder": "archive",
+                "title": "The patch's own card",
+                "status": "Done",
+                "shippedIn": "v1.7.1",
+                "shippedLine": "",
+                "carriedFrom": null,
+                "carriedLine": "",
+                "kind": "card",
+                "issue": null,
+                "state": null,
+                "url": "",
+                "sources": []
+              }
+            ],
+            "carried": [],
+            "unplanned": [
+              {
+                "id": "83",
+                "file": "Task83-late-from-the-first.prompt.md",
+                "folder": "archive",
+                "title": "Late from the first release",
+                "status": "Done",
+                "shippedIn": "v1.7.1",
+                "shippedLine": "",
+                "carriedFrom": null,
+                "carriedLine": "",
+                "kind": "card",
+                "issue": null,
+                "state": null,
+                "url": "",
+                "sources": []
+              }
+            ],
+            "plannedLine": ""
+          },
+          "v1.8.0": {
+            "plannedShipped": [],
+            "carried": [
+              {
+                "id": "81",
+                "file": "Task81-open-from-the-first.prompt.md",
+                "folder": "current",
+                "title": "Open from the first release",
+                "status": "Active",
+                "shippedIn": null,
+                "shippedLine": "",
+                "carriedFrom": "v1.7.0",
+                "carriedLine": "Carried from v1.7.0",
+                "kind": "card",
+                "issue": null,
+                "state": null,
+                "url": "",
+                "sources": []
+              }
+            ],
+            "unplanned": [],
+            "plannedLine": ""
+          }
+        }
       }
     ]
   },

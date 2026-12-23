@@ -895,7 +895,8 @@ function Test-P20CardCarried {
     if ([string]$Row.folder -ne $Archive) { return $true }
     $state = [string]$Row.state
     if ($state -eq 'unreleased') { return $true }
-    return ($state -eq 'shipped' -and -not (Test-P20ShippedBy -Row $Row -Through $Through))
+    $sv = Get-P20ReleaseVersion ([string]$Row.shippedIn)
+    return ($state -eq 'shipped' -and $null -ne $sv -and $sv -gt $Through)
 }
 
 function ConvertTo-P20PlanCardRow {
@@ -1004,7 +1005,7 @@ function Invoke-P20ShippedGroups {
             $planned = $false
             if ($null -ne $line -and $line -le $through) {
                 if (($null -eq $prev -or $line -gt $prev) -and (Test-P20PlanPassed -Title ([string]$c.release) -Files $Files -Tags @($up | Where-Object { $_.version -le $through }))) { $planned = $true }
-                elseif ($null -ne $prev -and $line -le $prev -and (Test-P20CardCarried -Row $c -Through $prev -Files $Files -Tags $up -Archive $Archive) -and -not (Test-P20ShippedBy -Row $c -Through $prev)) {
+                elseif ($null -ne $prev -and $line -le $prev -and -not (Test-P20PlanMaintenance -Title $tag -Files $Files) -and (Test-P20CardCarried -Row $c -Through $prev -Files $Files -Tags $up -Archive $Archive) -and -not (Test-P20ShippedBy -Row $c -Through $prev)) {
                     $planned = $true
                     $from = [string]$c.release
                 }

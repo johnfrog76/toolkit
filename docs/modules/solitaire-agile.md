@@ -2107,9 +2107,10 @@ tag below it by version:
 - **Planned for `T`**: a card whose release line names a version above `P` and at or below `T` -- `T`, or a plan
   the tags up to `T` pass (a plan marked `**Maintenance:** yes` is not planned for a release above its own
   `major.minor` line) -- versions compared by number, so a line `1.9.0` is planned for the tag `v1.9.0` -- and a card **carried into `T`**: its line at or below `P`, carried past `P` by
-  the one carried rule (`Test-P20CardCarried`, the rule the release in progress uses) and in no release by
-  `P`. These are the cards the release in progress listed while `T` was being built, with one difference, on
-  purpose: an open card that already shipped by `P` is not planned for `T`, though the release in progress
+  the one carried rule, where `T` is not a maintenance release (nothing is carried into a maintenance plan) (`Test-P20CardCarried`, the rule the release in progress uses) and in no release by
+  `P`. These are the cards the release in progress listed while `T` was being built -- except where a patch was
+  tagged after a later release ([Known gaps](../KNOWN-GAPS.md#a-shipped-releases-carried-in-cards-are-read-by-version-not-by-date))
+  -- with one difference, on purpose: an open card that already shipped by `P` is not planned for `T`, though the release in progress
   still lists it (below). The first release has no `P`: every line at or below it that the tags up to it pass is its plan.
 - **Planned and shipped** (`plannedShipped`): planned for `T`, and shipped in `T`. A card carried into `T`
   keeps its `Carried from <tag>`.
@@ -3146,6 +3147,9 @@ Each of these is a block on [Known gaps](../KNOWN-GAPS.md), with its issue:
 - **A lightweight tag ends a release's milestone window at its commit.** An issue closed after the release
   commit and before the tag was cut counts toward the next release
   ([A lightweight tag ends a release's milestone window at its commit](../KNOWN-GAPS.md#a-lightweight-tag-ends-a-releases-milestone-window-at-its-commit)).
+- **A shipped release's previous release is read by version.** With a patch tagged after a later release
+  (`v1.7.1` after `v1.8.0`), the later release's groups can show a card as carried from the patch
+  ([A shipped release's carried-in cards are read by version, not by date](../KNOWN-GAPS.md#a-shipped-releases-carried-in-cards-are-read-by-version-not-by-date)).
 - **The celebration's mark is per browser.** Another browser, or one whose site data was cleared, celebrates a
   reached milestone once more on first sight
   ([A reached milestone celebrates once per browser](../KNOWN-GAPS.md#a-reached-milestone-celebrates-once-per-browser)).
