@@ -53,6 +53,17 @@ class TestOnARealConsole(unittest.TestCase):
                 child.run_read(["az", "boards", "query", "--wiql", f'"&echo x>"{self.marker}"&"'], 30)
         self.assertFalse(self.marker.exists())
 
+    def test_az_that_is_not_on_the_path_is_missing_not_a_failed_run(self):
+        """With no az on the PATH, the read says the tool is missing, and nothing runs through the shell."""
+        empty = self.root / "empty"
+        empty.mkdir()
+        system32 = Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32"
+        with (
+            mock.patch.dict(os.environ, {"PATH": f"{empty}{os.pathsep}{system32}"}),
+            self.assertRaises(FileNotFoundError),
+        ):
+            child.run_read(["az", "account", "show"], 30)
+
 
 if __name__ == "__main__":
     unittest.main()
