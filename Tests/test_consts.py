@@ -898,6 +898,9 @@ class NoPythonSourceRetypesIt(unittest.TestCase):
         ("stamps.cover", "**Cover:**"),
         ("stamps.before", "**Before:**"),
         ("stamps.outcome", "**Outcome:**"),
+        # The role words are ordinary English; their quoted form in code is not.
+        ("prRoles.author", '"Author"'),
+        ("prRoles.reviewer", '"Reviewer"'),
         ("stamps.from", "**From:**"),
         ("stamps.release", "**Release:**"),
         ("stamps.milestone", "**Milestone:**"),
