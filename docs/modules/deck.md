@@ -209,7 +209,8 @@ state (`PageLoading` in `web/src/shell/lazy.tsx`, beside `lazyFallback`): a medi
 after it, centred on the ground the page will draw on. The decks list and a deck's page draw it on the
 shell's page panel (**Loading decks...**, **Loading the deck...**), at the panel's page height: the list
 fills that height when it arrives, and a deck's page, whose card is shorter, gives some of it up. The player and the speaker notes are chromeless, so they draw it on the room's dark ground, in
-every theme (**Loading the deck...**, **Loading the speaker notes...**). The Decks launcher card in a
+every theme (**Loading the deck...**, **Loading the speaker notes...**). Team Agile's played standup,
+also a room, draws the same room state with **Loading the deck...**. The Decks launcher card in a
 Growth slot keeps the card-sized `lazyFallback`.
 
 ## Where the decks are made
