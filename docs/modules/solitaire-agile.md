@@ -1176,7 +1176,9 @@ the head line's shape. It writes nothing anywhere.
 (`StartWork 39` never assembles `Task139-...`), a filename, or -- in a terminal -- a partial name, which
 is named on a line of its own before the block. Then, for a work-item number no card in `current/`
 carries, the Space's GitHub issue of that number (`gh issue view <n> --json
-number,title,state,labels,milestone,body,url` on the Space's one repo). Refused, each with `Error:`,
+number,title,state,labels,milestone,body,url` on the Space's one repo). On a Space that reads more than one
+repository, `StartWork <repo>#<n>` reads issue `n` from the repository it names, as `NewPrompt` does; a bare
+number is refused with `Name the repository: tkStartWork <repo>#<n>, where <repo> is one of: ...`. Refused, each with `Error:`,
 `Hint:` and exit 2: no id; an id or a name that matches nothing; a card in `archive/` (it is Done -- a
 fresh `NewPrompt` brings the work back); a card in `backlog/` (it is planned, not in play -- the hint
 names `Move <id> -To Active`, because starting is the person's decision); a closed issue; a number that is a pull request; an Azure DevOps

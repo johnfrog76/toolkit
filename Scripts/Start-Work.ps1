@@ -363,8 +363,19 @@ else {
             exit 2  # stated refusal
         }
     }
-    $number = $wanted.TrimStart('#')
-    if (-not ($resolved.IsId -or $wanted.StartsWith('#')) -or -not (Test-P20IsWorkItemId $number)) {
+    $namedRepo = ''
+    if ($resolved.RepoForm) {
+        # <repo>#<n>: the repository it names is the one the issue is read from.
+        if (-not $resolved.Number) {
+            Write-CliError -Message "'$wanted' names no issue: an issue number starts at 1." `
+                -Hint "Pass the issue's own number: ${p}StartWork <repo>#<n>."
+            exit 2  # stated refusal
+        }
+        $namedRepo = [string]$resolved.Repo
+        $number = [string]$resolved.Number
+    }
+    else { $number = $wanted.TrimStart('#') }
+    if (-not $namedRepo -and (-not ($resolved.IsId -or $wanted.StartsWith('#')) -or -not (Test-P20IsWorkItemId $number))) {
         if ($resolved.IsId) {
             Write-CliError -Message "No card with id '$wanted' in current/." `
                 -Hint "'$wanted' has the shape of an ID, and an ID is not a partial name. Run '${p}Status' to see the cards."
@@ -382,12 +393,17 @@ else {
         Write-CliError -Message "No card with id '$number' in current/, and $why" -Hint "Run '${p}Status' to see the cards."
         exit 2  # stated refusal
     }
-    $target = Resolve-P20TrackerRepo -OrgUrl $org -Projects $resolvedSpace.projects -CliPrefix $p
-    if (-not $target.Repo) {
-        Write-CliError -Message "No card with id '$number' in current/. $($target.Reason)" -Hint $target.Hint
-        exit 2  # stated refusal
+    if ($namedRepo) { $repo = $namedRepo }
+    else {
+        $target = Resolve-P20TrackerRepo -OrgUrl $org -Projects $resolvedSpace.projects -CliPrefix $p
+        if (-not $target.Repo) {
+            $hint = $target.Hint
+            if ($target.Kind -eq 'manyRepos') { $hint = Get-P20RepositoryHint -Result $resolved -Command 'StartWork' -Default $target.Hint }
+            Write-CliError -Message "No card with id '$number' in current/. $($target.Reason)" -Hint $hint
+            exit 2  # stated refusal
+        }
+        $repo = $target.Repo
     }
-    $repo = $target.Repo
     if (-not (Get-Command gh -ErrorAction SilentlyContinue)) {
         Write-CliError -Message "No card with id '$number' in current/, and gh is not installed, so issue #$number on $repo was not asked." `
             -Hint 'Install the GitHub CLI and sign in (gh auth login), or pass a card id.'

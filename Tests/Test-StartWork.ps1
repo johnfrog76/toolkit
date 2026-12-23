@@ -121,11 +121,11 @@ function Invoke-Verb {
     # -PathPrefix puts a folder (the stub claude's) first on PATH; -PathOnly
     # replaces PATH outright (the no-claude case: git's folder and nothing else).
     # -Extension is this machine's agenticExtensionPath, '' for none.
-    param([string]$Snippet, [bool]$On = $true, [string]$Prompts = '{}', [switch]$Quiet, [string]$PathPrefix = '', [string]$PathOnly = '', [string]$Extension = '')
+    param([string]$Snippet, [bool]$On = $true, [string]$Prompts = '{}', [switch]$Quiet, [string]$PathPrefix = '', [string]$PathOnly = '', [string]$Extension = '', [string]$Active = 'widgets')
     $features = '{}'
     if ($On) { $features = '{ "solitaireAgile": true }' }
     [System.IO.File]::WriteAllText((Join-Path $pkg 'config.local.json'),
-        "{ `"promptsRoot`": `"$($hub -replace '\\', '/')`", `"activeSpace`": `"widgets`", `"quietStart`": true, `"features`": $features, `"startWork`": { `"prompts`": $Prompts }, `"agenticExtensionPath`": `"$($Extension -replace '\\', '/')`" }", $utf8)
+        "{ `"promptsRoot`": `"$($hub -replace '\\', '/')`", `"activeSpace`": `"$Active`", `"quietStart`": true, `"features`": $features, `"startWork`": { `"prompts`": $Prompts }, `"agenticExtensionPath`": `"$($Extension -replace '\\', '/')`" }", $utf8)
     if (Test-Path -LiteralPath $ghLog) { Remove-Item -LiteralPath $ghLog -Force }
     $q = { param($p) $p -replace "'", "''" }
     $quietLine = ''
@@ -190,7 +190,7 @@ function Get-HubSnapshot {
 }
 
 try {
-    New-Item -ItemType Directory -Path $pkg, $logDir, $current, $archive, (Join-Path $hub 'board/current') -Force | Out-Null
+    New-Item -ItemType Directory -Path $pkg, $logDir, $current, $archive, (Join-Path $hub 'board/current'), (Join-Path $hub 'multi/current') -Force | Out-Null
     foreach ($item in @('utilities.psm1', 'config.default.json', 'consts.json')) { Copy-Item (Join-Path $pkgRoot $item) $pkg -Force }
     # agentic/ too: the shipped rows name agentic/org/build.prompt.md, and the block carries it.
     foreach ($folder in @('Scripts', 'Config', 'Prompt20Toolkit', 'templates', 'agentic')) { Copy-Item (Join-Path $pkgRoot $folder) $pkg -Recurse -Force }
@@ -203,7 +203,8 @@ try {
   "hub": 1,
   "spaces": [
     $spaceJson,
-    { "slug": "board", "name": "Board", "status": "active", "promptsFolder": "board", "org": "https://dev.azure.com/acme-org" }
+    { "slug": "board", "name": "Board", "status": "active", "promptsFolder": "board", "org": "https://dev.azure.com/acme-org" },
+    { "slug": "multi", "name": "Multi", "status": "active", "promptsFolder": "multi", "org": "https://github.com/acme", "howIWork": "agents", "projects": [ { "name": "A", "repo": "a" }, { "name": "B", "repo": "b" } ] }
   ]
 }
 "@, $utf8)
@@ -287,6 +288,20 @@ try {
     Assert-True 'one gh read: issue view on the Space''s repo' ($i.Calls.Count -eq 1 -and $i.Calls[0].StartsWith("issue${sep}view${sep}41${sep}--repo${sep}acme/widgets${sep}--json")) ($i.Calls -join ' / ')
     $hash = Invoke-Verb "tkStartWork '#41'"
     Assert-True 'a number with its # is the same issue' ($hash.Exit -eq '0' -and $hash.Inner -ceq $wantIssue) $hash.All
+
+    # -- 4b. A Space that reads more than one repository ---------------------------
+    Write-Host ""
+    Write-Host "-- <repo>#<n> on a Space that reads two repositories ---" -ForegroundColor Cyan
+    [System.IO.File]::WriteAllText((Join-Path $scratch 'issue-12.json'), '{ "number": 12, "title": "Issue in b", "state": "OPEN", "labels": [], "milestone": null, "body": "", "url": "https://github.com/acme/b/issues/12" }', $utf8)
+    $rb = Invoke-Verb 'tkStartWork b#12' -Active 'multi'
+    Assert-True 'b#12 with no card prints the block for issue 12' ($rb.Exit -eq '0' -and $rb.Inner.Contains('Issue in b')) $rb.All
+    Assert-True 'and the issue is read from b, and from no other repository' ($rb.Calls.Count -eq 1 -and $rb.Calls[0].StartsWith("issue${sep}view${sep}12${sep}--repo${sep}acme/b${sep}--json")) ($rb.Calls -join ' / ')
+    $ra = Invoke-Verb 'tkStartWork a#12' -Active 'multi'
+    Assert-True 'a#12 asks repository a, not b' ($ra.Calls.Count -eq 1 -and $ra.Calls[0].Contains("${sep}--repo${sep}acme/a${sep}") -and $ra.Calls[0] -notmatch 'acme/b') ($ra.Calls -join ' / ')
+    $rn = Invoke-Verb 'tkStartWork 12' -Active 'multi'
+    Assert-True 'a bare number there is refused with the Name the repository hint, listing a and b, and reads nothing' ((Test-OneRefusal $rn) -and $rn.Calls.Count -eq 0 -and $rn.All -match 'Name the repository: tkStartWork <repo>#<n>, where <repo> is one of: a, b\.') $rn.All
+    $ru = Invoke-Verb 'tkStartWork z#12' -Active 'multi'
+    Assert-True 'a repository the Space does not read is refused by name, nothing read' ((Test-OneRefusal $ru) -and $ru.Calls.Count -eq 0 -and $ru.All -match 'names a repository this Space does not read') $ru.All
 
     # -- 5. The prompt --------------------------------------------------------------
     Write-Host ""
