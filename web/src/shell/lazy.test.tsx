@@ -56,9 +56,12 @@ describe("PageLoading", () => {
     // Griffel's rules are not computed in jsdom, so the source is read, as the grid's own breakpoint is.
     const text = fs.readFileSync(path.join(__dirname, "lazy.tsx"), "utf8");
     const code = text.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
+    // Only the panel style's own block counts, so a rule moved to another style does not pass.
+    const panel = /\n {2}panel: \{([\s\S]*?)\n {2}\},/.exec(code)?.[1] ?? "";
     expect(SHORT_PANEL_HEIGHT_PX).toBeLessThan(PANEL_HEIGHT_PX);
-    expect(code).toContain("height: `${SHORT_PANEL_HEIGHT_PX}px`");
-    expect(code).toMatch(
+    expect(panel.match(/height:/g)).toHaveLength(2);
+    expect(panel).toContain("height: `${SHORT_PANEL_HEIGHT_PX}px`");
+    expect(panel).toMatch(
       /\[`@media \(min-width: \$\{PANEL_GRID_MIN_WIDTH_PX\}px\)`\]: \{ height: `\$\{PANEL_HEIGHT_PX\}px` \}/,
     );
     expect(PANEL_GRID_MIN_WIDTH_PX).toBe(900);

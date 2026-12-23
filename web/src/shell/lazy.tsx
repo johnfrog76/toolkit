@@ -30,8 +30,8 @@ export const lazyFallback: ReactElement = <Spinner size="tiny" label="Loading...
 const usePageStyles = makeStyles({
   // The page's own panel: PanelFrame's surface, full content width, in the box where the page's
   // panel will draw. On a wide page that is the one panel height; where the panels stack and take
-  // their items' height, the short panel height, which is under what arrives, so the page only
-  // ever grows downward.
+  // their items' height, the short panel height, which is under what a list or a deck usually
+  // brings, so the page grows downward. A short empty state can still arrive under it.
   panel: {
     boxSizing: "border-box",
     width: "100%",
