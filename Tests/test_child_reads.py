@@ -94,12 +94,49 @@ class TheHelper(unittest.TestCase):
         with (
             mock.patch.object(subprocess, "run", side_effect=run),
             mock.patch.object(child.platform, "system", return_value="Windows"),
+            mock.patch.object(child.shutil, "which", return_value="C:\\az\\az.cmd"),
         ):
             child.run_read(["az", "account", "show"], 30)
             child.run_read(["gh", "api", "user"], 30)
             child.run_read(["git", "status"], 5)
             child.run_read(["az", "account", "show"], 5, shell=False)
         self.assertEqual([k["shell"] for k in run.seen], [True, False, False, False])
+
+    def test_a_shell_bound_tool_that_is_not_on_the_path_is_missing_and_never_run(self):
+        run = _cp1252_console(b"")
+        with (
+            mock.patch.object(subprocess, "run", side_effect=run),
+            mock.patch.object(child.platform, "system", return_value="Windows"),
+            mock.patch.object(child.shutil, "which", return_value=None),
+            self.assertRaises(FileNotFoundError),
+        ):
+            child.run_read(["az", "account", "show"], 30)
+        self.assertEqual(run.seen, [])
+
+    def test_the_tool_is_looked_up_on_the_path_the_child_will_get(self):
+        run = _cp1252_console(b"[]")
+        seen = []
+
+        def which(name, path=None):
+            seen.append(path)
+            return "C:\\az\\az.cmd"
+
+        with (
+            mock.patch.object(subprocess, "run", side_effect=run),
+            mock.patch.object(child.platform, "system", return_value="Windows"),
+            mock.patch.object(child.shutil, "which", side_effect=which),
+        ):
+            child.run_read(["az", "account", "show"], 30, env={"PATH": "C:\\only-here"})
+        self.assertEqual(seen, ["C:\\only-here"])
+
+    def test_a_tool_that_does_not_take_the_shell_is_not_looked_up(self):
+        run = _cp1252_console(b"")
+        with (
+            mock.patch.object(subprocess, "run", side_effect=run),
+            mock.patch.object(child.shutil, "which", side_effect=AssertionError("looked up")),
+        ):
+            child.run_read(["gh", "api", "user"], 30)
+            child.run_read(["az", "account", "show"], 30, shell=False)
 
     def test_no_tool_takes_the_shell_elsewhere(self):
         run = _cp1252_console(b"")
