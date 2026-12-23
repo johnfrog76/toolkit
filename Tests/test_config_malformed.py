@@ -57,6 +57,22 @@ class MalformedConfig(unittest.TestCase):
 
         return TestClient(app)
 
+    @unreachable("az")
+    def test_a_malformed_ceremonies_file_leaves_the_severities_out_and_env_answers(self):
+        from agent.solitaire import standup
+
+        standup.ceremonies.cache_clear()
+        self.addCleanup(standup.ceremonies.cache_clear)
+        bad = self.base / "ceremonies.json"
+        bad.write_text('{"triage": {"severities": ["sev1",]}}', encoding="utf-8")
+        with (
+            mock.patch.object(standup, "rituals_ceremonies_file", return_value=str(bad)),
+            mock.patch.object(standup, "REPO_ROOT", self.base),
+        ):
+            res = self._client().get("/api/env")
+        self.assertEqual(res.status_code, 200)
+        self.assertNotIn("triageSeverities", res.json())
+
     def test_a_malformed_local_file_falls_back_to_the_defaults(self):
         self.local.write_text(BAD, encoding="utf-8")
         cfg = config.load_config()
