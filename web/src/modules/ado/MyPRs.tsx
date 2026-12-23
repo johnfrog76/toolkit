@@ -25,7 +25,7 @@ import { focusFilterButton } from "../../shared/FilterBar";
 import { narrowedCount } from "../../shared/filterAxes";
 import { filteredEmptyMessage, inForce } from "./filteredEmpty";
 import { FOCUS_AXIS_LABEL } from "./focusFilterAxes";
-import { needsYou, threadsUncounted } from "./needsYou";
+import { PR_ROLE, needsYou, threadsUncounted } from "./needsYou";
 import { BranchRequestRegular } from "@fluentui/react-icons";
 import { EmptyState } from "../../shared/EmptyState";
 import type { EmptyMessage } from "../../shared/EmptyState";
@@ -92,7 +92,7 @@ const useStyles = makeStyles({
 });
 
 function roleBadgeColor(role: string): "brand" | "informative" {
-  return role === "Author" ? "brand" : "informative";
+  return role === PR_ROLE.author ? "brand" : "informative";
 }
 
 /** My Pull Requests takes the drawer's search and project row, and NOT its type
