@@ -343,7 +343,7 @@ describe("information is never a check", () => {
     render(<EnvCard />);
     expect(card("summary")?.getAttribute("data-health")).toBe("pass");
     const info = document.querySelector("[data-env-info]")!;
-    expect(info.textContent).toBe("16 Spaces · 0 active prompts");
+    expect(info.textContent).toBe("16 Spaces · 0 active cards");
     expect(rulesOf(info)).not.toMatch(/colorPaletteRed|colorStatus/);
   });
 });

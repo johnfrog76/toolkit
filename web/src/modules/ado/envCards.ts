@@ -338,7 +338,7 @@ export function spaceInfoLine(env: Pick<EnvStatus, "checks" | "config">): string
   const parts: string[] = [];
   if (spaces > 0) parts.push(`${spaces} ${spaces === 1 ? "Space" : "Spaces"}`);
   if (typeof count === "number") {
-    parts.push(`${count} active ${count === 1 ? "prompt" : "prompts"}`);
+    parts.push(`${count} active ${count === 1 ? "card" : "cards"}`);
   }
   return parts.length > 0 ? parts.join(" · ") : null;
 }
