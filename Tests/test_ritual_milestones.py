@@ -32,6 +32,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+from _milestone_stub import answer
 from _skipguard import skip_module
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -58,7 +59,7 @@ class TheTable(unittest.TestCase):
 
     def _served(self) -> list[dict]:
         def fake_run(argv, **_kw):
-            return subprocess.CompletedProcess(argv, 0, stdout=json.dumps(TABLE["rows"]), stderr="")
+            return subprocess.CompletedProcess(argv, 0, stdout=answer(argv, TABLE["rows"], TABLE["issues"]), stderr="")
 
         with mock.patch.object(accounting.subprocess, "run", side_effect=fake_run):
             rows, why = accounting.github_milestone_rows(REPO)
@@ -96,12 +97,32 @@ class TheTable(unittest.TestCase):
         self.assertIn("", dues)
         self.assertIn("2026-11-15", dues)
 
-    def test_the_bar_is_the_trackers_own_numbers(self):
-        by_number = {r["number"]: r for r in TABLE["rows"]}
+    def test_the_bar_counts_issues_and_not_pull_requests(self):
+        """The Releases read's own count: a pull request in a milestone is not one of its issues."""
         for m in TABLE["expected"]:
             with self.subTest(milestone=m["title"]):
-                row = by_number[m["number"]]
-                self.assertEqual((m["open"], m["closed"]), (row["open_issues"], row["closed_issues"]))
+                mine = [
+                    i for i in TABLE["issues"] if i["milestone"]["number"] == m["number"] and "pull_request" not in i
+                ]
+                self.assertEqual(
+                    (m["open"], m["closed"]),
+                    (sum(i["state"] == "open" for i in mine), sum(i["state"] == "closed" for i in mine)),
+                )
+
+    def test_a_pull_request_moves_no_count_and_no_reached(self):
+        """Two issues and one open pull request: 2 of 2, reached -- though GitHub says one is open."""
+        case = TABLE["pullRequest"]
+        self.assertEqual((case["row"]["open_issues"], case["row"]["closed_issues"]), (1, 2))
+
+        def fake_run(argv, **_kw):
+            out = answer(argv, [case["row"]], case["issues"])
+            return subprocess.CompletedProcess(argv, 0, stdout=out, stderr="")
+
+        with mock.patch.object(accounting.subprocess, "run", side_effect=fake_run):
+            rows, why = accounting.github_milestone_rows(REPO)
+        self.assertIsNone(why)
+        self.assertEqual([m.model_dump() for m in rows], [case["expected"]])
+        self.assertEqual((rows[0].open, rows[0].closed, rows[0].reached), (0, 2, True))
 
     def test_the_dates_the_award_says(self):
         m = next(m for m in TABLE["expected"] if m["title"] == "M4b -- 1.5.0")
@@ -176,10 +197,12 @@ class TheRoute(unittest.TestCase):
         calls: list[list[str]] = []
 
         def fake_run(argv, **_kw):
-            calls.append(list(argv))
+            # A read of the repository is its milestones and then their issues; one call counted.
+            if not any(a.endswith("/issues") for a in argv):
+                calls.append(list(argv))
             if gh_fails:
                 raise subprocess.TimeoutExpired(argv, 30)
-            return subprocess.CompletedProcess(argv, 0, stdout=json.dumps(TABLE["rows"]), stderr="")
+            return subprocess.CompletedProcess(argv, 0, stdout=answer(argv, TABLE["rows"], TABLE["issues"]), stderr="")
 
         with (
             mock.patch.object(solitaire_tracker, "_resolve_tier", return_value=(tier, True)),

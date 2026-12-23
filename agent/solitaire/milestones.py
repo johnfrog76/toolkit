@@ -2,9 +2,10 @@
 
 The tab's read (docs/modules/solitaire-agile.md, "Milestones: the tab and the
 award"): one row per milestone of every repo the Space's tracker names, each with
-its open and closed counts AS THE TRACKER KEEPS THEM -- GitHub's ``open_issues``
-and ``closed_issues`` -- so the page's bar is the tracker's numbers and nothing
-here re-counts issues. A READ: nothing is written, here or on the tracker.
+its open and closed counts of ISSUES -- pull requests are not counted, as the
+Releases read counts a plan's wrapped milestone -- so the page's bar and the Stats
+card's say the same; the core's reader does the counting
+(``accounting.github_milestone_rows``). A READ: nothing is written, here or on the tracker.
 
 There is no second milestone rule here. Each row is the ado core's own
 ``Milestone`` from ``accounting.github_milestone_rows`` -- the reader behind
