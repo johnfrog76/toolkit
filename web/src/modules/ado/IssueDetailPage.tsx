@@ -20,6 +20,7 @@ import { PublicLine, useActiveSpaceIsPublic } from "../../shared/visibility";
 import { MarkdownViewer } from "../../shared/MarkdownViewer";
 import { PanelFrame } from "../../shared/PanelFrame";
 import { ActionDialog } from "./ActionDialog";
+import { sevBadgeColorOf, useSeverityNames } from "./severityNames";
 import type { ActionDialogTab } from "./ActionDialog";
 
 // The reading room for ONE issue -- "list and details" was the
@@ -38,13 +39,6 @@ const useStyles = makeStyles({
     width: "100%",
   },
 });
-
-const SEV = /^sev[123]$/;
-const SEV_COLOR: Record<string, "danger" | "severe" | "warning"> = {
-  sev1: "danger",
-  sev2: "severe",
-  sev3: "warning",
-};
 
 /** The issue as one document: the body, then the thread, then the timeline's
  *  high signal. One document is what gives the page one contents list -- the
@@ -72,6 +66,7 @@ export function issueDocument(d: IssueDetail): string {
 }
 
 export function IssueDetailPage() {
+  const sevNames = useSeverityNames();
   const styles = useStyles();
   const { num } = useParams();
   const [search] = useSearchParams();
@@ -110,7 +105,7 @@ export function IssueDetailPage() {
 
   const readable = data && data.supported && !data.reason && !error;
   const content = useMemo(() => (readable ? issueDocument(data) : ""), [readable, data]);
-  const sev = readable ? data.labels.find((l) => SEV.test(l)) : undefined;
+  const sev = readable ? data.labels.find((l) => sevNames.includes(l)) : undefined;
 
   const empty = readable ? undefined : (
     <EmptyState
@@ -175,9 +170,14 @@ export function IssueDetailPage() {
                     {data.kind === "Feature" ? "feat" : data.kind.toLowerCase()}
                   </Badge>
                   {data.labels
-                    .filter((l) => SEV.test(l))
+                    .filter((l) => sevNames.includes(l))
                     .map((l) => (
-                      <Badge key={l} appearance="outline" size="small" color={SEV_COLOR[l]}>
+                      <Badge
+                        key={l}
+                        appearance="outline"
+                        size="small"
+                        color={sevBadgeColorOf(l, sevNames)}
+                      >
                         {l}
                       </Badge>
                     ))}
@@ -214,9 +214,11 @@ export function IssueDetailPage() {
                     }}
                   >
                     <option value="">no sev</option>
-                    <option value="sev1">sev1</option>
-                    <option value="sev2">sev2</option>
-                    <option value="sev3">sev3</option>
+                    {sevNames.map((n) => (
+                      <option key={n} value={n}>
+                        {n}
+                      </option>
+                    ))}
                   </Select>
                   {/* Compact, as the 1:1 page's header is: icons with a title, and
                   words only on the step a reader came here to take. */}

@@ -28,6 +28,7 @@ export function issueFilterAxes(
   items: readonly IssueRow[],
   workers: readonly string[],
   milestones: readonly string[],
+  severities: readonly string[] = SEV_CHOICES,
 ): FilterAxis[] {
   const n = (keep: (i: IssueRow) => boolean) => items.filter(keep).length;
   const all = items.length;
@@ -65,7 +66,7 @@ export function issueFilterAxes(
       label: "Severity",
       choices: [
         { value: "all", label: "any sev" },
-        ...SEV_CHOICES.map((s) => ({ value: s, label: s })),
+        ...severities.map((s) => ({ value: s, label: s })),
       ],
       default: ISSUE_DEFAULTS.sev,
       count: (v) => (v === "all" ? all : n((i) => (i.labels ?? []).includes(v))),

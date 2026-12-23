@@ -2,7 +2,9 @@
 // above the tabs sets them, the list under it applies them, and a link or a
 // refresh keeps them. The per-browser keys that held them before are dropped;
 // a value one of them still holds is not read.
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
+import { useGetEnvQuery } from "../../shell/api";
+import { severityNames } from "./severityNames";
 import { useUrlFilters } from "../../shared/useUrlFilters";
 import type { UrlAxis } from "../../shared/useUrlFilters";
 import {
@@ -19,7 +21,8 @@ const anyOf = (list: readonly string[]) => (v: string) => v === "all" || list.in
 
 /** The six axes as the address holds them, each key its query parameter. Worked by and
  *  milestone take any value here: whether it is a choice depends on the list, and
- *  effectiveIssueChoice reads one the list does not carry as all. */
+ *  effectiveIssueChoice reads one the list does not carry as all. Severity is the same:
+ *  its names are the ceremony's, known only once /env is read. */
 export const ISSUE_URL_AXES = [
   {
     key: "state",
@@ -33,7 +36,7 @@ export const ISSUE_URL_AXES = [
   },
   { key: "worker", default: ISSUE_DEFAULTS.worker },
   { key: "kind", default: ISSUE_DEFAULTS.kind, valid: anyOf(KIND_CHOICES) },
-  { key: "sev", default: ISSUE_DEFAULTS.sev, valid: anyOf(SEV_CHOICES) },
+  { key: "sev", default: ISSUE_DEFAULTS.sev },
   { key: "milestone", default: ISSUE_DEFAULTS.milestone },
 ] as const satisfies readonly (UrlAxis & { key: keyof IssueFilterChoice })[];
 
@@ -64,6 +67,16 @@ export interface IssueChoices {
 export function useIssueChoices(): IssueChoices {
   const url = useUrlFilters(ISSUE_URL_AXES);
   const v = url.values;
+  // A severity the ceremony's list does not name is not a choice: once /env has said what the
+  // list is, it is written back to the default, in place, so it never lingers in the address.
+  // Before /env is read nothing is known, so nothing is dropped.
+  const { data: env } = useGetEnvQuery();
+  const { set } = url;
+  const sev = v.sev;
+  useEffect(() => {
+    if (!env || sev === ISSUE_DEFAULTS.sev) return;
+    if (!severityNames(env).includes(sev)) set("sev", ISSUE_DEFAULTS.sev, { replace: true });
+  }, [env, sev, set]);
   const stored = useMemo<IssueFilterChoice>(
     () => ({
       state: v.state as IssueStateChoice,
@@ -96,12 +109,14 @@ export function useIssueChoices(): IssueChoices {
 export function effectiveIssueChoice(
   stored: IssueFilterChoice,
   items: { worker?: string; sprint: string }[],
+  severities: readonly string[] = SEV_CHOICES,
 ): { choice: IssueFilterChoice; workers: string[]; milestones: string[] } {
   const workers = orderWorkers(items.map((i) => i.worker ?? ""));
   const milestones = Array.from(new Set(items.map((i) => i.sprint).filter(Boolean)));
   return {
     choice: {
       ...stored,
+      sev: stored.sev === "all" || severities.includes(stored.sev) ? stored.sev : "all",
       worker: workers.includes(stored.worker) ? stored.worker : "all",
       milestone: milestones.includes(stored.milestone) ? stored.milestone : "all",
     },
