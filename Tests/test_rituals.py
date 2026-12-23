@@ -1989,6 +1989,22 @@ class TheDressTable(unittest.TestCase):
         bug = next(f for f in cards.values() if f["name"] == "Bug")
         self.assertEqual(bug["kinds"], {"bugs": bug["count"]})
 
+    def test_a_kind_label_is_read_ignoring_case(self):
+        case = json.loads(json.dumps(PROSE_CASES["friday"]))
+        for issue in case["issues"]:
+            if issue["number"] in (501, 502):
+                issue["labels"].append("Bug")  # counted through the type fallback, case or no
+            if issue["number"] == 504:
+                issue["labels"].append("Enhancement")
+            if issue["number"] == 505:
+                issue["labels"].append("ENHANCEMENT")
+        facts = {f["id"]: f for f in standup.dress_facts(_fill_prose(case))}
+        self.assertEqual(facts["opus/1"]["kinds"], {"bugs": 2})
+        self.assertEqual(facts["opus/3"]["kinds"], {"features": 2})
+        group = facts["opus/3"]
+        said = f"Today I'm on {group['count']} in {group['name']} ({', '.join(group['refs'])}), two features."
+        self.assertEqual(standup.dress_guard(group, said), "")
+
     def test_the_prompt_offers_the_verbs_and_never_the_fake_work(self):
         facts = standup.dress_facts(_fill_prose(PROSE_CASES["friday"]))
         system, prompt = standup.dress_prompt(facts)
