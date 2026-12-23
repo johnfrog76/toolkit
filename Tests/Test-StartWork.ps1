@@ -303,6 +303,32 @@ try {
     $ru = Invoke-Verb 'tkStartWork z#12' -Active 'multi'
     Assert-True 'a repository the Space does not read is refused by name, nothing read' ((Test-OneRefusal $ru) -and $ru.Calls.Count -eq 0 -and $ru.All -match 'names a repository this Space does not read') $ru.All
 
+    $hintTail = 'Name the repository: tkStartWork <repo>#<n>, where <repo> is one of: a, b\.'
+    $rh = Invoke-Verb 'tkStartWork ''#12'' ' -Active 'multi'
+    Assert-True '#12 on that Space gets the same Name the repository hint as 12' ((Test-OneRefusal $rh) -and $rh.Calls.Count -eq 0 -and $rh.All -match $hintTail) $rh.All
+    # -Space: the repositories checked are the Space asked for, not the one you are in.
+    $rs = Invoke-Verb 'tkStartWork 5 -Space multi'
+    Assert-True 'with widgets active, 5 -Space multi names multi''s repositories in the hint' ((Test-OneRefusal $rs) -and $rs.Calls.Count -eq 0 -and $rs.All -match $hintTail -and $rs.All -notmatch 'widgets\b.*is one of') $rs.All
+    $rw = Invoke-Verb 'tkStartWork b#12 -Space widgets' -Active 'multi'
+    Assert-True 'with multi active, b#12 -Space widgets is refused: widgets does not read b' ((Test-OneRefusal $rw) -and $rw.Calls.Count -eq 0 -and $rw.All -match 'names a repository this Space does not read') $rw.All
+    $rm = Invoke-Verb 'tkStartWork widgets#12 -Space multi'
+    Assert-True 'with widgets active, widgets#12 -Space multi is refused: multi does not read it' ((Test-OneRefusal $rm) -and $rm.Calls.Count -eq 0 -and $rm.All -match 'names a repository this Space does not read') $rm.All
+    [System.IO.File]::WriteAllText((Join-Path $hub 'multi/current/Task20-a-card.prompt.md'), "# Task 20: A card in a`n`n**ADO Link:** https://github.com/acme/a/issues/20`n", $utf8)
+    $rc = Invoke-Verb 'tkStartWork a#20 -Space multi'
+    Assert-True 'with widgets active, a#20 -Space multi finds multi''s card and asks gh nothing' ($rc.Exit -eq '0' -and $rc.Inner.Contains('A card in a') -and $rc.Calls.Count -eq 0) $rc.All
+    $rb2 = Invoke-Verb 'tkStartWork b#20' -Active 'multi'
+    Assert-True 'a card in a is not the card of b#20: b is asked for issue 20' ($rb2.Calls.Count -eq 1 -and $rb2.Calls[0].Contains("${sep}--repo${sep}acme/b${sep}")) ($rb2.Calls -join ' / ')
+    $r0 = Invoke-Verb 'tkStartWork b#0' -Active 'multi'
+    Assert-True 'b#0 names no issue: refused once, nothing read' ((Test-OneRefusal $r0) -and $r0.Calls.Count -eq 0 -and $r0.All -match 'names no issue') $r0.All
+    $rcase = Invoke-Verb 'tkStartWork B#12' -Active 'multi'
+    Assert-True 'B#12 reads acme/b, the case ignored' ($rcase.Exit -eq '0' -and $rcase.Calls.Count -eq 1 -and $rcase.Calls[0].Contains("${sep}--repo${sep}acme/b${sep}")) $rcase.All
+    $rown = Invoke-Verb 'tkStartWork acme/b#12' -Active 'multi'
+    Assert-True 'acme/b#12 reads acme/b' ($rown.Exit -eq '0' -and $rown.Calls.Count -eq 1 -and $rown.Calls[0].Contains("${sep}--repo${sep}acme/b${sep}")) $rown.All
+    Assert-True 'the block names the repository: Issue b#12' ($rb.Inner.StartsWith('# Start work: Issue b#12 -- Issue in b') -and $rb.Inner.Contains('## The work: Issue b#12 (')) $rb.Inner
+    # The repo form on a Space whose address names one repository is read the same way.
+    $rsole = Invoke-Verb 'tkStartWork widgets#41'
+    Assert-True 'widgets#41 on the sole-repository Space reads acme/widgets' ($rsole.Exit -eq '0' -and $rsole.Calls.Count -eq 1 -and $rsole.Calls[0].StartsWith("issue${sep}view${sep}41${sep}--repo${sep}acme/widgets${sep}")) $rsole.All
+
     # -- 5. The prompt --------------------------------------------------------------
     Write-Host ""
     Write-Host "-- The prompt ------------------------------------------" -ForegroundColor Cyan
@@ -549,6 +575,20 @@ exec sleep 30
     }
     Assert-True 'the hub is untouched through every launch refusal' ((Get-HubSnapshot) -ceq $before)
     Assert-True 'and the clone has no worktree and no log' ((Get-LaunchLeftovers $clone) -eq '') (Get-LaunchLeftovers $clone)
+
+    # -Launch with <repo>#<n> on a Space that reads two repositories: the named
+    # repository is the one the clone's origin must be.
+    $bClone = Join-Path $scratch 'b-clone'
+    New-Item -ItemType Directory -Path $bClone -Force | Out-Null
+    $null = Invoke-Git @('-C', $bClone, 'init', '-q')
+    $null = Invoke-Git @('-C', $bClone, 'remote', 'add', 'origin', 'https://github.com/acme/b.git')
+    [System.IO.File]::WriteAllText((Join-Path $scratch 'issue-14.json'), '{ "number": 14, "title": "Sized opus in b", "state": "OPEN", "labels": [{ "name": "opus" }], "milestone": null, "body": "", "url": "https://github.com/acme/b/issues/14" }', $utf8)
+    $lw = Invoke-Verb ("Set-Location '$(& $esc $bClone)'; tkStartWork b#14 -Launch -WhatIf") -PathPrefix $bin -Active 'multi'
+    Assert-True 'b#14 -Launch -WhatIf in a clone of b previews the launch, file stem startwork-b-14' ($lw.Exit -eq '0' -and $lw.All -match 'startwork-b-14-\d{8}-\d{6}' -and $lw.All -notmatch 'no GitHub repository address') $lw.All
+    Assert-True 'and gh was asked once, for b#14' ($lw.Calls.Count -eq 1 -and $lw.Calls[0].StartsWith("issue${sep}view${sep}14${sep}--repo${sep}acme/b${sep}")) ($lw.Calls -join ' / ')
+    $lwa = Invoke-Verb ("Set-Location '$(& $esc $bClone)'; tkStartWork a#14 -Launch -WhatIf") -PathPrefix $bin -Active 'multi'
+    Assert-True 'a#14 -Launch from a clone of b is refused: the origin is not a''s' ((Test-OneRefusal $lwa) -and $lwa.All.Contains('not Multi''s address (https://github.com/acme/a)')) $lwa.All
+    Assert-True 'and the b clone has no worktree and no log' ((Get-LaunchLeftovers $bClone) -eq '') (Get-LaunchLeftovers $bClone)
 
     # A launch that cannot start the session still leaves no block behind: on
     # Windows Start-Process throws and the verb refuses; elsewhere the session
