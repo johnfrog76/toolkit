@@ -563,7 +563,8 @@ $cijStand = Join-P20CardsToIssues -Cards (Get-P20StandupCardsInPlay -Cards $cijC
 Assert-True 'the standup joins the cards in play: a not-billable card is neither joined nor alone' ((ConvertTo-JoinShape $cijStand.Joined $cijStand.Alone) -ceq (ConvertTo-WantShape $cijTable.readers.standup)) (ConvertTo-JoinShape $cijStand.Joined $cijStand.Alone)
 $cijFill = Invoke-P20StandupJoinedFill -AsOf ([datetime]'2026-12-02T09:00:00-08:00') -Labels @([pscustomobject]@{ name = 'opus'; description = 'Routed to Opus' }) -Issues @($cijIssues) -Tracker @{ ok = $true; reason = '' } -Cards @($cijCards) -Space 'widgets' -SpaceName 'Widgets' -PackageRoot $pkgRoot
 $cijLinks = @($cijFill.links | Sort-Object { [int]$_.number } | ForEach-Object { "$($_.number)=$($_.id)" }) -join ';'
-Assert-True 'the standup fill links the billable joined cards and no other' ($cijLinks -ceq '141=141;143=143') $cijLinks
+$cijWantLinks = (@($cijTable.readers.standup.joined.PSObject.Properties | Sort-Object { [int]$_.Name } | ForEach-Object { $n = $_.Name; @($_.Value | ForEach-Object { "$n=$_" }) }) -join ';')
+Assert-True 'the standup fill links the billable joined cards and no other' ($cijLinks -ceq $cijWantLinks) "$cijLinks want $cijWantLinks"
 # The suggestion: the join is blind, the lane takes the filter.
 Assert-True 'the table says the suggestion applies the billing filter, for the lane' ([bool]$cijTable.readers.suggestion.billingFilter)
 $cijItems = @(Get-P20SuggestionItems -Labels @() -Issues @($cijIssues) -Cards $cijCards -PackageRoot $pkgRoot)
@@ -572,6 +573,9 @@ Assert-True 'the suggestion makes an item of a card that names no issue and of n
 $cijLanes = (@($cijItems | Where-Object { [string]$_.kind -ceq 'issue' } | Sort-Object { [int]$_.number } | ForEach-Object { "$($_.number)=$($_.lane)" }) -join ';')
 $cijWantLanes = (@($cijTable.readers.suggestion.lanes.PSObject.Properties | Sort-Object { [int]$_.Name } | ForEach-Object { "$($_.Name)=$($_.Value)" }) -join ';')
 Assert-True 'the suggestion takes an issue''s lane from its billable card alone' ($cijLanes -ceq $cijWantLanes) "$cijLanes want $cijWantLanes"
+$cijBlind = (ConvertTo-JoinShape $cijHelper.Joined @()).Split('|')[0]
+Assert-True 'the suggestion''s join is the helper''s, blind to billing' ($cijBlind -ceq (ConvertTo-WantShape $cijTable.readers.suggestion).Split('|')[0]) $cijBlind
+Assert-True 'and so is the Corner''s closed list''s' ($cijBlind -ceq (ConvertTo-WantShape $cijTable.readers.cornerClosed).Split('|')[0]) $cijBlind
 # The Corner's closed list: archived cards, the issues closed.
 Assert-True 'the table says the Corner''s closed list does not filter the join' (-not [bool]$cijTable.readers.cornerClosed.billingFilter)
 $cijArchived = @($cijCards | ForEach-Object { $c = [ordered]@{}; foreach ($k in $_.Keys) { $c[$k] = $_[$k] }; $c['folder'] = 'archive'; $c })

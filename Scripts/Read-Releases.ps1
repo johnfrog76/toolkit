@@ -91,8 +91,9 @@ if (-not (Test-Path Function:\Get-P20Consts)) { . (Join-Path $PSScriptRoot 'Get-
 if (-not (Test-Path Function:\Get-P20CardSquashHashes)) { . (Join-Path $PSScriptRoot 'Add-CommitBullet.ps1') }
 # The order files and the one state rule's helpers: the plan reads releases/ by them.
 if (-not (Test-Path Function:\Get-P20MilestoneOrder)) { . (Join-Path $PSScriptRoot 'Get-MilestoneOrder.ps1') }
-# The changelog kinds and their headings, the fold's own table: the notes so far group by it.
+# The one id rule: a card joins the issue its id names (Get-P20CardIssueNumber).
 if (-not (Test-Path Function:\Get-P20CardIssueNumber)) { . (Join-Path $PSScriptRoot 'Resolve-CardName.ps1') }
+# The changelog kinds and their headings, the fold's own table: the notes so far group by it.
 if (-not (Test-Path Function:\Get-P20ChangelogFileName)) { . (Join-Path $PSScriptRoot 'Get-ChangelogKinds.ps1') }
 
 function Get-P20ReleasesWords {

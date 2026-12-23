@@ -2656,6 +2656,9 @@ class TheCardIssueJoinTable(unittest.TestCase):
         self.assertEqual(own, sorted(want["alone"]))
         lanes = {str(i["number"]): i["lane"] for i in items if i["kind"] == "issue"}
         self.assertEqual(lanes, want["lanes"])
+        # The suggestion's join is the helper's, blind to billing.
+        joined, _ = self.parsers.join_cards_to_issues(self.cards, self.numbers)
+        self.assertEqual(self._shape(joined, [])["joined"], want["joined"])
 
     def test_the_corners_closed_list_joins_blind_to_billing(self):
         self.assertFalse(self.TABLE["readers"]["cornerClosed"]["billingFilter"])
@@ -2668,6 +2671,9 @@ class TheCardIssueJoinTable(unittest.TestCase):
         rows = self.corner.corner_closed(issues, cards, since, as_of)
         own = sorted(r["ref"] for r in rows if r["kind"] == "card")
         self.assertEqual(own, sorted(self.TABLE["readers"]["cornerClosed"]["alone"]))
+        # The closed list's join is the helper's, blind to billing.
+        joined, _ = self.parsers.join_cards_to_issues(self.cards, self.numbers)
+        self.assertEqual(self._shape(joined, [])["joined"], self.TABLE["readers"]["cornerClosed"]["joined"])
         self.assertEqual(sorted(r["ref"] for r in rows if r["kind"] == "issue"), ["#141", "#142", "#143", "#150"])
 
 
