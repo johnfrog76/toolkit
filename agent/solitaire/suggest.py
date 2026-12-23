@@ -72,10 +72,11 @@ def severities() -> list[str]:
     return list(ceremonies()["triage"]["severities"])
 
 
-def severity_of(tags: list[str], sev: list[str]) -> str:
+def severity_of(tags: list[str], sev: list[str], formerly: dict | None) -> str:
     """The first tag that names a triage severity, either spelling, ignoring case, as
-    the configured name. The mirror of ``Get-P20SuggestSeverity``."""
-    return configured_label(tags, sev, ceremonies()["triage"].get("formerly"))
+    the configured name; ``formerly`` is the triage row's, read once by the caller. The
+    mirror of ``Get-P20TriageLabel`` as ``Get-P20SuggestionItems`` calls it."""
+    return configured_label(tags, sev, formerly)
 
 
 # -- The nearest milestone -----------------------------------------------------
@@ -259,6 +260,7 @@ def suggest_items(
         if str(lab.get("description") or "").startswith(prefix) and worker_name(str(lab.get("description") or ""))
     }
     sev = severities()
+    formerly = ceremonies()["triage"].get("formerly")
     numbers = [int(i.get("number", 0)) for i in issues or []]
     current = [c for c in cards or [] if str(c.get("folder", "")) == folder_current()]
     # The join is blind to billing: a card that names an issue is that issue's, and so is
@@ -283,7 +285,7 @@ def suggest_items(
                 "id": None,
                 "kind": "issue",
                 "title": str(issue.get("title") or ""),
-                "severity": severity_of(tags, sev),
+                "severity": severity_of(tags, sev, formerly),
                 "milestone": {"title": title, "open": 0, "due": due or None, "github": True} if title else None,
                 "created": _day(issue.get("createdAt")) or None,
                 "size": size,
@@ -307,7 +309,7 @@ def suggest_items(
                 "id": cid,
                 "kind": "card",
                 "title": str(card.get("title") or ""),
-                "severity": severity_of(tags, sev),
+                "severity": severity_of(tags, sev, formerly),
                 "milestone": {
                     "title": title,
                     "open": 0,

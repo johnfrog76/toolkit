@@ -77,20 +77,28 @@ class TheSeverityNames(unittest.TestCase):
         row = CEREMONIES["triage"]
         for case in self.NAMES["cases"]:
             with self.subTest(case["name"]):
-                self.assertEqual(configured_label(case["labels"], row["severities"], row["formerly"]), case["want"])
+                own = "severities" in case
+                former = case.get("formerly") if own else row.get("formerly")
+                got = configured_label(case["labels"], case.get("severities", row["severities"]), former)
+                self.assertEqual(got, case["want"])
 
     def test_the_suggestion_reads_a_tag_the_same_way(self):
         from agent.solitaire import suggest
 
-        for case in self.NAMES["cases"]:
+        for case in (c for c in self.NAMES["cases"] if "severities" not in c):
             with self.subTest(case["name"]):
-                self.assertEqual(suggest.severity_of(case["labels"], suggest.severities()), case["want"])
+                self.assertEqual(
+                    suggest.severity_of(case["labels"], suggest.severities(), CEREMONIES["triage"].get("formerly")),
+                    case["want"],
+                )
 
     def test_the_agent_reads_the_row_it_ships(self):
         from agent.ado.accounting import severity_labels, triage_formerly
 
         self.assertEqual(triage_formerly(), self.NAMES["formerly"])
         self.assertEqual(severity_labels(["Bug", "SEV2", "sev4", "docs", "p1"]), ["Bug", "p2", "p4", "docs", "p1"])
+        # A severity carried in both spellings is served once, at its first place.
+        self.assertEqual(severity_labels(["sev2", "bug", "p2"]), ["p2", "bug"])
 
 
 class TheCeremonyIsData(unittest.TestCase):

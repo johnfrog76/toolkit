@@ -85,7 +85,7 @@
             description = 'The open issues by milestone, unplaced first'
             notes       = @(
                 'The issues in no milestone first, because nobody has placed them; then each milestone, most open first, with its context line: N open, M routed, K unrouted -- routed meaning someone has it.',
-                'Each issue is one line: its number and title, then who has it -- me (assigned to you), @<login> (assigned to someone else), its worker (the size -- the worker label IS the size), or nobody -- its severity label, -- where it has none, and the deep-water mark.',
+                'Each issue is one line: its number and title, then who has it -- me (assigned to you), @<login> (assigned to someone else), its worker (the size -- the worker label IS the size), or nobody -- its priority label, -- where it has none, and the deep-water mark.',
                 'GitHub Spaces only. An Azure DevOps or local Space, or gh not answering, prints a Tracker line saying why and exits 0. -AsJson prints what the agent''s GET /api/ritual/triage serves. Nothing is written; Route answers.'
             )
             usage       = '{cliPrefix}Triage [-Space <slug>] [-AsJson] [-Help]'
@@ -98,20 +98,20 @@
             category    = 'rituals'
             description = 'Answer triage''s questions, or say who takes it'
             notes       = @(
-                'One gh write per switch on the Space''s repo: -Size adds that worker label and removes the other sizes; -Assign me makes you the assignee (gh issue edit --add-assignee @me), and -Assign <size> is the -Size write; -Milestone sets an OPEN milestone by title; -Severity adds that label and removes the other two; -DeepWater adds deep-water.',
+                'One gh write per switch on the Space''s repo: -Size adds that worker label and removes the other sizes; -Assign me makes you the assignee (gh issue edit --add-assignee @me), and -Assign <size> is the -Size write; -Milestone sets an OPEN milestone by title; -Priority (p1 to p4; -Severity is another name for it) adds that label and removes the other priorities the issue carries; -DeepWater adds deep-water.',
                 'A size is a worker label on the repo (sonnet, opus, fable here; fable is the owner''s own seat). Deep water gets two moves -- assign Fable or split -- and Route prints them; it makes neither.',
                 '-Seat <position>[.<seat>] says who takes an issue by its seat in the org chart in use (org.json), addressed as Staff -Seat addresses one; a position alone is its one seat, or, where it has a seat per Space, the seat serving the Space. A model''s seat is the -Size write of its family (Config/models.json) and takes you off as assignee; the owner''s seat is the -Assign me write and removes every size label -- one gh write either way, so a re-route leaves one answer. The issue''s card, in current/ or backlog/, gets one **Assigned:** <size|me> (seat <address>) line; with no card the issue is routed and the verb says so.',
                 'On a card -- an id of its own (K7M2), or any card in a Space with no tracker or a local one -- -Assign me writes one **Assigned:** me line in the card''s footer, and -Assign <size> writes (or rewrites) its one **Agent:** line -- who is working it, or did -- with the size''s current model id from Config/models.json, and nothing else. A card''s sizes are the repo''s worker labels on a connected GitHub Space; with no connected repository there are no labels to read, so a card there takes -Assign me alone.',
-                'Refused, with nothing written: no number, no switch, an unknown severity, size or milestone (the hint lists the known ones), -Assign and -Size that disagree, -Seat with -Assign, or with a -Size that is not its family, a seat that is unknown (the hint lists the seats), vacant, a pool or a person''s other than the owner''s, a seat''s model the map does not know, an undeclared -Space, a Space that is not GitHub (an Azure DevOps Space refuses -Assign too), a card given any switch but -Assign, a size with no current entry in the model map. -WhatIf prints every write and makes none. Nothing is written to the hub but a card''s **Assigned:** or **Agent:** line.'
+                'Refused, with nothing written: no number, no switch, an unknown priority, size or milestone (the hint lists the known ones), -Assign and -Size that disagree, -Seat with -Assign, or with a -Size that is not its family, a seat that is unknown (the hint lists the seats), vacant, a pool or a person''s other than the owner''s, a seat''s model the map does not know, an undeclared -Space, a Space that is not GitHub (an Azure DevOps Space refuses -Assign too), a card given any switch but -Assign, a size with no current entry in the model map. -WhatIf prints every write and makes none. Nothing is written to the hub but a card''s **Assigned:** or **Agent:** line.'
             )
-            usage       = '{cliPrefix}Route <n|id> [-Size <label>] [-Assign <me|size>] [-Seat <position[.seat]>] [-Milestone <title>] [-Severity <p1|p2|p3|p4>] [-DeepWater] [-Space <slug>] [-WhatIf] [-Help]'
+            usage       = '{cliPrefix}Route <n|id> [-Size <label>] [-Assign <me|size>] [-Seat <position[.seat]>] [-Milestone <title>] [-Priority <p1|p2|p3|p4>] [-DeepWater] [-Space <slug>] [-WhatIf] [-Help]'
             examples    = @(
-                '{cliPrefix}Route 132 -Size opus -Severity p3',
+                '{cliPrefix}Route 132 -Size opus -Priority p3',
                 '{cliPrefix}Route 132 -Milestone "Team Agile V1" -WhatIf',
                 '{cliPrefix}Route 140 -DeepWater',
                 '{cliPrefix}Route 4 -Assign me -WhatIf',
                 '{cliPrefix}Route K7M2 -Assign sonnet',
-                '{cliPrefix}Route 132 -Seat team-lead -Severity p2 -WhatIf'
+                '{cliPrefix}Route 132 -Seat team-lead -Priority p2 -WhatIf'
             )
         }
         'StartWork' = @{

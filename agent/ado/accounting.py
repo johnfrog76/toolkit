@@ -442,9 +442,15 @@ def severity_counts(labels: list[str], severities: list[str], formerly: dict | N
 
 def severity_labels(labels: list[str]) -> list[str]:
     """``labels`` with each severity label said as the configured name -- ``sev2`` and
-    ``P2`` are ``p2`` -- in place, so the web matches one spelling. Others are untouched."""
+    ``P2`` are ``p2`` -- in place, so the web matches one spelling; a severity an issue
+    carries in both spellings is served once, at its first place. Others are untouched."""
     sev, former = triage_severities(), triage_formerly()
-    return [configured_label([lab], sev, former) or lab for lab in labels]
+    out: list[str] = []
+    for lab in labels:
+        name = configured_label([lab], sev, former) or lab
+        if name not in out:
+            out.append(name)
+    return out
 
 
 # The ledger's STATE axis: open is the default and the everyday view;

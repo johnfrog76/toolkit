@@ -124,22 +124,58 @@ if ((Resolve-P20Tracker -OrgUrl $org) -eq 'github') {
     if ($PSBoundParameters.ContainsKey('Description')) { $ghArgs += @('--body', $Description);   $planned += "body     -> (rewritten, $($Description.Length) chars)" }
     if ($PSBoundParameters.ContainsKey('Sprint'))      { $ghArgs += @('--milestone', $Sprint);   $planned += "milestone-> $Sprint" }
     if ($PSBoundParameters.ContainsKey('AssignTo'))    { $ghArgs += @('--add-assignee', $AssignTo); $planned += "assignee += $AssignTo" }
-    # A triage severity is written as the configured name (p2, not its earlier spelling sev2), and
-    # taken off in either spelling, since an issue may still carry the earlier one.
-    if (-not (Test-Path Function:\Get-P20TriageLabel)) { . (Join-Path $PSScriptRoot 'Triage-Rules.ps1') }
-    $triageRow = (Get-P20TriageRow -PackageRoot (Split-Path -Parent $PSScriptRoot)).Row
-    $triageSeverities = @($triageRow.severities | ForEach-Object { [string]$_ })
-    foreach ($t in (& $splitTags $AddTag)) {
-        $named = Get-P20TriageLabel -Names @($t) -Wanted $triageSeverities -Formerly $triageRow.formerly
-        if ($named) { $t = $named }
-        $ghArgs += @('--add-label', $t); $planned += "label    += $t"
-    }
-    foreach ($t in (& $splitTags $RemoveTag)) {
-        $ghArgs += @('--remove-label', $t); $planned += "label    -= $t"
-        $named = Get-P20TriageLabel -Names @($t) -Wanted $triageSeverities -Formerly $triageRow.formerly
-        $old = ''
-        if ($named -and $triageRow.formerly.PSObject.Properties[$named]) { $old = [string]$triageRow.formerly.$named }
-        if ($old -and $old -ine $t) { $ghArgs += @('--remove-label', $old); $planned += "label    -= $old" }
+    # A triage priority is written as the configured name (p2, not its earlier spelling sev2) and
+    # a missing one is created, and one taken off goes in whichever spelling the issue carries --
+    # the same rules Route's -Priority follows (Scripts/Triage-Rules.ps1), so a repository that
+    # still has sev1 to sev3 can take the picker's p-names, and no label is removed that is not on
+    # the issue. The row is read only when a tag was given, the labels only when one is a priority.
+    $tagAdds = @(& $splitTags $AddTag)
+    $tagRemoves = @(& $splitTags $RemoveTag)
+    $creates = @()
+    if ($tagAdds.Count -gt 0 -or $tagRemoves.Count -gt 0) {
+        if (-not (Test-Path Function:\Get-P20TriageLabel)) { . (Join-Path $PSScriptRoot 'Triage-Rules.ps1') }
+        $triageRow = (Get-P20TriageRow -PackageRoot (Split-Path -Parent $PSScriptRoot)).Row
+        $triageSeverities = @($triageRow.severities | ForEach-Object { [string]$_ })
+        $repoLabelNames = $null
+        $carriedNames = $null
+        foreach ($t in $tagAdds) {
+            $named = Get-P20TriageLabel -Names @($t) -Wanted $triageSeverities -Formerly $triageRow.formerly
+            if (-not $named) { $ghArgs += @('--add-label', $t); $planned += "label    += $t"; continue }
+            if ($null -eq $repoLabelNames) {
+                $repoRead = Read-P20RepoLabelNames -Repo $repoFull
+                if (-not $repoRead.Ok) {
+                    Write-CliError -Message "gh could not read the labels of ${repoFull}: $($repoRead.Reason)" -Hint 'Nothing was written. gh auth status says whether gh is signed in.'
+                    exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
+                }
+                $repoLabelNames = @($repoRead.Names)
+            }
+            $make = Get-P20TriageLabelCreate -Name $named -RepoLabels $repoLabelNames -Row $triageRow -Repo $repoFull
+            if ($null -ne $make) {
+                if ($make.Refusal) {
+                    Write-CliError -Message $make.Refusal -Hint $make.Hint
+                    exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
+                }
+                $creates += , $make
+                $planned += "label    created $named"
+            }
+            $ghArgs += @('--add-label', $named); $planned += "label    += $named"
+        }
+        foreach ($t in $tagRemoves) {
+            $named = Get-P20TriageLabel -Names @($t) -Wanted $triageSeverities -Formerly $triageRow.formerly
+            if (-not $named) { $ghArgs += @('--remove-label', $t); $planned += "label    -= $t"; continue }
+            if ($null -eq $carriedNames) {
+                $carriedRead = Read-P20IssueLabelNames -Repo $repoFull -Number "$Id"
+                if (-not $carriedRead.Ok) {
+                    Write-CliError -Message "gh could not read #$Id's labels for ${repoFull}: $($carriedRead.Reason)" -Hint 'Nothing was written. gh auth status says whether gh is signed in.'
+                    exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
+                }
+                $carriedNames = @($carriedRead.Names)
+            }
+            foreach ($c in @(Get-P20CarriedSeverities -Carried $carriedNames -Row $triageRow -Only $named)) {
+                if ($ghArgs -contains $c) { continue }
+                $ghArgs += @('--remove-label', $c); $planned += "label    -= $c"
+            }
+        }
     }
     if ($Pin)   { $planned += "pin      -> pinned on GitHub" }
     if ($Unpin) { $planned += "pin      -> unpinned" }
@@ -155,7 +191,15 @@ if ((Resolve-P20Tracker -OrgUrl $org) -eq 'github') {
         return
     }
 
-    if ($editAsked.Count -gt 0) {
+    # A removal of a priority the issue does not carry leaves nothing to edit: gh is not asked.
+    if ($editAsked.Count -gt 0 -and $ghArgs.Count -gt 5) {
+        foreach ($make in $creates) {
+            $madeRead = Invoke-P20TrackerRead 'gh' $make.Args
+            if ($madeRead.Code -ne 0) {
+                Write-CliError -Message "gh could not create the label $($make.Name) on ${repoFull}: $(@($madeRead.Lines) -join ' ')" -Hint 'Nothing was written.'
+                exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
+            }
+        }
         $editRead = Invoke-P20TrackerRead 'gh' $ghArgs
         $out = $editRead.Lines
         if ($editRead.Code -ne 0) {

@@ -1253,8 +1253,10 @@ def configured_label(tags: list[str], wanted, formerly: dict | None = None) -> s
     holds the two to one table."""
     by_lower = {str(w).lower(): str(w) for w in wanted}
     for new, old in (formerly or {}).items():
-        if str(new) in by_lower.values():
-            by_lower.setdefault(str(old).lower(), str(new))
+        # The map's names are compared ignoring case, and answered as the configured spelling.
+        configured = by_lower.get(str(new).lower())
+        if configured:
+            by_lower.setdefault(str(old).lower(), configured)
     return next((by_lower[t.lower()] for t in tags if t.lower() in by_lower), "")
 
 

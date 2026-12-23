@@ -345,8 +345,8 @@ $allProjects = @($cfg.Projects)
 # -- The tracker seam (D-G4): the same verb, the space's own tool --------------
 # On a GitHub space this creates an ISSUE: title, body, labels, milestone.
 # The mapping is stated, not silent -- Type folds to the kind label the
-# Backlog folds back ({cliPrefix} chips), Tags become labels (p1..p4 land
-# here), Sprint is the milestone, AC and repro steps join the body as
+# Backlog folds back ({cliPrefix} chips), Tags become labels, as typed (a priority
+# label such as p2 is one like any other), Sprint is the milestone, AC and repro steps join the body as
 # sections. What has no GitHub shape is refused by name, not dropped.
 . (Join-Path $PSScriptRoot 'Resolve-Tracker.ps1')
 if ($cardPath -and (Resolve-P20Tracker -OrgUrl $org) -ne 'github') {
@@ -374,7 +374,7 @@ if ((Resolve-P20Tracker -OrgUrl $org) -eq 'github') {
     if ($Points -gt 0)   { $adoOnly += '-Points' }
     if ($adoOnly.Count -gt 0) {
         Write-CliError -Message "$($adoOnly -join ', ') has no GitHub shape -- an issue has no priority or points." `
-            -Hint 'Severity is a label: -Tags sev1 (or sev2, p3). Drop the switch and create again.'
+            -Hint 'A priority is a label: -Tags p1 (or p2, p3, p4). Drop the switch and create again.'
         exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
     }
 

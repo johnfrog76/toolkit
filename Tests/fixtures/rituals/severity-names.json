@@ -1,5 +1,5 @@
 {
-  "_": "One table for the severity names (#1170; docs/modules/solitaire-agile.md, \"The priorities: p1 to p4, and the names they had\"). tkTestToolkit -Triage (Get-P20TriageLabel) and Tests/test_triage.py (configured_label, and the suggestion's severity_of) read each case's labels against the shipped triage row and answer the same name: the first label that is a configured name or its earlier spelling, ignoring case, said as the configured name; '' for none. The row's severities and formerly must be the shipped ones.",
+  "_": "One table for the severity names (#1170; docs/modules/solitaire-agile.md, \"The priorities: p1 to p4, and the names they had\"). tkTestToolkit -Triage (Get-P20TriageLabel) and Tests/test_triage.py (configured_label, and the suggestion's severity_of) read each case's labels against the shipped triage row and answer the same name: the first label that is a configured name or its earlier spelling, ignoring case, said as the configured name; '' for none. The row's severities and formerly must be the shipped ones. A case may carry its own severities and formerly (a row's own spelling of them); with none it reads the shipped row.",
   "severities": [
     "p1",
     "p2",
@@ -146,6 +146,45 @@
       "name": "no tags is none",
       "labels": [],
       "want": ""
+    },
+    {
+      "name": "the formerly map's names are compared ignoring case, and answered as the configured spelling",
+      "severities": [
+        "P1",
+        "P2"
+      ],
+      "formerly": {
+        "p1": "sev1",
+        "P2": "sev2"
+      },
+      "labels": [
+        "SEV1"
+      ],
+      "want": "P1"
+    },
+    {
+      "name": "a formerly name that is no configured severity is read past",
+      "severities": [
+        "p1"
+      ],
+      "formerly": {
+        "p9": "sev9"
+      },
+      "labels": [
+        "sev9"
+      ],
+      "want": ""
+    },
+    {
+      "name": "a row with no formerly map reads the configured names only",
+      "severities": [
+        "p1"
+      ],
+      "labels": [
+        "sev1",
+        "P1"
+      ],
+      "want": "p1"
     }
   ]
 }

@@ -7,7 +7,7 @@
     "The verbs"). This verb is the READ: the open issues grouped by
     milestone, the group with no milestone first, then the milestones by open
     count; each issue one line -- number, title, who has it (me, @<login>, its
-    worker -- the size, D-TA3 -- or nobody; D-AR10), severity or --, and
+    worker -- the size, D-TA3 -- or nobody; D-AR10), priority or --, and
     deep-water marked; each milestone a context line, "N open, M routed,
     K unrouted". The answers are Route's.
 
@@ -60,7 +60,7 @@ if ($Help) {
     Write-Host "  Usage:" -ForegroundColor Yellow
     Write-Host "    ${p}Triage [-Space <slug>] [-AsJson]"
     Write-Host ""
-    Write-Host "  Who has each issue (me, @<login>, a size, or nobody), its severity and deep-water mark. Writes nothing; ${p}Route answers."
+    Write-Host "  Who has each issue (me, @<login>, a size, or nobody), its priority and deep-water mark. Writes nothing; ${p}Route answers."
     Write-Host ""
     return
 }
