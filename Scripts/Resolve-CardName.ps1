@@ -139,18 +139,19 @@ function Get-P20BackupSuffixes {
         script run from a tree with no consts.json beside it.
     #>
     if ($script:P20BackupSuffixes) { return $script:P20BackupSuffixes }
-    $suffixes = @('~', '.orig', '.bak', '.rej', '.swp', '.tmp')
+    $fallback = @('~', '.orig', '.bak', '.rej', '.swp', '.tmp')
+    $suffixes = $fallback
     try {
-        if (-not (Get-Command Get-P20Consts -ErrorAction SilentlyContinue)) {
+        if (-not (Test-Path Function:\Get-P20Consts)) {
             $constsScript = Join-Path $PSScriptRoot 'Get-Consts.ps1'
             if (Test-Path -LiteralPath $constsScript) { . $constsScript }
         }
-        if (Get-Command Get-P20Consts -ErrorAction SilentlyContinue) {
+        if (Test-Path Function:\Get-P20Consts) {
             $fromFile = @((Get-P20Consts).cardFiles.backupSuffixes | ForEach-Object { [string]$_ } | Where-Object { $_ })
             if ($fromFile.Count -gt 0) { $suffixes = $fromFile }
         }
     }
-    catch { $suffixes = @('~', '.orig', '.bak', '.rej', '.swp', '.tmp') }
+    catch { $suffixes = $fallback }
     $script:P20BackupSuffixes = $suffixes
     return $suffixes
 }
