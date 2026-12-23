@@ -79,6 +79,13 @@ question "How do you want to work in \<Space>?": `Team Agile module  on (chosen:
 `off (derived: on a team in Azure ...)`, `off (derived: alone ...)`, `off (chosen: alone in <slug>)`, or
 `not configured` for a GitHub Space nobody has answered -- each with the line that changes it.
 
+**The Modules card says so too.** On System > Overview, Team Agile's tile has its switch disabled and drawn off
+wherever the Space's answer is `team` or `alone` -- derived on Azure DevOps or with no tracker, or chosen on GitHub --
+with the line "Off in this Space" (the whole sentence, "..., where you work alone" or "..., where you work as a
+team", is the tile's description) and the reason in the card's info-icon tooltip. The flag stays global, turned on
+from a Space answered `agents`, and the card's count is of the modules on in the Space you are in. A GitHub Space nobody
+has answered keeps a live switch and "Waits on how you work". The CLI's inventory is unchanged.
+
 **The org chart rides this switch, and that has a consequence worth saying plainly.** `OrgChart`
 ([The org](../ORG.md); its file, [`docs/hub/org.md`](../hub/org.md)) reads one hub file, `org.json`, which is the engineer's and sits at the
 hub root -- but the view of it is Team Agile's, so in a Space where Team Agile is off (the switch is off, or the Space is
