@@ -437,6 +437,20 @@ describe("Resolve posts a reply triaged in the file", () => {
     expect(screen.getByText("Resolved")).toBeTruthy();
   });
 
+  it("Resolve on a later block of a thread leaves the earlier block as it was", async () => {
+    runCommand.mockReturnValue({ unwrap: () => Promise.resolve({ status: "success" }) });
+    mount({ hideGuide: true }, [
+      { ...TRIAGED, number: 1, comment_text: "First round." },
+      { ...TRIAGED, number: 2, comment_text: "Follow-up." },
+    ]);
+    expect(screen.getAllByText("Triaged")).toHaveLength(2);
+    fireEvent.click(screen.getAllByRole("button", { name: /resolve/i })[1]);
+    await waitFor(() => expect(screen.getAllByText("Resolved")).toHaveLength(1));
+    expect(screen.getAllByText("Triaged")).toHaveLength(1);
+    expect(screen.getAllByRole("button", { name: /resolve/i })).toHaveLength(1);
+    expect(screen.getByText("Reply posted & thread resolved")).toBeTruthy();
+  });
+
   it("a triaged thread not yet posted reads Triaged, with Resolve", () => {
     mount({ hideGuide: true }, [TRIAGED]);
     expect(screen.getByText("Triaged")).toBeTruthy();
