@@ -431,7 +431,7 @@ class TheSharedCounting(unittest.TestCase):
             ("a feature label", ["enhancement"], "", {}, {"feat": 1}, {}),
             ("a milestone", [], "M1", {}, {}, {"M1": 1}),
             ("no milestone", [], "", {}, {}, {}),
-            ("nothing on it", [], "", {}, {}, {}),
+            ("everything on it", ["SEV2", "enhancement"], "M2", {"sev2": 1}, {"feat": 1}, {"M2": 1}),
         ]
         for name, labels, milestone, sev, kind, mil in table:
             with self.subTest(name):
@@ -448,6 +448,8 @@ class TheSharedCounting(unittest.TestCase):
     def test_closed_within_reads_a_timestamp_at_or_after_the_cutoff(self):
         since = NOW - timedelta(days=7)
         self.assertTrue(accounting.closed_within(THIS_WEEK, since))
+        self.assertTrue(accounting.closed_within(since.isoformat(), since))  # exactly at the cutoff
+        self.assertFalse(accounting.closed_within((since - timedelta(seconds=1)).isoformat(), since))
         self.assertFalse(accounting.closed_within(LONG_AGO, since))
         self.assertFalse(accounting.closed_within("", since))
         self.assertFalse(accounting.closed_within(None, since))
