@@ -1,6 +1,6 @@
 import { Navigate } from "react-router";
 import type { ToolkitModule } from "../../shell/registry";
-import { lazyPart } from "../../shell/lazy";
+import { lazyPart, pageFallback } from "../../shell/lazy";
 import { ROUTES } from "./paths";
 import { CARD_LINE_SLOT } from "../../shell/slots";
 
@@ -16,9 +16,12 @@ const RitualPage = lazyPart(
 );
 // The played view: the stage, the generated deck and the deck ENGINE are one
 // chunk, fetched when Play is pressed -- whether or not features.deck is on.
+// While it arrives the room's own loading state shows on the room's dark ground,
+// with the words the generated deck's next wait uses, so the two read as one.
 const StandupPlay = lazyPart(
   () => import("./stage/StandupPlay"),
   (m) => m.StandupPlay,
+  pageFallback("Loading the deck...", "room"),
 );
 // A card page's "Shipped in" line: its own small chunk, and no spinner while it
 // loads -- a line that has nothing to say yet says nothing.
