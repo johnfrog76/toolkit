@@ -37,7 +37,7 @@ const usePageStyles = makeStyles({
     display: "flex",
     alignItems: "center",
     justifyContent: "center",
-    padding: "12px",
+    padding: tokens.spacingVerticalM,
     borderRadius: tokens.borderRadiusMedium,
     backgroundColor: tokens.colorNeutralBackgroundAlpha,
     border: `1px solid ${tokens.colorNeutralStroke1}`,
