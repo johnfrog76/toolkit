@@ -103,8 +103,11 @@ function Write-WrapperRefusal {
         [Parameter(Mandatory)][string]$Message,
         [string]$Hint
     )
-    Write-ToolkitLog -Type ERR -Source $Name -Detail $Message
+    # The first line is the sentence; the lines under it are the cause. Write-CliError
+    # prints all of them, and the log and a non-interactive caller get the first only.
+    $sentence = @($Message -split "\r?\n")[0]
+    Write-ToolkitLog -Type ERR -Source $Name -Detail $sentence
     Write-CliError -Message $Message -Hint $Hint
     $global:LASTEXITCODE = $script:StatedRefusalExitCode
-    if ($env:TOOLKIT_QUIET_STARTUP) { throw $Message }
+    if ($env:TOOLKIT_QUIET_STARTUP) { throw $sentence }
 }
