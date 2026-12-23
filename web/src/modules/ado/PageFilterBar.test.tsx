@@ -148,6 +148,32 @@ describe("the Issues bar's severity names", () => {
     expect(whereNow()).toBe("?sev=p3");
   });
 
+  // The address does not keep a severity that is not a choice: once /env is read it is
+  // written back to the default in place, so the next click's address has no sev.
+  it("?sev=bogus on the shipped list is dropped from the address, and the next click leaves it out", () => {
+    env.triageSeverities = ["sev1", "sev2", "sev3"];
+    mount("/backlog?sev=bogus");
+    expect(whereNow()).toBe("");
+    open();
+    fireEvent.click(radio("Type", "bug"));
+    expect(whereNow()).toBe("?kind=bug");
+  });
+
+  it("a custom list keeps ?sev=p1 in the address through the next click", () => {
+    env.triageSeverities = ["p1", "p2", "p3", "p4"];
+    mount("/backlog?sev=p1");
+    expect(whereNow()).toBe("?sev=p1");
+    open();
+    fireEvent.click(radio("Type", "bug"));
+    expect(whereNow()).toBe("?sev=p1&kind=bug");
+  });
+
+  it("?sev=sev1 on a list naming p1 to p4 is removed from the address", () => {
+    env.triageSeverities = ["p1", "p2", "p3", "p4"];
+    mount("/backlog?sev=sev1");
+    expect(whereNow()).toBe("");
+  });
+
   it("a name the list does not carry reads as any sev, on either list", () => {
     env.triageSeverities = ["p1", "p2"];
     mount("/backlog?sev=sev1");

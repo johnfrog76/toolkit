@@ -1,15 +1,13 @@
 import { tokens } from "@fluentui/react-components";
 import { useGetEnvQuery } from "../../shell/api";
 import type { EnvStatus } from "../../shell/api";
-import { SEV_CHOICES } from "./issueAxes";
+import { reportSeverities } from "./reportSeverities";
 
 /** The severity names in rank order: the ceremony's own list when /env carries it,
  *  else (an older agent, or /env not yet read) the shipped names, so a page draws
  *  as it always did. */
 export function severityNames(env: Pick<EnvStatus, "triageSeverities"> | undefined): string[] {
-  const sent = env?.triageSeverities;
-  if (sent && sent.length > 0) return sent;
-  return [...SEV_CHOICES];
+  return reportSeverities({ severities: env?.triageSeverities });
 }
 
 /** The severity names the pages name and colour by, read from the env the shell loads. */

@@ -2,7 +2,9 @@
 // above the tabs sets them, the list under it applies them, and a link or a
 // refresh keeps them. The per-browser keys that held them before are dropped;
 // a value one of them still holds is not read.
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
+import { useGetEnvQuery } from "../../shell/api";
+import { severityNames } from "./severityNames";
 import { useUrlFilters } from "../../shared/useUrlFilters";
 import type { UrlAxis } from "../../shared/useUrlFilters";
 import {
@@ -65,6 +67,16 @@ export interface IssueChoices {
 export function useIssueChoices(): IssueChoices {
   const url = useUrlFilters(ISSUE_URL_AXES);
   const v = url.values;
+  // A severity the ceremony's list does not name is not a choice: once /env has said what the
+  // list is, it is written back to the default, in place, so it never lingers in the address.
+  // Before /env is read nothing is known, so nothing is dropped.
+  const { data: env } = useGetEnvQuery();
+  const { set } = url;
+  const sev = v.sev;
+  useEffect(() => {
+    if (!env || sev === ISSUE_DEFAULTS.sev) return;
+    if (!severityNames(env).includes(sev)) set("sev", ISSUE_DEFAULTS.sev, { replace: true });
+  }, [env, sev, set]);
   const stored = useMemo<IssueFilterChoice>(
     () => ({
       state: v.state as IssueStateChoice,

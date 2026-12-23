@@ -289,6 +289,17 @@ def _module_blocks(cfg: dict) -> dict:
     return module_blocks
 
 
+def _triage_severities_block() -> dict:
+    """The ceremony's severity names for the web, or nothing. A ceremonies file that will
+    not read is not fatal to /env, which the whole shell gates on: the field is left out,
+    the log says why, and the web reads the shipped names, as it does from an older agent."""
+    try:
+        return {"triageSeverities": triage_severities()}
+    except Exception as exc:  # noqa: BLE001 -- a file that cannot be read is not fatal to /env
+        _warn(f"the triage severities could not be read: {exc}")
+        return {}
+
+
 def _org_state_label(space_status: str, tier: int) -> str:
     """Org state -- full | local | archive (active surfaces as "full"). This is the
     three-way status the tier badge can't show, since local and archive are both
@@ -473,6 +484,7 @@ async def get_env(refresh: int = 0):
     identity = probe.identity
     bridge_host = probe.bridge_host
     module_blocks = _module_blocks(cfg)
+    triage = _triage_severities_block()
     # Whether Azure DevOps is part of what is SHOWN -- derived once, read by the
     # `ado` block and by the Identity row.
     ado_on = ado_enabled(cfg.get("status", "local"), (cfg.get("features") or {}).get("ado"), tracker(org_url))
@@ -539,7 +551,7 @@ async def get_env(refresh: int = 0):
         # ceremony's own list (Config/ceremonies.json), the one the issue report and the
         # backlog count by, so the Issues filter, the issue page and My Work name and
         # colour the same severities.
-        "triageSeverities": triage_severities(),
+        **triage,
         # {email, source} -- source is "config", "branchUser", "az" or "" when
         # nothing answered. tkEnv prints the same two facts.
         "identity": identity,
