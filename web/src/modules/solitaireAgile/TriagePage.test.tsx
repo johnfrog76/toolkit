@@ -98,7 +98,7 @@ function responseFor(name: string): TriageResponse {
     space: c.space,
     tracker: c.tracker,
     slots: ["milestone", "severity", "size"],
-    severities: ["sev1", "sev2", "sev3"],
+    severities: ["p1", "p2", "p3"],
     deepWaterLabel: "deep-water",
     sizes: c.expected.sizes.map((label) => ({ label, name: nameOf(label) })),
     groups: c.expected.groups.map((g) => ({
@@ -335,8 +335,8 @@ describe("the rules the page reads", () => {
       error,
       output,
     });
-    expect(statedSentence(r("Error: the label sev2 is not on the repository.", ""), "x")).toBe(
-      "the label sev2 is not on the repository.",
+    expect(statedSentence(r("Error: the label p2 is not on the repository.", ""), "x")).toBe(
+      "the label p2 is not on the repository.",
     );
     expect(statedSentence(r(null, "error:  no such issue"), "x")).toBe("no such issue");
     expect(statedSentence(r("An Error: inside stays.", ""), "x")).toBe("An Error: inside stays.");
@@ -364,14 +364,14 @@ describe("the rules the page reads", () => {
     expect(keysLine(6, "⌘Z", true)).toBe(
       "Drag the card to a seat, or press 1–6 · ← next · ↓ close · ⌘Z undo",
     );
-    expect(savedLine({ severity: "sev2" })).toBe("sev2 saved.");
+    expect(savedLine({ severity: "p2" })).toBe("p2 saved.");
     expect(savedLine({ milestone: "Small fixes" })).toBe("Small fixes saved.");
     expect(sentOnLine(377, undefined)).toBe("#377 skipped.");
     expect(sentOnLine(377, {})).toBe("#377 skipped.");
-    expect(sentOnLine(377, { severity: "sev2" })).toBe("#377 sorted: sev2 ✓");
+    expect(sentOnLine(377, { severity: "p2" })).toBe("#377 sorted: p2 ✓");
     expect(sentOnLine(377, { milestone: "Small fixes" })).toBe("#377 sorted: Small fixes ✓");
-    expect(sentOnLine(377, { severity: "sev2", milestone: "Small fixes" })).toBe(
-      "#377 sorted: sev2 · Small fixes ✓",
+    expect(sentOnLine(377, { severity: "p2", milestone: "Small fixes" })).toBe(
+      "#377 sorted: p2 · Small fixes ✓",
     );
   });
 
@@ -607,9 +607,9 @@ describe("the Triage page", () => {
       b.getAttribute("aria-pressed"),
     ]);
     expect(pressed).toEqual([
-      ["sev1", "false"],
-      ["sev2", "true"],
-      ["sev3", "false"],
+      ["p1", "false"],
+      ["p2", "true"],
+      ["p3", "false"],
     ]);
   });
 
@@ -651,7 +651,7 @@ describe("the Triage page", () => {
     expect(shownNumber()).toBe("#141 Port the cast atoms");
     expect(posted).toEqual([]);
     // Its severity and release are said when set; this card's release is none.
-    expect(heldLine()).toBe("#140 → VP of engineering · sev2 · sends in 5s");
+    expect(heldLine()).toBe("#140 → VP of engineering · p2 · sends in 5s");
     // The next card has the focus, so its name is read and the keys answer at once.
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("article")));
     await holdEnds();
@@ -778,7 +778,7 @@ describe("the Triage page", () => {
     choose("Fable · deep water", "#143 Ledger counts");
     // One line, the newest, and how many more are held.
     expect(heldLine()).toBe(
-      "#142 → Builder pool, Fable, deep water · sev1 · Phase 6: ledgers · sends in 5s · 2 more held",
+      "#142 → Builder pool, Fable, deep water · p1 · Phase 6: ledgers · sends in 5s · 2 more held",
     );
     expect(posted).toEqual([]);
     await holdEnds();
@@ -867,7 +867,7 @@ describe("the Triage page", () => {
       release = resolve;
     });
     render(<TriagePage />);
-    fireEvent.click(screen.getByRole("button", { name: "sev1" }));
+    fireEvent.click(screen.getByRole("button", { name: "p1" }));
     await waitFor(() =>
       expect((seatButton("Owner, John") as HTMLButtonElement).disabled).toBe(true),
     );
@@ -934,7 +934,7 @@ describe("the Triage page", () => {
     expect(shownNumber()).toBe("#143 Ledger counts");
     fireEvent.keyDown(document.body, { key: "z", metaKey: true });
     expect(shownNumber()).toBe("#142 Re-plumb the bridge");
-    expect(heldLine()).toContain("#141 → VP of product · sev3 · sends in");
+    expect(heldLine()).toContain("#141 → VP of product · p3 · sends in");
     expect(heldLine()).toContain("1 more held");
     fireEvent.keyDown(document.body, { key: "z", ctrlKey: true });
     expect(shownNumber()).toBe("#141 Port the cast atoms");
@@ -1194,7 +1194,7 @@ describe("the Triage page", () => {
   it("a drag that starts on a stamp is not a drag of the card", () => {
     answer = { data: responseFor("mixed") };
     render(<TriagePage />);
-    const stamp = screen.getByRole("button", { name: "sev1" });
+    const stamp = screen.getByRole("button", { name: "p1" });
     fireEvent.pointerDown(stamp);
     const event = fireEvent.dragStart(screen.getByRole("article"), {
       dataTransfer: { setData: jest.fn(), types: [] },
@@ -1447,10 +1447,10 @@ describe("the Triage page", () => {
   it("a severity is one Route, and the card stays in front", async () => {
     answer = { data: responseFor("mixed") };
     render(<TriagePage />);
-    fireEvent.click(screen.getByRole("button", { name: "sev1" }));
-    expect(posted).toEqual([["140", "-Severity", "sev1"]]);
+    fireEvent.click(screen.getByRole("button", { name: "p1" }));
+    expect(posted).toEqual([["140", "-Severity", "p1"]]);
     // The page says what was saved, not the verb's line, which is about routing.
-    expect(await screen.findByText("sev1 saved.")).toBeTruthy();
+    expect(await screen.findByText("p1 saved.")).toBeTruthy();
     expect(screen.queryByText("Routed.")).toBeNull();
     expect(shownNumber()).toBe("#140 Split the drawer");
   });
@@ -1458,13 +1458,13 @@ describe("the Triage page", () => {
   it("a written answer is noted for the Backlog list's line back from Triage; a refusal is not", async () => {
     answer = { data: responseFor("mixed") };
     render(<TriagePage />);
-    fireEvent.click(screen.getByRole("button", { name: "sev1" }));
-    await screen.findByText("sev1 saved.");
+    fireEvent.click(screen.getByRole("button", { name: "p1" }));
+    await screen.findByText("p1 saved.");
     expect(routedSinceSeen()).toEqual([140]);
     // The same issue answered again counts once.
     // The second answer's outcome is drawn after it is noted; wait on that, not the post.
-    fireEvent.click(screen.getByRole("button", { name: "sev2" }));
-    await screen.findByText("sev2 saved.");
+    fireEvent.click(screen.getByRole("button", { name: "p2" }));
+    await screen.findByText("p2 saved.");
     expect(posted).toHaveLength(2);
     expect(routedSinceSeen()).toEqual([140]);
   });
@@ -1488,7 +1488,7 @@ describe("the Triage page", () => {
     answer = { data: responseFor("mixed") };
     routeResult = { status: "error", output: "", error: "No." };
     render(<TriagePage />);
-    fireEvent.click(screen.getByRole("button", { name: "sev1" }));
+    fireEvent.click(screen.getByRole("button", { name: "p1" }));
     expect(await screen.findByText(/No\./)).toBeTruthy();
     expect(routedSinceSeen()).toEqual([]);
   });
@@ -1497,8 +1497,8 @@ describe("the Triage page", () => {
     answer = { data: responseFor("mixed") };
     render(<TriagePage />);
     expect(screen.getByTestId("triage-keys").textContent).toMatch(/ · ← skip · /);
-    fireEvent.click(screen.getByRole("button", { name: "sev2" }));
-    await screen.findByText("sev2 saved.");
+    fireEvent.click(screen.getByRole("button", { name: "p2" }));
+    await screen.findByText("p2 saved.");
     // The card in front is sorted: the box reads Next, by name and in words.
     const next = screen.getByRole("button", { name: "Next" });
     expect(next.getAttribute("data-testid")).toBe("triage-skip");
@@ -1513,7 +1513,7 @@ describe("the Triage page", () => {
     await screen.findByText("Going public saved.");
     press("ArrowLeft");
     expect(screen.getByTestId("triage-status").textContent).toBe(
-      "#140 sorted: sev2 · Going public ✓",
+      "#140 sorted: p2 · Going public ✓",
     );
     // The next card has nothing saved: Skip again, and its legend.
     expect(screen.getByRole("button", { name: "Skip" })).toBeTruthy();
@@ -1525,7 +1525,7 @@ describe("the Triage page", () => {
     answer = { data: responseFor("mixed") };
     routeResult = { status: "error", output: "", error: "No." };
     render(<TriagePage />);
-    fireEvent.click(screen.getByRole("button", { name: "sev1" }));
+    fireEvent.click(screen.getByRole("button", { name: "p1" }));
     await screen.findByText(/No\./);
     fireEvent.click(screen.getByRole("button", { name: "Skip" }));
     expect(screen.getByTestId("triage-status").textContent).toBe("#140 skipped.");

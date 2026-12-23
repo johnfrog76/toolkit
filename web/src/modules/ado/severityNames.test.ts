@@ -7,10 +7,14 @@ import { sevBadgeColor, sevBadgeColorOf, sevColor, severityNames } from "./sever
 
 describe("severityNames: the ceremony's list, else the shipped names", () => {
   it.each<[string, string[] | undefined, string[]]>([
-    ["the shipped file", ["sev1", "sev2", "sev3"], ["sev1", "sev2", "sev3"]],
-    ["an older agent (no field)", undefined, ["sev1", "sev2", "sev3"]],
-    ["an empty list", [], ["sev1", "sev2", "sev3"]],
-    ["a ceremony's own names, in its order", ["p1", "p2", "p3", "p4"], ["p1", "p2", "p3", "p4"]],
+    ["the shipped file", ["p1", "p2", "p3", "p4"], ["p1", "p2", "p3", "p4"]],
+    ["an older agent (no field)", undefined, ["p1", "p2", "p3", "p4"]],
+    ["an empty list", [], ["p1", "p2", "p3", "p4"]],
+    [
+      "a ceremony's own names, in its order",
+      ["crit", "high", "med", "low"],
+      ["crit", "high", "med", "low"],
+    ],
   ])("%s", (_n, sent, want) => {
     expect(severityNames({ triageSeverities: sent })).toEqual(want);
   });
@@ -36,44 +40,45 @@ describe("the rank colours: red, orange, then yellow for the third and every lat
       "danger",
       "severe",
       "warning",
+      "warning",
     ]);
     expect(sevBadgeColor(5)).toBe("warning");
   });
 
   it("colours by rank in the list, and a label outside it by nothing", () => {
-    const names = ["p1", "p2", "p3", "p4"];
+    const names = ["crit", "high", "med", "low"];
     expect(names.map((n) => sevBadgeColorOf(n, names))).toEqual([
       "danger",
       "severe",
       "warning",
       "warning",
     ]);
-    expect(sevBadgeColorOf("sev1", names)).toBeUndefined();
+    expect(sevBadgeColorOf("p1", names)).toBeUndefined();
   });
 });
 
 describe("the severity axis against the list", () => {
-  const stored = { ...ISSUE_DEFAULTS, sev: "p1" };
+  const stored = { ...ISSUE_DEFAULTS, sev: "crit" };
   it("a name in the list stands", () => {
-    expect(effectiveIssueChoice(stored, [], ["p1", "p2"]).choice.sev).toBe("p1");
+    expect(effectiveIssueChoice(stored, [], ["crit", "high"]).choice.sev).toBe("crit");
   });
   it("a name the list does not carry resets to the default, and all stays all", () => {
     expect(effectiveIssueChoice(stored, [], [...SEV_CHOICES]).choice.sev).toBe("all");
-    expect(effectiveIssueChoice(ISSUE_DEFAULTS, [], ["p1"]).choice.sev).toBe("all");
+    expect(effectiveIssueChoice(ISSUE_DEFAULTS, [], ["crit"]).choice.sev).toBe("all");
   });
   it("with no list given the shipped names stand", () => {
-    expect(effectiveIssueChoice({ ...ISSUE_DEFAULTS, sev: "sev2" }, []).choice.sev).toBe("sev2");
+    expect(effectiveIssueChoice({ ...ISSUE_DEFAULTS, sev: "p2" }, []).choice.sev).toBe("p2");
   });
-  it("the filter offers any sev then the list, in its order; shipped by default", () => {
+  it("the filter offers any priority then the list, in its order; shipped by default", () => {
     const values = (a: ReturnType<typeof issueFilterAxes>) =>
       a.find((x) => x.key === "sev")!.choices.map((c) => c.value);
-    expect(values(issueFilterAxes([], [], []))).toEqual(["all", "sev1", "sev2", "sev3"]);
-    expect(values(issueFilterAxes([], [], [], ["p1", "p2", "p3", "p4"]))).toEqual([
+    expect(values(issueFilterAxes([], [], []))).toEqual(["all", "p1", "p2", "p3", "p4"]);
+    expect(values(issueFilterAxes([], [], [], ["crit", "high", "med", "low"]))).toEqual([
       "all",
-      "p1",
-      "p2",
-      "p3",
-      "p4",
+      "crit",
+      "high",
+      "med",
+      "low",
     ]);
   });
 });

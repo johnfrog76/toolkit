@@ -1386,7 +1386,7 @@ $suggestDir = Join-Path $scriptDir 'fixtures/suggestion'
 $suggestTable = [System.IO.File]::ReadAllText((Join-Path $suggestDir 'table.json')) | ConvertFrom-Json
 $suggestRows = @($suggestTable.rows)
 $suggestNames = @($suggestRows | ForEach-Object { [string]$_.name })
-$wantShapes = @('sev1-beats-a-nearer-milestone', 'two-in-one-milestone-pick-the-older', 'one-left-beats-three-left', 'no-milestone-sorts-last',
+$wantShapes = @('p1-beats-a-nearer-milestone', 'two-in-one-milestone-pick-the-older', 'one-left-beats-three-left', 'no-milestone-sorts-last',
     'crew-sized-on-agents-is-a-delegation', 'unrouted-on-agents-is-a-route', 'in-flight-is-excluded', 'not-billable-is-excluded-first',
     'waiting-on-you-is-excluded-before-in-flight', 'the-empty-space', 'a-dismissed-item-yields-the-next')
 Assert-True 'the suggestion table has every shape the rule distinguishes' (@($wantShapes | Where-Object { $suggestNames -cnotcontains $_ }).Count -eq 0) ($suggestNames -join ',')

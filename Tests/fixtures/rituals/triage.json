@@ -4,9 +4,9 @@
     { "name": "fable",  "description": "Routed to Fable -- the deep or risky work" },
     { "name": "opus",   "description": "Routed to Opus -- the crash-through volume" },
     { "name": "sonnet", "description": "Routed to Sonnet -- well-scoped, pattern-following work" },
-    { "name": "sev1", "description": "Severity 1 -- drop everything" },
-    { "name": "sev2", "description": "Severity 2 -- next session" },
-    { "name": "sev3", "description": "Severity 3 -- when it fits" },
+    { "name": "p1", "description": "Priority 1 -- drop everything" },
+    { "name": "p2", "description": "Priority 2 -- next session" },
+    { "name": "p3", "description": "Priority 3 -- when it fits" },
     { "name": "deep-water", "description": "Difficult or risky -- Fable's set" },
     { "name": "bug", "description": "Something isn't working" }
   ],
@@ -17,15 +17,15 @@
       "viewer": "johnfrog76",
       "tracker": { "ok": true, "reason": "" },
       "issues": [
-        { "number": 141, "title": "Port the cast atoms", "state": "OPEN", "labels": ["opus", "sev3"], "milestone": null, "url": "https://github.com/johnfrog76/toolkit/issues/141", "createdAt": "2026-11-20T09:00:00Z", "body": "## Why\n\nThe cast's atoms live in **three** files; port them to [the stage](https://example.com/stage) so the page draws them.\n\n![shot](https://example.com/a.png)\n\n- keep the names\n- [ ] drop the old file" },
-        { "number": 140, "title": "Split the drawer", "state": "OPEN", "labels": ["bug", "sev2"], "assignees": ["johnfrog76"], "milestone": null, "url": "https://github.com/johnfrog76/toolkit/issues/140", "createdAt": "2026-12-01T17:30:00Z", "body": "<!-- template -->\nThe drawer is <b>too wide</b> &amp; splits badly.\n\n```\ncode that never shows\n```\nSee `Drawer.tsx`." },
-        { "number": 142, "title": "Re-plumb the bridge", "state": "OPEN", "labels": ["deep-water", "fable", "sev1"], "milestone": { "title": "Phase 6: ledgers" }, "url": "https://github.com/johnfrog76/toolkit/issues/142", "createdAt": "2026-10-02T00:00:00Z", "body": "" },
+        { "number": 141, "title": "Port the cast atoms", "state": "OPEN", "labels": ["opus", "p3"], "milestone": null, "url": "https://github.com/johnfrog76/toolkit/issues/141", "createdAt": "2026-11-20T09:00:00Z", "body": "## Why\n\nThe cast's atoms live in **three** files; port them to [the stage](https://example.com/stage) so the page draws them.\n\n![shot](https://example.com/a.png)\n\n- keep the names\n- [ ] drop the old file" },
+        { "number": 140, "title": "Split the drawer", "state": "OPEN", "labels": ["bug", "p2"], "assignees": ["johnfrog76"], "milestone": null, "url": "https://github.com/johnfrog76/toolkit/issues/140", "createdAt": "2026-12-01T17:30:00Z", "body": "<!-- template -->\nThe drawer is <b>too wide</b> &amp; splits badly.\n\n```\ncode that never shows\n```\nSee `Drawer.tsx`." },
+        { "number": 142, "title": "Re-plumb the bridge", "state": "OPEN", "labels": ["deep-water", "fable", "p1"], "milestone": { "title": "Phase 6: ledgers" }, "url": "https://github.com/johnfrog76/toolkit/issues/142", "createdAt": "2026-10-02T00:00:00Z", "body": "" },
         { "number": 143, "title": "Ledger counts", "state": "OPEN", "labels": [], "assignees": [{ "login": "octo-crew" }], "milestone": { "title": "Phase 6: ledgers" }, "url": "https://github.com/johnfrog76/toolkit/issues/143" },
         { "number": 144, "title": "Ledger tests", "state": "OPEN", "labels": ["sonnet", "opus"], "milestone": { "title": "Phase 6: ledgers" }, "url": "https://github.com/johnfrog76/toolkit/issues/144" },
-        { "number": 145, "title": "Lounge skins", "state": "OPEN", "labels": ["sev3", "sonnet"], "assignees": [{ "login": "JohnFrog76" }], "milestone": { "title": "Next three: the Lounge" }, "url": "https://github.com/johnfrog76/toolkit/issues/145" },
+        { "number": 145, "title": "Lounge skins", "state": "OPEN", "labels": ["p3", "sonnet"], "assignees": [{ "login": "JohnFrog76" }], "milestone": { "title": "Next three: the Lounge" }, "url": "https://github.com/johnfrog76/toolkit/issues/145" },
         { "number": 146, "title": "Gate the IP question", "state": "OPEN", "labels": ["deep-water"], "milestone": { "title": "Going public" }, "url": "https://github.com/johnfrog76/toolkit/issues/146" },
-        { "number": 147, "title": "Lounge bells", "state": "OPEN", "labels": ["sev2", "enhancement", "sev1"], "milestone": { "title": "Next three: the Lounge" }, "url": "https://github.com/johnfrog76/toolkit/issues/147" },
-        { "number": 148, "title": "Write the licence note", "state": "OPEN", "labels": ["sev3"], "milestone": { "title": "Going public" }, "url": "https://github.com/johnfrog76/toolkit/issues/148" },
+        { "number": 147, "title": "Lounge bells", "state": "OPEN", "labels": ["p2", "enhancement", "p1"], "milestone": { "title": "Next three: the Lounge" }, "url": "https://github.com/johnfrog76/toolkit/issues/147" },
+        { "number": 148, "title": "Write the licence note", "state": "OPEN", "labels": ["p3"], "milestone": { "title": "Going public" }, "url": "https://github.com/johnfrog76/toolkit/issues/148" },
         { "number": 139, "title": "Already closed", "state": "CLOSED", "labels": ["opus"], "milestone": null, "url": "https://github.com/johnfrog76/toolkit/issues/139" }
       ],
       "expected": {
@@ -37,15 +37,15 @@
           { "milestone": "Next three: the Lounge", "open": 2, "routed": 1, "unrouted": 1, "context": "2 open, 1 routed, 1 unrouted", "issues": [145, 147] }
         ],
         "issues": {
-          "140": { "worker": "",       "size": "",       "who": "me", "severity": "sev2", "deepWater": false },
-          "141": { "worker": "Opus",   "size": "opus",   "who": "opus", "severity": "sev3", "deepWater": false },
-          "142": { "worker": "Fable",  "size": "fable",  "who": "fable", "severity": "sev1", "deepWater": true },
+          "140": { "worker": "",       "size": "",       "who": "me", "severity": "p2", "deepWater": false },
+          "141": { "worker": "Opus",   "size": "opus",   "who": "opus", "severity": "p3", "deepWater": false },
+          "142": { "worker": "Fable",  "size": "fable",  "who": "fable", "severity": "p1", "deepWater": true },
           "143": { "worker": "",       "size": "",       "who": "@octo-crew", "severity": "",     "deepWater": false },
           "144": { "worker": "Sonnet", "size": "sonnet", "who": "sonnet", "severity": "",     "deepWater": false },
-          "145": { "worker": "Sonnet", "size": "sonnet", "who": "me", "severity": "sev3", "deepWater": false },
+          "145": { "worker": "Sonnet", "size": "sonnet", "who": "me", "severity": "p3", "deepWater": false },
           "146": { "worker": "",       "size": "",       "who": "", "severity": "",     "deepWater": true },
-          "147": { "worker": "",       "size": "",       "who": "", "severity": "sev2", "deepWater": false },
-          "148": { "worker": "",       "size": "",       "who": "", "severity": "sev3", "deepWater": false }
+          "147": { "worker": "",       "size": "",       "who": "", "severity": "p2", "deepWater": false },
+          "148": { "worker": "",       "size": "",       "who": "", "severity": "p3", "deepWater": false }
         },
         "card": {
           "140": { "type": "bug", "opened": "2026-12-01T17:30:00Z", "excerpt": "The drawer is too wide & splits badly. See Drawer.tsx." },
@@ -85,9 +85,9 @@
       "viewer": "",
       "tracker": { "ok": true, "reason": "" },
       "issues": [
-        { "number": 160, "title": "Mine, but gh did not say who I am", "state": "OPEN", "labels": ["opus", "sev2"], "assignees": [{ "login": "johnfrog76" }, { "login": "octo-crew" }], "milestone": null, "url": "https://github.com/johnfrog76/toolkit/issues/160" },
+        { "number": 160, "title": "Mine, but gh did not say who I am", "state": "OPEN", "labels": ["opus", "p2"], "assignees": [{ "login": "johnfrog76" }, { "login": "octo-crew" }], "milestone": null, "url": "https://github.com/johnfrog76/toolkit/issues/160" },
         { "number": 161, "title": "Sized and unassigned", "state": "OPEN", "labels": ["fable"], "assignees": [], "milestone": null, "url": "https://github.com/johnfrog76/toolkit/issues/161" },
-        { "number": 162, "title": "Nobody has it", "state": "OPEN", "labels": ["sev3"], "milestone": null, "url": "https://github.com/johnfrog76/toolkit/issues/162" }
+        { "number": 162, "title": "Nobody has it", "state": "OPEN", "labels": ["p3"], "milestone": null, "url": "https://github.com/johnfrog76/toolkit/issues/162" }
       ],
       "expected": {
         "sizes": ["fable", "opus", "sonnet"],
@@ -95,9 +95,9 @@
           { "milestone": "", "open": 3, "routed": 2, "unrouted": 1, "context": "3 open, 2 routed, 1 unrouted", "issues": [160, 161, 162] }
         ],
         "issues": {
-          "160": { "worker": "Opus",  "size": "opus",  "who": "@johnfrog76", "severity": "sev2", "deepWater": false },
+          "160": { "worker": "Opus",  "size": "opus",  "who": "@johnfrog76", "severity": "p2", "deepWater": false },
           "161": { "worker": "Fable", "size": "fable", "who": "fable",       "severity": "",     "deepWater": false },
-          "162": { "worker": "",      "size": "",      "who": "",            "severity": "sev3", "deepWater": false }
+          "162": { "worker": "",      "size": "",      "who": "",            "severity": "p3", "deepWater": false }
         },
         "text": "triage-no-viewer.txt"
       }
@@ -109,7 +109,7 @@
       "issues": [],
       "expected": { "sizes": ["fable", "opus", "sonnet"], "groups": [], "issues": {}, "text": "triage-nothing-open.txt" }
     },
-    {"name": "label-case", "space": "toolkit", "viewer": "johnfrog76", "tracker": {"ok": true, "reason": ""}, "issues": [{"number": 160, "title": "Mixed-case severity", "state": "OPEN", "labels": ["Sev2"], "milestone": null, "url": "https://github.com/johnfrog76/toolkit/issues/160"}, {"number": 161, "title": "Upper-case severity", "state": "OPEN", "labels": ["SEV1"], "milestone": null, "url": "https://github.com/johnfrog76/toolkit/issues/161"}, {"number": 162, "title": "Lower-case severity", "state": "OPEN", "labels": ["sev3"], "milestone": null, "url": "https://github.com/johnfrog76/toolkit/issues/162"}, {"number": 163, "title": "Deep water in another case", "state": "OPEN", "labels": ["Deep-Water"], "milestone": null, "url": "https://github.com/johnfrog76/toolkit/issues/163"}, {"number": 164, "title": "Substrings only", "state": "OPEN", "labels": ["sev22", "xsev1", "sev", "deep-waters"], "milestone": null, "url": "https://github.com/johnfrog76/toolkit/issues/164"}, {"number": 165, "title": "Mixed-case size and severity", "state": "OPEN", "labels": ["Opus", "sEv2"], "milestone": null, "url": "https://github.com/johnfrog76/toolkit/issues/165"}, {"number": 166, "title": "gh label objects in another case", "state": "OPEN", "labels": [{"name": "BUG"}, {"name": "SEV3"}, {"name": "DEEP-WATER"}], "milestone": null, "url": "https://github.com/johnfrog76/toolkit/issues/166"}], "expected": {"sizes": ["fable", "opus", "sonnet"], "groups": [{"milestone": "", "open": 7, "routed": 1, "unrouted": 6, "context": "7 open, 1 routed, 6 unrouted", "issues": [160, 161, 162, 163, 164, 165, 166]}], "issues": {"160": {"worker": "", "size": "", "who": "", "severity": "sev2", "deepWater": false}, "161": {"worker": "", "size": "", "who": "", "severity": "sev1", "deepWater": false}, "162": {"worker": "", "size": "", "who": "", "severity": "sev3", "deepWater": false}, "163": {"worker": "", "size": "", "who": "", "severity": "", "deepWater": true}, "164": {"worker": "", "size": "", "who": "", "severity": "", "deepWater": false}, "165": {"worker": "Opus", "size": "opus", "who": "opus", "severity": "sev2", "deepWater": false}, "166": {"worker": "", "size": "", "who": "", "severity": "sev3", "deepWater": true}}, "card": {"160": {"type": "", "opened": "", "excerpt": ""}, "161": {"type": "", "opened": "", "excerpt": ""}, "162": {"type": "", "opened": "", "excerpt": ""}, "163": {"type": "", "opened": "", "excerpt": ""}, "164": {"type": "", "opened": "", "excerpt": ""}, "165": {"type": "", "opened": "", "excerpt": ""}, "166": {"type": "bug", "opened": "", "excerpt": ""}}, "text": "triage-label-case.txt"}},
+    {"name": "label-case", "space": "toolkit", "viewer": "johnfrog76", "tracker": {"ok": true, "reason": ""}, "issues": [{"number": 160, "title": "Mixed-case severity", "state": "OPEN", "labels": ["Sev2"], "milestone": null, "url": "https://github.com/johnfrog76/toolkit/issues/160"}, {"number": 161, "title": "Upper-case severity", "state": "OPEN", "labels": ["SEV1"], "milestone": null, "url": "https://github.com/johnfrog76/toolkit/issues/161"}, {"number": 162, "title": "Lower-case severity", "state": "OPEN", "labels": ["sev3"], "milestone": null, "url": "https://github.com/johnfrog76/toolkit/issues/162"}, {"number": 163, "title": "Deep water in another case", "state": "OPEN", "labels": ["Deep-Water"], "milestone": null, "url": "https://github.com/johnfrog76/toolkit/issues/163"}, {"number": 164, "title": "Substrings only", "state": "OPEN", "labels": ["sev22", "xsev1", "sev", "deep-waters"], "milestone": null, "url": "https://github.com/johnfrog76/toolkit/issues/164"}, {"number": 165, "title": "Mixed-case size and severity", "state": "OPEN", "labels": ["Opus", "sEv2"], "milestone": null, "url": "https://github.com/johnfrog76/toolkit/issues/165"}, {"number": 166, "title": "gh label objects in another case", "state": "OPEN", "labels": [{"name": "BUG"}, {"name": "SEV3"}, {"name": "DEEP-WATER"}], "milestone": null, "url": "https://github.com/johnfrog76/toolkit/issues/166"}], "expected": {"sizes": ["fable", "opus", "sonnet"], "groups": [{"milestone": "", "open": 7, "routed": 1, "unrouted": 6, "context": "7 open, 1 routed, 6 unrouted", "issues": [160, 161, 162, 163, 164, 165, 166]}], "issues": {"160": {"worker": "", "size": "", "who": "", "severity": "p2", "deepWater": false}, "161": {"worker": "", "size": "", "who": "", "severity": "p1", "deepWater": false}, "162": {"worker": "", "size": "", "who": "", "severity": "p3", "deepWater": false}, "163": {"worker": "", "size": "", "who": "", "severity": "", "deepWater": true}, "164": {"worker": "", "size": "", "who": "", "severity": "", "deepWater": false}, "165": {"worker": "Opus", "size": "opus", "who": "opus", "severity": "p2", "deepWater": false}, "166": {"worker": "", "size": "", "who": "", "severity": "p3", "deepWater": true}}, "card": {"160": {"type": "", "opened": "", "excerpt": ""}, "161": {"type": "", "opened": "", "excerpt": ""}, "162": {"type": "", "opened": "", "excerpt": ""}, "163": {"type": "", "opened": "", "excerpt": ""}, "164": {"type": "", "opened": "", "excerpt": ""}, "165": {"type": "", "opened": "", "excerpt": ""}, "166": {"type": "bug", "opened": "", "excerpt": ""}}, "text": "triage-label-case.txt"}},
     {
       "name": "no-tracker",
       "space": "toolkit",

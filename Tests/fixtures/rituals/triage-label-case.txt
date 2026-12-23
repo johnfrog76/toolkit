@@ -1,10 +1,10 @@
 Triage -- toolkit
 
 No milestone -- 7 open, 1 routed, 6 unrouted
-  #160 Mixed-case severity  (nobody, sev2)
-  #161 Upper-case severity  (nobody, sev1)
-  #162 Lower-case severity  (nobody, sev3)
+  #160 Mixed-case severity  (nobody, p2)
+  #161 Upper-case severity  (nobody, p1)
+  #162 Lower-case severity  (nobody, p3)
   #163 Deep water in another case  (nobody, --, deep-water)
   #164 Substrings only  (nobody, --)
-  #165 Mixed-case size and severity  (Opus, sev2)
-  #166 gh label objects in another case  (nobody, sev3, deep-water)
+  #165 Mixed-case size and severity  (Opus, p2)
+  #166 gh label objects in another case  (nobody, p3, deep-water)

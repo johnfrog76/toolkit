@@ -96,7 +96,7 @@ class TheReports(unittest.TestCase):
     def test_a_label_in_another_case_counts_as_the_configured_one(self):
         for name, rep in self._both().items():
             with self.subTest(reader=name):
-                self.assertEqual(rep.sev, {"sev1": 1, "sev2": 1, "sev3": 1})
+                self.assertEqual(rep.sev, {"p1": 2, "p2": 2, "p3": 1})
                 self.assertEqual(rep.kind, {"bug": 2, "feat": 2})
 
     def test_other_severity_names_in_the_ceremony_are_counted(self):

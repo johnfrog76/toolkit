@@ -541,7 +541,7 @@ describe("the Issues filters, in the bar", () => {
       id: 12,
       title: "Bug: the drawer hides the search",
       type: "Bug",
-      labels: ["bug", "sev2"],
+      labels: ["bug", "p2"],
       sprint: "Next three",
     },
     {
@@ -572,29 +572,29 @@ describe("the Issues filters, in the bar", () => {
     });
 
     it.each<[string, string[] | undefined]>([
-      ["the shipped ceremony", ["sev1", "sev2", "sev3"]],
+      ["the shipped ceremony", ["p1", "p2", "p3", "p4"]],
       ["an older agent", undefined],
-    ])("%s: sev2 is the second rank, as it always was", (_n, sent) => {
+    ])("%s: p2 is the second rank, as it always was", (_n, sent) => {
       tracker = "github";
       triageSeverities = sent;
-      workAnswer = { data: { count: 1, items: withLabel("sev2") } };
-      mount();
-      const shipped = sevBadge("sev2");
-      expect(shipped).toBeTruthy();
-      cleanup();
-      triageSeverities = ["p1", "p2", "p3", "p4"];
       workAnswer = { data: { count: 1, items: withLabel("p2") } };
       mount();
-      expect(sevBadge("p2")).toBe(shipped);
+      const shipped = sevBadge("p2");
+      expect(shipped).toBeTruthy();
+      cleanup();
+      triageSeverities = ["crit", "high", "med", "low"];
+      workAnswer = { data: { count: 1, items: withLabel("high") } };
+      mount();
+      expect(sevBadge("high")).toBe(shipped);
     });
 
     it("a label the list does not name wears no severity badge", () => {
       tracker = "github";
-      triageSeverities = ["p1", "p2", "p3", "p4"];
-      workAnswer = { data: { count: 1, items: withLabel("sev2") } };
+      triageSeverities = ["crit", "high", "med", "low"];
+      workAnswer = { data: { count: 1, items: withLabel("p2") } };
       mount();
       expect(
-        screen.queryAllByText("sev2").filter((el) => el.classList.contains("fui-Badge")),
+        screen.queryAllByText("p2").filter((el) => el.classList.contains("fui-Badge")),
       ).toEqual([]);
     });
   });
@@ -614,10 +614,10 @@ describe("the Issues filters, in the bar", () => {
     tracker = "github";
     workAnswer = { data: { count: rows.length, items: rows } };
     mount();
-    fireEvent.click(chip("Severity", "sev2"));
+    fireEvent.click(chip("Priority", "p2"));
     expect(shown()).toEqual(["Bug: the drawer hides the search"]);
-    expect(screen.getByText("open issues · assigned to all · sev2")).toBeTruthy();
-    fireEvent.click(chip("Severity", "any sev"));
+    expect(screen.getByText("open issues · assigned to all · p2")).toBeTruthy();
+    fireEvent.click(chip("Priority", "any priority"));
     fireEvent.click(chip("Type", "feat"));
     expect(shown()).toEqual(["Feature: milestones on Stats"]);
     fireEvent.click(chip("Type", "any kind"));
@@ -642,7 +642,7 @@ describe("the Issues filters, in the bar", () => {
     ["#112", ["Feature: milestones on Stats"]],
     ["1", []], // a number is an id, never a substring
     ["drawer search", ["Bug: the drawer hides the search"]], // words, any order
-    ["sev2", ["Bug: the drawer hides the search"]], // a label is searchable
+    ["p2", ["Bug: the drawer hides the search"]], // a label is searchable
     ["opus", ["Feature: milestones on Stats"]], // so is the worker
   ])("search %s reaches the issues", (text, want) => {
     tracker = "github";
@@ -658,7 +658,7 @@ describe("the Issues filters, in the bar", () => {
     ["/backlog?state=closed", "3"],
     ["/backlog?assignee=me", "3"],
     ["/backlog?kind=bug", "1 of 3"],
-    ["/backlog?sev=sev2&kind=bug", "1 of 3"],
+    ["/backlog?sev=p2&kind=bug", "1 of 3"],
     ["/backlog?q=feature", "1 of 3"],
     ["/backlog?kind=bogus", "3"],
     ["/backlog?worker=opus&kind=issue", "0 of 3"],

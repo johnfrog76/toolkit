@@ -47,7 +47,7 @@ const DETAIL: IssueDetail = {
   created: "2026-09-27",
   closed: "",
   url: "https://github.com/johnfrog76/toolkit/issues/60",
-  labels: ["enhancement", "sev2"],
+  labels: ["enhancement", "p2"],
   kind: "Feature",
   milestone: "Milestone P",
   assignee: "johnfrog76",
@@ -98,7 +98,7 @@ describe("the reading room", () => {
     // the chip grammar worn as badges (the owner: "parenthetical can be badges")
     expect(screen.getByText("gh")).toBeTruthy();
     expect(screen.getByText("feat")).toBeTruthy();
-    expect(screen.getAllByText("sev2").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("p2").length).toBeGreaterThan(0);
     // read, then act, one place -- and the way back
     expect(screen.getByText("Make a card")).toBeTruthy();
     // compact, as the 1:1 page's header: icons with a title, words on the one step
@@ -179,33 +179,33 @@ describe("the reading room", () => {
       triageSeverities = undefined;
     });
 
-    it("shipped names: the picker offers no sev, sev1, sev2, sev3 and sev2 wears its rank colour", () => {
-      triageSeverities = ["sev1", "sev2", "sev3"];
+    it("shipped names: the picker offers no sev, p1 to p4 and p2 wears its rank colour", () => {
+      triageSeverities = ["p1", "p2", "p3", "p4"];
       answer.data = DETAIL;
       mount();
-      expect(pickerOptions()).toEqual(["no sev", "sev1", "sev2", "sev3"]);
-      const shipped = badgeClass("sev2");
+      expect(pickerOptions()).toEqual(["no sev", "p1", "p2", "p3", "p4"]);
+      const shipped = badgeClass("p2");
       expect(shipped).toBeTruthy();
       cleanup();
       // an older agent sends nothing: the same page
       triageSeverities = undefined;
       mount();
-      expect(pickerOptions()).toEqual(["no sev", "sev1", "sev2", "sev3"]);
-      expect(badgeClass("sev2")).toBe(shipped);
+      expect(pickerOptions()).toEqual(["no sev", "p1", "p2", "p3", "p4"]);
+      expect(badgeClass("p2")).toBe(shipped);
     });
 
     it("a ceremony's own names: the picker offers them and a label is coloured by its rank", () => {
-      triageSeverities = ["sev1", "sev2", "sev3"];
-      answer.data = { ...DETAIL, labels: ["sev2"] };
-      mount();
-      const rankTwo = badgeClass("sev2");
-      cleanup();
       triageSeverities = ["p1", "p2", "p3", "p4"];
       answer.data = { ...DETAIL, labels: ["p2"] };
       mount();
-      expect(pickerOptions()).toEqual(["no sev", "p1", "p2", "p3", "p4"]);
-      expect((screen.getByLabelText("Severity") as HTMLSelectElement).value).toBe("p2");
-      expect(badgeClass("p2")).toBe(rankTwo);
+      const rankTwo = badgeClass("p2");
+      cleanup();
+      triageSeverities = ["crit", "high", "med", "low"];
+      answer.data = { ...DETAIL, labels: ["high"] };
+      mount();
+      expect(pickerOptions()).toEqual(["no sev", "crit", "high", "med", "low"]);
+      expect((screen.getByLabelText("Severity") as HTMLSelectElement).value).toBe("high");
+      expect(badgeClass("high")).toBe(rankTwo);
     });
   });
 });

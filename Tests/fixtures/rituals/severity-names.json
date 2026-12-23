@@ -1,0 +1,151 @@
+{
+  "_": "One table for the severity names (#1170; docs/modules/solitaire-agile.md, \"Priorities\"). tkTestToolkit -Triage (Get-P20TriageLabel) and Tests/test_triage.py (configured_label, and the suggestion's severity_of) read each case's labels against the shipped triage row and answer the same name: the first label that is a configured name or its earlier spelling, ignoring case, said as the configured name; '' for none. The row's severities and formerly must be the shipped ones.",
+  "severities": [
+    "p1",
+    "p2",
+    "p3",
+    "p4"
+  ],
+  "formerly": {
+    "p1": "sev1",
+    "p2": "sev2",
+    "p3": "sev3",
+    "p4": "sev4"
+  },
+  "cases": [
+    {
+      "name": "p1 is p1",
+      "labels": [
+        "p1"
+      ],
+      "want": "p1"
+    },
+    {
+      "name": "p2 is p2",
+      "labels": [
+        "p2"
+      ],
+      "want": "p2"
+    },
+    {
+      "name": "p3 is p3",
+      "labels": [
+        "p3"
+      ],
+      "want": "p3"
+    },
+    {
+      "name": "p4 is p4",
+      "labels": [
+        "p4"
+      ],
+      "want": "p4"
+    },
+    {
+      "name": "sev1, its earlier spelling, reads as p1",
+      "labels": [
+        "sev1"
+      ],
+      "want": "p1"
+    },
+    {
+      "name": "sev2, its earlier spelling, reads as p2",
+      "labels": [
+        "sev2"
+      ],
+      "want": "p2"
+    },
+    {
+      "name": "sev3, its earlier spelling, reads as p3",
+      "labels": [
+        "sev3"
+      ],
+      "want": "p3"
+    },
+    {
+      "name": "sev4, its earlier spelling, reads as p4",
+      "labels": [
+        "sev4"
+      ],
+      "want": "p4"
+    },
+    {
+      "name": "Sev1 in another case reads as p1",
+      "labels": [
+        "Sev1"
+      ],
+      "want": "p1"
+    },
+    {
+      "name": "SEV3 in another case reads as p3",
+      "labels": [
+        "SEV3"
+      ],
+      "want": "p3"
+    },
+    {
+      "name": "P1 in another case is p1",
+      "labels": [
+        "P1"
+      ],
+      "want": "p1"
+    },
+    {
+      "name": "sEv4 reads as p4",
+      "labels": [
+        "sEv4"
+      ],
+      "want": "p4"
+    },
+    {
+      "name": "a tag that is not a severity is untouched",
+      "labels": [
+        "docs",
+        "ui"
+      ],
+      "want": ""
+    },
+    {
+      "name": "a severity among other tags is found",
+      "labels": [
+        "docs",
+        "sev2",
+        "opus"
+      ],
+      "want": "p2"
+    },
+    {
+      "name": "the first severity wins, either spelling",
+      "labels": [
+        "docs",
+        "sev3",
+        "p1"
+      ],
+      "want": "p3"
+    },
+    {
+      "name": "the first severity wins when the new name comes first",
+      "labels": [
+        "p2",
+        "sev1"
+      ],
+      "want": "p2"
+    },
+    {
+      "name": "a name that only contains one is none",
+      "labels": [
+        "sev22",
+        "xsev1",
+        "sev",
+        "p10",
+        "priority1"
+      ],
+      "want": ""
+    },
+    {
+      "name": "no tags is none",
+      "labels": [],
+      "want": ""
+    }
+  ]
+}

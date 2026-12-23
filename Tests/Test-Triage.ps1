@@ -70,7 +70,17 @@ $fixture = [System.IO.File]::ReadAllText((Join-Path $fixtureDir 'triage.json')) 
 $cases = @($fixture.cases)
 Assert-True 'the table is read: six cases' ($cases.Count -eq 6) "$($cases.Count) cases"
 Assert-True 'ceremonies.json declares triage''s three questions' ((@($row.slots) -join ',') -eq 'milestone,severity,size')
-Assert-True 'and its severities and the deep-water label' ((@($row.severities) -join ',') -eq 'sev1,sev2,sev3' -and [string]$row.deepWaterLabel -eq 'deep-water')
+Assert-True 'and its severities and the deep-water label' ((@($row.severities) -join ',') -eq 'p1,p2,p3,p4' -and [string]$row.deepWaterLabel -eq 'deep-water')
+
+# -- The severity names, one table with the agent: either spelling, any case -------
+$names = [System.IO.File]::ReadAllText((Join-Path $fixtureDir 'severity-names.json')) | ConvertFrom-Json
+Assert-True 'the names table holds the shipped severities and their earlier spellings' (((@($names.severities) -join ',') -ceq (@($row.severities) -join ',')) -and ((($names.formerly | ConvertTo-Json -Compress)) -ceq (($row.formerly | ConvertTo-Json -Compress)))) (($row.formerly | ConvertTo-Json -Compress))
+$badNames = @()
+foreach ($nc in @($names.cases)) {
+    $got = Get-P20TriageLabel -Names @($nc.labels) -Wanted @($row.severities) -Formerly $row.formerly
+    if ($got -cne [string]$nc.want) { $badNames += "$($nc.name): got [$got] want [$($nc.want)]" }
+}
+Assert-True "every row of the severity names table reads as the configured name ($(@($names.cases).Count) rows)" ($badNames.Count -eq 0) ($badNames -join ' | ')
 
 # -- 1. The table, 2. the goldens -------------------------------------------------
 foreach ($case in $cases) {
@@ -433,7 +443,7 @@ try {
     $want = $golden.Replace('Triage -- toolkit', 'Triage -- widgets').TrimEnd([char]10)
     Assert-True 'Triage exits 0 and prints the mixed golden, for this Space' ($r.Exit -eq '0' -and $r.Inner -ceq $want) ("`n--- got ---`n$($r.Inner)`n--- want ---`n$want")
     Assert-True 'it reads the labels, then the OPEN issues with their milestones and assignees' ($r.Calls.Count -eq 2 -and $r.Calls[0].StartsWith("label${sep}list${sep}--repo${sep}acme/widgets") -and $r.Calls[1] -match "state${sep}open" -and $r.Calls[1] -match 'milestone' -and $r.Calls[1] -match 'assignees') ($r.Calls -join ' / ')
-    Assert-True 'who has each issue: me for the viewer gh names, @login for another, nobody' ($r.Inner -match '#140 Split the drawer  \(me, sev2\)' -and $r.Inner -match '#143 Ledger counts  \(@octo-crew, --\)' -and $r.Inner -match '#147 Lounge bells  \(nobody, sev2\)') $r.Inner
+    Assert-True 'who has each issue: me for the viewer gh names, @login for another, nobody' ($r.Inner -match '#140 Split the drawer  \(me, p2\)' -and $r.Inner -match '#143 Ledger counts  \(@octo-crew, --\)' -and $r.Inner -match '#147 Lounge bells  \(nobody, p2\)') $r.Inner
     Assert-True 'and writes nothing to the hub' ((Get-HubSnapshot) -ceq $before)
 
     $j = Invoke-Verb 'tkTriage -AsJson'
@@ -442,7 +452,7 @@ try {
     Assert-True '-AsJson prints the route''s shape' ($null -ne $parsed -and $parsed.ceremony -eq 'triage' -and $parsed.space -eq 'widgets' -and @($parsed.groups).Count -eq 4 -and [string]@($parsed.groups)[0].milestone -eq '') $j.All
     if ($parsed) {
         Assert-True '-AsJson''s text is the text the verb prints' (([string]$parsed.text).TrimEnd([char]10) -ceq $r.Inner)
-        Assert-True '-AsJson names the sizes and the severities the page offers' ((@($parsed.sizes | ForEach-Object { $_.label }) -join ',') -eq 'fable,opus,sonnet' -and (@($parsed.severities) -join ',') -eq 'sev1,sev2,sev3')
+        Assert-True '-AsJson names the sizes and the severities the page offers' ((@($parsed.sizes | ForEach-Object { $_.label }) -join ',') -eq 'fable,opus,sonnet' -and (@($parsed.severities) -join ',') -eq 'p1,p2,p3,p4')
     }
 
     $ado = Invoke-Verb 'tkTriage -Space board'
@@ -472,8 +482,8 @@ try {
     Assert-True '-Milestone: a title from a later page is accepted, in the tracker''s spelling' ($r.Exit -eq '0' -and @($r.Calls | Where-Object { $_ -ceq "issue${sep}edit${sep}132${sep}--repo${sep}acme/widgets${sep}--milestone${sep}Past the first page" }).Count -eq 1) (($r.Calls -join ' / ') + "`n" + $r.All)
     Assert-True '-Milestone: the read is paginated' (@($r.Calls | Where-Object { $_.Contains("${sep}--paginate${sep}repos/acme/widgets/milestones") }).Count -eq 1) ($r.Calls -join ' / ')
 
-    $r = Invoke-Verb 'tkRoute 132 -Severity SEV2' -IssueLabels 'sev1,sev3'
-    Assert-True '-Severity: adds that one and removes the other two the issue carries, one write' ($r.Exit -eq '0' -and ((Get-Edits $r) -join '/') -ceq "$base --add-label sev2 --remove-label sev1,sev3") (((Get-Edits $r) -join ' / ') + "`n" + $r.All)
+    $r = Invoke-Verb 'tkRoute 132 -Severity P2' -IssueLabels 'p1,p3'
+    Assert-True '-Severity: adds that one and removes the other two the issue carries, one write' ($r.Exit -eq '0' -and ((Get-Edits $r) -join '/') -ceq "$base --add-label p2 --remove-label p1,p3") (((Get-Edits $r) -join ' / ') + "`n" + $r.All)
     # The one read every write makes is the repository's visibility,
     # after the reads and before the write; nothing else is read for a severity.
     Assert-True '-Severity reads the repo''s labels and the issue''s own, and nothing else' (@($r.Calls | Where-Object { $_ -cne "api${sep}repos/acme/widgets" -and -not $_.StartsWith("issue${sep}edit${sep}") }).Count -eq 2 -and $r.Calls[0].StartsWith("label${sep}list${sep}--repo${sep}acme/widgets") -and $r.Calls[1].StartsWith("issue${sep}view${sep}132${sep}--repo${sep}acme/widgets")) ($r.Calls -join ' / ')
@@ -484,11 +494,11 @@ try {
     Assert-True 'and prints the two moves: Fable or split' ($r.Inner -match 'two moves' -and $r.Inner -match 'tkRoute 132 -Size fable' -and $r.Inner -match 'split') $r.Inner
     Assert-True 'and the split names its verb: NewItem with the issue as the parent' ($r.Inner -match 'tkNewItem -Parent 132 -Title') $r.Inner
 
-    $r = Invoke-Verb "tkRoute 132 -Size fable -Milestone 'Going public' -Severity sev1 -DeepWater" -IssueLabels 'sev2,sev3'
+    $r = Invoke-Verb "tkRoute 132 -Size fable -Milestone 'Going public' -Severity p1 -DeepWater" -IssueLabels 'p2,p3'
     $wantAll = @(
         "$base --add-label fable --remove-label opus,sonnet",
         "$base --milestone Going public",
-        "$base --add-label sev1 --remove-label sev2,sev3",
+        "$base --add-label p1 --remove-label p2,p3",
         "$base --add-label deep-water"
     ) -join '/'
     Assert-True 'all four at once: four writes, in the usage''s order' ($r.Exit -eq '0' -and ((Get-Edits $r) -join '/') -ceq $wantAll) (((Get-Edits $r) -join ' / ') + "`n" + $r.All)
@@ -497,14 +507,14 @@ try {
     # On stage: a private repository prints no line; a public one prints
     # it once, before the write, and in -WhatIf too. Nothing is asked.
     Assert-True 'a private repository: no public line' ($r.All -notmatch 'This repository is public') $r.All
-    $pub = Invoke-Verb 'tkRoute 132 -Severity sev2' -Public
+    $pub = Invoke-Verb 'tkRoute 132 -Severity p2' -Public
     Assert-True 'a public repository: the line, once, and the write still made' ($pub.Exit -eq '0' -and @([regex]::Matches($pub.All, 'This repository is public')).Count -eq 1 -and (Get-Edits $pub).Count -eq 1) $pub.All
-    $pub = Invoke-Verb 'tkRoute 132 -Severity sev2 -WhatIf' -Public
+    $pub = Invoke-Verb 'tkRoute 132 -Severity p2 -WhatIf' -Public
     Assert-True '-WhatIf on a public repository shows the line and writes nothing' ($pub.Exit -eq '0' -and $pub.All -match 'This repository is public' -and (Get-Edits $pub).Count -eq 0) $pub.All
 
-    $r = Invoke-Verb "tkRoute 132 -Size sonnet -Severity sev3 -WhatIf" -IssueLabels 'sev1,sev2'
+    $r = Invoke-Verb "tkRoute 132 -Size sonnet -Severity p3 -WhatIf" -IssueLabels 'p1,p2'
     Assert-True '-WhatIf: no write at all, exit 0' ($r.Exit -eq '0' -and (Get-Edits $r).Count -eq 0) (($r.Calls -join ' / ') + "`n" + $r.All)
-    Assert-True '-WhatIf prints every gh write it would make' ($r.Inner -match [regex]::Escape("[WhatIf] gh $base --add-label sonnet --remove-label fable,opus") -and $r.Inner -match [regex]::Escape("[WhatIf] gh $base --add-label sev3 --remove-label sev1,sev2")) $r.Inner
+    Assert-True '-WhatIf prints every gh write it would make' ($r.Inner -match [regex]::Escape("[WhatIf] gh $base --add-label sonnet --remove-label fable,opus") -and $r.Inner -match [regex]::Escape("[WhatIf] gh $base --add-label p3 --remove-label p1,p2")) $r.Inner
 
     # The refusals: each exit 2, one Error block, no write.
     $refusals = [ordered]@{
@@ -525,7 +535,7 @@ try {
         if ($case.Hint) { $ok = $ok -and $r.All.Contains([string]$case.Hint) }
         Assert-True "refused, nothing written: $k" $ok (($r.Calls -join ' / ') + "`n" + $r.All)
     }
-    $r = Invoke-Verb 'tkRoute 132 -Size opus -Severity sev2' -EditFails
+    $r = Invoke-Verb 'tkRoute 132 -Size opus -Severity p2' -EditFails
     Assert-True 'a gh write that fails is a stated refusal naming it' ($r.Exit -eq '2' -and $r.All -match 'gh did not write the size opus on #132' -and (@([regex]::Matches($r.All, '(?m)^Error: ')).Count -eq 1) -and $r.All -notmatch 'exit code') $r.All
     Assert-True 'and the writes after it are not tried' ((Get-Edits $r).Count -eq 1) ($r.Calls -join ' / ')
 
@@ -536,29 +546,35 @@ try {
     $labelDefs = (Get-P20TriageRow -PackageRoot $pkgRoot).Row.labels
     $createdFile = Join-Path $scratch 'created.txt'
     function Get-Creates { param($Run) return @($Run.Calls | Where-Object { $_.StartsWith("label${sep}create${sep}") }) }
-    $sev3Create = "label${sep}create${sep}sev3${sep}--repo${sep}acme/widgets${sep}--color${sep}$($labelDefs.sev3.color)${sep}--description${sep}$($labelDefs.sev3.description)"
+    $sev3Create = "label${sep}create${sep}p3${sep}--repo${sep}acme/widgets${sep}--color${sep}$($labelDefs.p3.color)${sep}--description${sep}$($labelDefs.p3.description)"
 
-    # The issue only carries sev1, so the one remove names sev1 and nothing the issue lacks.
-    $r = Invoke-Verb 'tkRoute 132 -Severity sev2' -IssueLabels 'sev1'
-    Assert-True '-Severity removes only the severity labels the issue carries' ($r.Exit -eq '0' -and ((Get-Edits $r) -join '/') -ceq "$base --add-label sev2 --remove-label sev1") (((Get-Edits $r) -join ' / ') + "`n" + $r.All)
-    $r = Invoke-Verb 'tkRoute 132 -Severity sev2' -IssueLabels 'bug'
-    Assert-True 'an issue carrying no severity: no remove at all' ($r.Exit -eq '0' -and ((Get-Edits $r) -join '/') -ceq "$base --add-label sev2") (((Get-Edits $r) -join ' / ') + "`n" + $r.All)
+    # The issue only carries p1, so the one remove names p1 and nothing the issue lacks.
+    $r = Invoke-Verb 'tkRoute 132 -Severity p2' -IssueLabels 'p1'
+    Assert-True '-Severity removes only the severity labels the issue carries' ($r.Exit -eq '0' -and ((Get-Edits $r) -join '/') -ceq "$base --add-label p2 --remove-label p1") (((Get-Edits $r) -join ' / ') + "`n" + $r.All)
+    $r = Invoke-Verb 'tkRoute 132 -Severity p2' -IssueLabels 'bug'
+    Assert-True 'an issue carrying no severity: no remove at all' ($r.Exit -eq '0' -and ((Get-Edits $r) -join '/') -ceq "$base --add-label p2") (((Get-Edits $r) -join ' / ') + "`n" + $r.All)
 
-    $r = Invoke-Verb 'tkRoute 132 -Severity sev3' -IssueLabels 'Sev2,bug'
-    Assert-True 'a carried severity in another case is removed, in the issue''s own spelling' ($r.Exit -eq '0' -and ((Get-Edits $r) -join '/') -ceq "$base --add-label sev3 --remove-label Sev2") (((Get-Edits $r) -join ' / ') + "`n" + $r.All)
-    $r = Invoke-Verb 'tkRoute 132 -Severity sev3' -IssueLabels 'SEV3'
-    Assert-True 'the chosen severity carried in another case is not removed' ($r.Exit -eq '0' -and ((Get-Edits $r) -join '/') -ceq "$base --add-label sev3") (((Get-Edits $r) -join ' / ') + "`n" + $r.All)
-    $r = Invoke-Verb 'tkRoute 132 -Size opus -Severity sev2' -IssueLabels 'sev1'
+    $r = Invoke-Verb 'tkRoute 132 -Severity p3' -IssueLabels 'P2,bug'
+    Assert-True 'a carried severity in another case is removed, in the issue''s own spelling' ($r.Exit -eq '0' -and ((Get-Edits $r) -join '/') -ceq "$base --add-label p3 --remove-label P2") (((Get-Edits $r) -join ' / ') + "`n" + $r.All)
+    $r = Invoke-Verb 'tkRoute 132 -Severity p3' -IssueLabels 'P3'
+    Assert-True 'the chosen severity carried in another case is not removed' ($r.Exit -eq '0' -and ((Get-Edits $r) -join '/') -ceq "$base --add-label p3") (((Get-Edits $r) -join ' / ') + "`n" + $r.All)
+    # The earlier spelling is read as the same priority: asked for sev2, p2 is written, and a
+    # carried label in either spelling goes (Tests/fixtures/rituals/severity-names.json is the one table).
+    $r = Invoke-Verb 'tkRoute 132 -Severity sev2' -IssueLabels 'sev1,p3,bug'
+    Assert-True '-Severity sev2 writes only the new name, p2, and removes the carried sev1 and p3' ($r.Exit -eq '0' -and ((Get-Edits $r) -join '/') -ceq "$base --add-label p2 --remove-label sev1,p3") (((Get-Edits $r) -join ' / ') + "`n" + $r.All)
+    $r = Invoke-Verb 'tkRoute 132 -Severity P2' -IssueLabels 'sev2'
+    Assert-True 'the chosen priority carried in its earlier spelling is removed, and p2 is added' ($r.Exit -eq '0' -and ((Get-Edits $r) -join '/') -ceq "$base --add-label p2 --remove-label sev2") (((Get-Edits $r) -join ' / ') + "`n" + $r.All)
+    $r = Invoke-Verb 'tkRoute 132 -Size opus -Severity p2' -IssueLabels 'p1'
     Assert-True '-Size with -Severity reads the repo''s labels once' ($r.Exit -eq '0' -and @($r.Calls | Where-Object { $_.StartsWith("label${sep}list${sep}") }).Count -eq 1) ($r.Calls -join ' / ')
 
     if (Test-Path -LiteralPath $createdFile) { Remove-Item -LiteralPath $createdFile -Force }
-    $r = Invoke-Verb 'tkRoute 132 -Severity sev2' -DropLabels 'sev3' -IssueLabels 'sev1'
-    Assert-True 'a repo without sev3: sev2 is written, exit 0, nothing created' ($r.Exit -eq '0' -and ((Get-Edits $r) -join '/') -ceq "$base --add-label sev2 --remove-label sev1" -and (Get-Creates $r).Count -eq 0) (($r.Calls -join ' / ') + "`n" + $r.All)
+    $r = Invoke-Verb 'tkRoute 132 -Severity p2' -DropLabels 'p3' -IssueLabels 'p1'
+    Assert-True 'a repo without p3: p2 is written, exit 0, nothing created' ($r.Exit -eq '0' -and ((Get-Edits $r) -join '/') -ceq "$base --add-label p2 --remove-label p1" -and (Get-Creates $r).Count -eq 0) (($r.Calls -join ' / ') + "`n" + $r.All)
 
-    $r = Invoke-Verb 'tkRoute 132 -Severity sev3' -DropLabels 'sev1,sev2,sev3,deep-water'
-    Assert-True 'a repo without the labels: sev3 is created with its colour and description, then applied' ($r.Exit -eq '0' -and (Get-Creates $r).Count -eq 1 -and $r.Calls -ccontains $sev3Create -and ((Get-Edits $r) -join '/') -ceq "$base --add-label sev3" -and [array]::IndexOf($r.Calls, $sev3Create) -lt [array]::IndexOf($r.Calls, ($r.Calls | Where-Object { $_.StartsWith("issue${sep}edit${sep}") } | Select-Object -First 1))) (($r.Calls -join ' / ') + "`n" + $r.All)
-    Assert-True 'and the verb says it created the label' ($r.Inner -match 'Routed #132 on acme/widgets: label sev3 created, severity sev3\.') $r.Inner
-    $r = Invoke-Verb 'tkRoute 132 -Severity sev3' -DropLabels 'sev1,sev2,sev3,deep-water'
+    $r = Invoke-Verb 'tkRoute 132 -Severity p3' -DropLabels 'p1,p2,p3,deep-water'
+    Assert-True 'a repo without the labels: p3 is created with its colour and description, then applied' ($r.Exit -eq '0' -and (Get-Creates $r).Count -eq 1 -and $r.Calls -ccontains $sev3Create -and ((Get-Edits $r) -join '/') -ceq "$base --add-label p3" -and [array]::IndexOf($r.Calls, $sev3Create) -lt [array]::IndexOf($r.Calls, ($r.Calls | Where-Object { $_.StartsWith("issue${sep}edit${sep}") } | Select-Object -First 1))) (($r.Calls -join ' / ') + "`n" + $r.All)
+    Assert-True 'and the verb says it created the label' ($r.Inner -match 'Routed #132 on acme/widgets: label p3 created, severity p3\.') $r.Inner
+    $r = Invoke-Verb 'tkRoute 132 -Severity p3' -DropLabels 'p1,p2,p3,deep-water'
     Assert-True 'a second call creates nothing' ($r.Exit -eq '0' -and (Get-Creates $r).Count -eq 0 -and (Get-Edits $r).Count -eq 1) (($r.Calls -join ' / ') + "`n" + $r.All)
 
     if (Test-Path -LiteralPath $createdFile) { Remove-Item -LiteralPath $createdFile -Force }
@@ -567,23 +583,23 @@ try {
     Assert-True '-DeepWater on a repo without the label: created, then applied' ($r.Exit -eq '0' -and $r.Calls -ccontains $deepCreate -and ((Get-Edits $r) -join '/') -ceq "$base --add-label deep-water") (($r.Calls -join ' / ') + "`n" + $r.All)
 
     if (Test-Path -LiteralPath $createdFile) { Remove-Item -LiteralPath $createdFile -Force }
-    $r = Invoke-Verb 'tkRoute 132 -Severity sev3 -WhatIf' -DropLabels 'sev3'
-    Assert-True '-WhatIf lists the label it would create and the write, and creates nothing' ($r.Exit -eq '0' -and (Get-Creates $r).Count -eq 0 -and (Get-Edits $r).Count -eq 0 -and $r.Inner -match [regex]::Escape("[WhatIf] gh label create sev3 --repo acme/widgets --color $($labelDefs.sev3.color) --description") -and $r.Inner -match [regex]::Escape("[WhatIf] gh $base --add-label sev3")) $r.Inner
-    $r = Invoke-Verb 'tkRoute 132 -Severity sev3 -WhatIf'
+    $r = Invoke-Verb 'tkRoute 132 -Severity p3 -WhatIf' -DropLabels 'p3'
+    Assert-True '-WhatIf lists the label it would create and the write, and creates nothing' ($r.Exit -eq '0' -and (Get-Creates $r).Count -eq 0 -and (Get-Edits $r).Count -eq 0 -and $r.Inner -match [regex]::Escape("[WhatIf] gh label create p3 --repo acme/widgets --color $($labelDefs.p3.color) --description") -and $r.Inner -match [regex]::Escape("[WhatIf] gh $base --add-label p3")) $r.Inner
+    $r = Invoke-Verb 'tkRoute 132 -Severity p3 -WhatIf'
     Assert-True '-WhatIf on a repo that has the label lists no creation' ($r.Exit -eq '0' -and $r.Inner -notmatch 'label create') $r.Inner
 
-    $r = Invoke-Verb 'tkRoute 132 -Severity sev3' -DropLabels 'sev3' -EditFails
-    Assert-True 'a failed edit after a creation is one stated refusal that says the label was made' ($r.Exit -eq '2' -and (@([regex]::Matches($r.All, '(?m)^Error: ')).Count -eq 1) -and $r.All -match 'Written before it: label sev3 created') $r.All
+    $r = Invoke-Verb 'tkRoute 132 -Severity p3' -DropLabels 'p3' -EditFails
+    Assert-True 'a failed edit after a creation is one stated refusal that says the label was made' ($r.Exit -eq '2' -and (@([regex]::Matches($r.All, '(?m)^Error: ')).Count -eq 1) -and $r.All -match 'Written before it: label p3 created') $r.All
 
     # A severity the setting names with no label definition, missing on the repo, is refused by name.
     $shadowPkg = Join-Path $scratch 'ceremonies-backup.json'
     $cerPath = Join-Path $pkg 'Config/ceremonies.json'
     Copy-Item -LiteralPath $cerPath -Destination $shadowPkg -Force
     $cerObj = Get-Content -LiteralPath $cerPath -Raw -Encoding UTF8 | ConvertFrom-Json
-    $cerObj.triage.severities = @('sev1', 'sev2', 'sev3', 'sev4')
+    $cerObj.triage.severities = @('p1', 'p2', 'p3', 'p4', 'p5')
     [System.IO.File]::WriteAllText($cerPath, (ConvertTo-Json -InputObject $cerObj -Depth 8), $utf8)
-    $r = Invoke-Verb 'tkRoute 132 -Severity sev4' -DropLabels 'sev4'
-    Assert-True 'a missing label that is not the toolkit''s own is refused naming it, nothing written' ((Test-OneRefusal $r) -and (Get-Creates $r).Count -eq 0 -and $r.All -match "'sev4'") (($r.Calls -join ' / ') + "`n" + $r.All)
+    $r = Invoke-Verb 'tkRoute 132 -Severity p5' -DropLabels 'p5'
+    Assert-True 'a missing label that is not the toolkit''s own is refused naming it, nothing written' ((Test-OneRefusal $r) -and (Get-Creates $r).Count -eq 0 -and $r.All -match "'p5'") (($r.Calls -join ' / ') + "`n" + $r.All)
     Copy-Item -LiteralPath $shadowPkg -Destination $cerPath -Force
 
     # -- -Assign on an issue (D-AR10) -------------------------------------------------
@@ -600,8 +616,8 @@ try {
     Assert-True '-Assign <size> is the -Size write, byte for byte' ($r.Exit -eq '0' -and ((Get-Edits $r) -join '/') -ceq ((Get-Edits $sized) -join '/') -and ((Get-Edits $r) -join '/') -ceq "$base --add-label sonnet --remove-label fable,opus") (((Get-Edits $r) -join ' / ') + "`n" + $r.All)
     $r = Invoke-Verb 'tkRoute 132 -Assign fable'
     Assert-True '-Assign fable is a size like the others (the owner''s own seat)' ($r.Exit -eq '0' -and ((Get-Edits $r) -join '/') -ceq "$base --add-label fable --remove-label opus,sonnet") (((Get-Edits $r) -join ' / ') + "`n" + $r.All)
-    $r = Invoke-Verb 'tkRoute 132 -Assign me -Size opus -Severity sev2' -IssueLabels 'sev1,sev3'
-    Assert-True '-Assign me with other answers: each its own write, size then assignee' ($r.Exit -eq '0' -and ((Get-Edits $r) -join '/') -ceq "$base --add-label opus --remove-label fable,sonnet/$base --add-assignee @me/$base --add-label sev2 --remove-label sev1,sev3") (((Get-Edits $r) -join ' / ') + "`n" + $r.All)
+    $r = Invoke-Verb 'tkRoute 132 -Assign me -Size opus -Severity p2' -IssueLabels 'p1,p3'
+    Assert-True '-Assign me with other answers: each its own write, size then assignee' ($r.Exit -eq '0' -and ((Get-Edits $r) -join '/') -ceq "$base --add-label opus --remove-label fable,sonnet/$base --add-assignee @me/$base --add-label p2 --remove-label p1,p3") (((Get-Edits $r) -join ' / ') + "`n" + $r.All)
 
     $assignRefusals = [ordered]@{
         '-Assign and -Size that disagree'          = @{ Snippet = 'tkRoute 132 -Assign opus -Size sonnet'; Says = '-Assign opus and -Size sonnet disagree' }
@@ -735,11 +751,11 @@ try {
         @{ Name = 'a position of one seat, by its id alone; a model id is looked up for its family'; Snippet = 'tkRoute 132 -Seat vp-product'; Edits = @("$base --add-label fable --remove-label opus,sonnet --remove-assignee @me"); Line = 'fable (seat vp-product.vp-product)' },
         @{ Name = 'the owner''s seat is -Assign me'; Snippet = 'tkRoute 132 -Seat owner'; Edits = @($ownerMe); Line = 'me (seat owner.owner)' },
         @{ Name = 'a -Size that agrees with the seat is the same one write'; Snippet = 'tkRoute 132 -Seat reviewer.one -Size OPUS'; Edits = @($sizeOpus); Line = 'opus (seat reviewer.one)' },
-        @{ Name = 'with a severity and a milestone in the same call: each its own write, in the usage''s order'; Snippet = "tkRoute 132 -Seat team-lead.alpha -Severity sev2 -Milestone 'going PUBLIC'"; Edits = @($sizeOpus, "$base --milestone Going public", "$base --add-label sev2 --remove-label sev1,sev3"); Line = 'opus (seat team-lead.alpha)' }
+        @{ Name = 'with a severity and a milestone in the same call: each its own write, in the usage''s order'; Snippet = "tkRoute 132 -Seat team-lead.alpha -Severity p2 -Milestone 'going PUBLIC'"; Edits = @($sizeOpus, "$base --milestone Going public", "$base --add-label p2 --remove-label p1,p3"); Line = 'opus (seat team-lead.alpha)' }
     )
     foreach ($row in $seatRows) {
         [System.IO.File]::WriteAllText($card132, $card132Text, $utf8)
-        $r = Invoke-Verb $row.Snippet -IssueLabels 'sev1,sev3'
+        $r = Invoke-Verb $row.Snippet -IssueLabels 'p1,p3'
         $wantCard = $card132Text.Replace('**Created:**', "**Assigned:** $($row.Line)`n**Created:**")
         $gotCard = [System.IO.File]::ReadAllText($card132)
         Assert-True "-Seat, $($row.Name): exit 0, the exact gh writes" ($r.Exit -eq '0' -and ((Get-Edits $r) -join '/') -ceq ($row.Edits -join '/')) (((Get-Edits $r) -join ' / ') + "`n" + $r.All)
@@ -773,9 +789,9 @@ try {
 
     # -WhatIf: the reads, the gh lines and the card line printed; nothing written.
     [System.IO.File]::WriteAllText($card132, $card132Text, $utf8)
-    $r = Invoke-Verb "tkRoute 132 -Seat team-lead -Severity sev2 -WhatIf" -IssueLabels 'sev1,sev3'
+    $r = Invoke-Verb "tkRoute 132 -Seat team-lead -Severity p2 -WhatIf" -IssueLabels 'p1,p3'
     Assert-True '-Seat -WhatIf: no gh write, the card untouched, exit 0' ($r.Exit -eq '0' -and (Get-Edits $r).Count -eq 0 -and [System.IO.File]::ReadAllText($card132) -ceq $card132Text) (($r.Calls -join ' / ') + "`n" + $r.All)
-    Assert-True '-Seat -WhatIf prints each gh write and the card line' ($r.Inner.Contains("[WhatIf] gh $sizeOpus") -and $r.Inner.Contains("[WhatIf] gh $base --add-label sev2 --remove-label sev1,sev3") -and $r.Inner.Contains('[WhatIf] 132-ledger-counts.prompt.md: **Assigned:** opus (seat team-lead.alpha)')) $r.Inner
+    Assert-True '-Seat -WhatIf prints each gh write and the card line' ($r.Inner.Contains("[WhatIf] gh $sizeOpus") -and $r.Inner.Contains("[WhatIf] gh $base --add-label p2 --remove-label p1,p3") -and $r.Inner.Contains('[WhatIf] 132-ledger-counts.prompt.md: **Assigned:** opus (seat team-lead.alpha)')) $r.Inner
 
     # An issue with no card: routed all the same, and said.
     $r = Invoke-Verb 'tkRoute 140 -Seat team-lead.alpha'
@@ -820,7 +836,7 @@ try {
     Assert-True 'the refused -Seat calls touched no card' ([System.IO.File]::ReadAllText($card132) -ceq $card132Text -and ((Get-HubSnapshot) -replace '(?m)^.*org\.json\|.*$', '') -ceq ($before -replace '(?m)^.*org\.json\|.*$', '')) ([System.IO.File]::ReadAllText($card132))
 
     $usage = Invoke-Verb 'tkRoute -Help'
-    Assert-True 'Route -Help renders the usage' ($usage.Inner -match [regex]::Escape('Route <n|id> [-Size <label>] [-Assign <me|size>] [-Seat <position[.seat]>] [-Milestone <title>] [-Severity <sev>] [-DeepWater] [-Space <slug>] [-WhatIf]')) $usage.Inner
+    Assert-True 'Route -Help renders the usage' ($usage.Inner -match [regex]::Escape('Route <n|id> [-Size <label>] [-Assign <me|size>] [-Seat <position[.seat]>] [-Milestone <title>] [-Severity <p1|p2|p3|p4>] [-DeepWater] [-Space <slug>] [-WhatIf]')) $usage.Inner
     $usage = Invoke-Verb 'tkTriage -Help'
     Assert-True 'Triage -Help renders the usage' ($usage.Inner -match [regex]::Escape('Triage [-Space <slug>] [-AsJson]')) $usage.Inner
 }
