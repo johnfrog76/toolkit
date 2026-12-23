@@ -561,6 +561,15 @@ describe("consts.json", () => {
       labels: 500,
       repoMissing: ["could not resolve to a repository", "not found (http 404)", "http 404"],
     });
+    // The backup endings of a card file: the CLI and the agent read them; the web reads none, so the
+    // contract's value is held here as the third half's statement of it.
+    const { _: cardFilesDoc, ...cardFilesKeys } = (
+      consts as unknown as { cardFiles: Record<string, unknown> }
+    ).cardFiles;
+    expect(cardFilesDoc).toMatch(/never a card/);
+    expect(cardFilesKeys).toEqual({
+      backupSuffixes: ["~", ".orig", ".bak", ".rej", ".swp", ".tmp"],
+    });
     // Claude Code usage: /env's flag (the CLI inventory row's key) and the burn route.
     const { _: usageDoc, ...usageKeys } = USAGE as typeof USAGE & { _: string };
     expect(usageDoc).toMatch(/Burn -AsJson/);
@@ -694,6 +703,7 @@ describe("consts.json", () => {
         "agent",
         "assets",
         "billing",
+        "cardFiles",
         "communication",
         "design",
         "docs",

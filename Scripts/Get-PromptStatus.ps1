@@ -157,7 +157,7 @@ $backlogDir = Get-P20BacklogFolder -Folders $folders
 $backlogNames = @()
 if ($backlogDir -and (Test-Path -LiteralPath $backlogDir)) {
     $backlogList = New-Object 'System.Collections.Generic.List[string]'
-    foreach ($b in @((Get-P20HubFiles -Folder $backlogDir -Root $hubRoot).Files | Where-Object { $_.Name -notlike '.*' })) { $backlogList.Add($b.Name) }
+    foreach ($b in @((Get-P20HubFiles -Folder $backlogDir -Root $hubRoot).Files | Where-Object { $_.Name -notlike '.*' -and -not (Test-P20BackupFileName -Name $_.Name) })) { $backlogList.Add($b.Name) }
     # Ordinal, for the same reason the ledger's sort is: one order on every host.
     $backlogList.Sort([System.StringComparer]::Ordinal)
     $backlogNames = $backlogList.ToArray()
@@ -198,7 +198,7 @@ if (-not (Test-Path -LiteralPath $currentDir)) {
 # Not sorted here -- there is exactly one ordering point, below, and a first
 # sort whose result the second one discards was the whole bug.
 $files = @((Get-P20HubFiles -Folder $currentDir -Root $hubRoot).Files |
-    Where-Object { $_.Name -notlike '.*' })
+    Where-Object { $_.Name -notlike '.*' -and -not (Test-P20BackupFileName -Name $_.Name) })
 if ($files.Count -eq 0) {
     & $writeInPlay 0
     Write-Host "No active prompts in current/." -ForegroundColor Yellow
