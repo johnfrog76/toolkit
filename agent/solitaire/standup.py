@@ -2112,7 +2112,7 @@ def _fact(filled: Standup, ww: WorkWorker, slot: str, first: bool, at: int, g: W
         n = sum(
             1
             for r in g.refs
-            if kind["label"] in filled._marks.get(r, [])
+            if configured_label(filled._marks.get(r, []), [kind["label"]])
             or any(m.lower() == str(kind["type"]).lower() for m in filled._marks.get(r, []))
         )
         if n:
