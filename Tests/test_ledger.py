@@ -409,6 +409,60 @@ class TheReport(LedgerCase):
         self.assertEqual((runs[0].repo, runs[0].title, runs[0].conclusion), ("toolkit", "CI", "success"))
 
 
+class TheSharedCounting(unittest.TestCase):
+    """``accounting.tally_open_issue`` and its two companions: the one rule the pane
+    report and the ledger both count an issue by."""
+
+    SEVS = ["sev1", "sev2", "sev3"]
+
+    def tally(self, labels, milestone=""):
+        rep = accounting.IssueReport()
+        mil: dict[str, int] = {}
+        accounting.tally_open_issue(rep, mil, labels, milestone, self.SEVS)
+        return rep, mil
+
+    def test_one_row_per_distinction(self):
+        table = [
+            ("a severity label", ["sev1"], "", {"sev1": 1}, {}, {}),
+            ("a severity of odd case", ["SEV2"], "", {"sev2": 1}, {}, {}),
+            ("two severities", ["sev1", "sev3"], "", {"sev1": 1, "sev3": 1}, {}, {}),
+            ("no severity", ["docs"], "", {}, {}, {}),
+            ("a bug label", ["bug"], "", {}, {"bug": 1}, {}),
+            ("a feature label", ["enhancement"], "", {}, {"feat": 1}, {}),
+            ("a milestone", [], "M1", {}, {}, {"M1": 1}),
+            ("no milestone", [], "", {}, {}, {}),
+            ("nothing on it", [], "", {}, {}, {}),
+        ]
+        for name, labels, milestone, sev, kind, mil in table:
+            with self.subTest(name):
+                rep, got = self.tally(labels, milestone)
+                self.assertEqual((rep.sev, rep.kind, got), (sev, kind, mil))
+
+    def test_counts_add_up_across_issues(self):
+        rep = accounting.IssueReport()
+        mil: dict[str, int] = {}
+        for labels, milestone in [(["sev1"], "M1"), (["sev1"], "M2"), ([], "M1")]:
+            accounting.tally_open_issue(rep, mil, labels, milestone, self.SEVS)
+        self.assertEqual((rep.sev, mil), ({"sev1": 2}, {"M1": 2, "M2": 1}))
+
+    def test_closed_within_reads_a_timestamp_at_or_after_the_cutoff(self):
+        since = NOW - timedelta(days=7)
+        self.assertTrue(accounting.closed_within(THIS_WEEK, since))
+        self.assertFalse(accounting.closed_within(LONG_AGO, since))
+        self.assertFalse(accounting.closed_within("", since))
+        self.assertFalse(accounting.closed_within(None, since))
+        self.assertFalse(accounting.closed_within("not a date", since))
+
+    def test_finish_orders_milestones_and_states_the_reason_only_when_nothing_counted(self):
+        rep = accounting.IssueReport()
+        accounting.finish_issue_report(rep, {"a": 1, "b": 3}, ["why"])
+        self.assertEqual([m.title for m in rep.milestones], ["b", "a"])
+        self.assertEqual(rep.reason, "why")
+        rep = accounting.IssueReport(open=1)
+        accounting.finish_issue_report(rep, {}, ["why"])
+        self.assertIsNone(rep.reason)
+
+
 class TheVisibility(LedgerCase):
     def test_the_answer_is_the_contracts_word_and_seeds_the_visibility_cache(self):
         gh = FakeGh({"johnfrog76/toolkit": repo_node([], "PUBLIC"), "johnfrog76/katie-site": repo_node([], "PRIVATE")})
