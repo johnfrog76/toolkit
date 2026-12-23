@@ -80,7 +80,7 @@ function global:Get-P20MeetingAgenda {
     )
     if ($Help) { Show-CommandHelp 'MeetingAgenda'; return }
     if ($Extra) {
-        $preview = ($Extra -join ' ')
+        $preview = (($Extra -join ' ') -replace '[\r\n]+', ' ')
         if ($preview.Length -gt 60) { $preview = $preview.Substring(0, 60) + '...' }
         $msg = "Unexpected positional argument(s): '$preview'. $(Get-CliPrefix)MeetingAgenda takes only named flags; it reads the session file itself. Do not pass file content."
         Write-WrapperRefusal -Name "$(Get-CliPrefix)MeetingAgenda" -Message $msg `

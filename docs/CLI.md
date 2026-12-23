@@ -1327,7 +1327,7 @@ further line, the cause, indented under it, aligned with the text; a hint of sev
 the same way under `Hint:`, so a next step with an address and an alternative still reads as one
 hint. A one-line message or hint prints as it always has. The stated reason -- the log's `ERR`
 line, and the sentence a non-interactive caller is handed -- is the message's first line, never the
-cause under it. That holds for a refusal the wrapper states itself as for one a script states.
+cause under it. That holds for a refusal the wrapper states itself as for one a script states, and a message whose first line is empty is stated as `<verb> refused the request.`
 
 **A script run on its own refuses the same way.** A script in `Scripts/` can be run with no module
 loaded (`pwsh -File Scripts/<name>.ps1`, a test, a `-Help` before the first import). It then takes
