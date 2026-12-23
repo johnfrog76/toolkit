@@ -418,6 +418,72 @@ catch {
 }
 finally { Remove-PromptSandbox $sandbox }
 
+# A card is read by name and id whatever its extension, so a card kept as .txt or
+# with none is already here; a backup copy of one, a dated record and a dot file are not.
+$sandbox = New-PromptSandbox
+try {
+    $current = Join-Path $sandbox 'current'
+    Add-Card $sandbox 'current' 'TaskP4WN-kept.txt'
+    $keptPath = Join-Path $current 'TaskP4WN-kept.txt'
+    $keptBefore = [System.IO.File]::ReadAllBytes($keptPath)
+    $short = Invoke-NewPrompt $sandbox @('P4WN')
+    Assert-True 'a short-id card kept as .txt is returned' ($short.ExitCode -eq 0 -and $short.Output -match 'Card P4WN is already in' -and $short.Output -match 'TaskP4WN-kept\.txt') $short.Output
+    Assert-Equal 'and nothing else was written' 1 @(Get-ChildItem -LiteralPath $current -Force).Count
+    Assert-True 'and the card is byte for byte what it was' ([System.Linq.Enumerable]::SequenceEqual($keptBefore, [System.IO.File]::ReadAllBytes($keptPath)))
+    $shortTitled = Invoke-NewPrompt $sandbox @('-Title', 'Kept again', '-Type', 'Task', '-Id', 'P4WN')
+    Assert-True 'the same id with -Title is returned, not scaffolded a second time' ($shortTitled.ExitCode -eq 0 -and $shortTitled.Output -match 'already in' -and @(Get-ChildItem -LiteralPath $current -Force).Count -eq 1) $shortTitled.Output
+
+    Add-Card $sandbox 'current' '141-kept-as-text.txt'
+    $numbered = Invoke-NewPrompt $sandbox @('141')
+    Assert-True 'a work-item card kept as .txt is returned' ($numbered.ExitCode -eq 0 -and $numbered.Output -match 'Card 141 is already in' -and $numbered.Output -notmatch 'Fetching work item') $numbered.Output
+    Assert-Equal 'and nothing was written beside it' 2 @(Get-ChildItem -LiteralPath $current -Force).Count
+
+    Add-Card $sandbox 'current' 'Task142-no-extension'
+    $bare = Invoke-NewPrompt $sandbox @('142')
+    Assert-True 'a card with no extension is returned' ($bare.ExitCode -eq 0 -and $bare.Output -match 'Card 142 is already in' -and $bare.Output -match 'Task142-no-extension') $bare.Output
+    Assert-Equal 'and nothing was written beside that either' 3 @(Get-ChildItem -LiteralPath $current -Force).Count
+}
+catch {
+    Assert-True 'the cases ran to the end without a terminating error' $false $_.Exception.Message
+}
+finally { Remove-PromptSandbox $sandbox }
+
+$sandbox = New-PromptSandbox
+try {
+    $current = Join-Path $sandbox 'current'
+    Add-Card $sandbox 'current' 'Task143-kept.prompt.md.orig'
+    Add-Card $sandbox 'current' 'Task143-kept.txt~'
+    Add-Card $sandbox 'current' '.Task143-hidden.txt'
+    $backup = Invoke-NewPrompt $sandbox @('143')
+    Assert-True 'a backup copy and a dot file alone are not an existing card' ($backup.Output -notmatch 'is already in') $backup.Output
+    $made = Invoke-NewPrompt $sandbox @('-Title', 'Fresh beside backups', '-Type', 'Task', '-Id', '143')
+    Assert-True 'a new card is written for that id' ($made.ExitCode -eq 0 -and $made.Created -like 'Task143-*') $made.Output
+}
+catch {
+    Assert-True 'the cases ran to the end without a terminating error' $false $_.Exception.Message
+}
+finally { Remove-PromptSandbox $sandbox }
+
+$sandbox = New-PromptSandbox
+try {
+    # A digit-bearing file that is not a card does not block a card, and does not
+    # push the next offline number up: a dated record in archive/, a slug with a year.
+    Add-Card $sandbox 'archive' '2026-05-14-PR141415.txt'
+    Add-Card $sandbox 'current' 'goal-2027-improve-test-coverage.txt'
+    $dated = Invoke-NewPrompt $sandbox @('2026')
+    Assert-True 'a dated record kept as .txt does not answer for its year' ($dated.Output -notmatch 'is already in') $dated.Output
+    $slug = Invoke-NewPrompt $sandbox @('2027')
+    Assert-True 'a year in a slug does not answer for an id' ($slug.Output -notmatch 'is already in') $slug.Output
+    $made = Invoke-NewPrompt $sandbox @('-Title', 'After the dated record', '-Type', 'Task', '-Id', '141415')
+    Assert-True 'a card is written for the id a dated file mentions' ($made.ExitCode -eq 0 -and $made.Created -like 'Task141415-*') $made.Output
+    $next = Invoke-NewPrompt $sandbox @('-Title', 'Numbered offline', '-Type', 'Task')
+    Assert-True 'and the dated file did not set the next id' ($next.Created -notmatch '^Task(2026|2027)-') $next.Output
+}
+catch {
+    Assert-True 'the cases ran to the end without a terminating error' $false $_.Exception.Message
+}
+finally { Remove-PromptSandbox $sandbox }
+
 # -- A card that comes back links to its earlier round --------------------
 # Archive numbers the rounds (-r1, -r2) by the card's id at archive time, so NewPrompt
 # numbers nothing: it writes the link under `> Template:` and says which round this is.
