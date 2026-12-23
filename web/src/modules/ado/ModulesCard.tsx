@@ -287,7 +287,11 @@ export function ModulesCard({ className }: { className?: string }) {
           {/* What the panel holds is said behind the info icon, never in its body or foot. */}
           <InfoTip
             label="About Modules"
-            content={heldAnswer ? `${tip} ${HELD_TIP_LEAD} ${HELD_TIP_WHY[heldAnswer]}` : tip}
+            content={
+              heldAnswer
+                ? [tip, HELD_TIP_LEAD, HELD_TIP_WHY[heldAnswer]].filter(Boolean).join(" ")
+                : tip
+            }
           />
         </>
       }
