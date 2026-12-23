@@ -560,7 +560,7 @@ try {
     # Twice is fine: the second says where the card already is, and succeeds.
     Assert-True "'Archive k7m2' a second time exits 0" ($verbOut -match 'AGAIN-EXIT=0') $verbOut
     Assert-True "and says the card is already archived, naming where" ($verbOut -match '\[=\] Already archived: .*archive/TaskK7M2-made-to-be-archived\.prompt\.md') $verbOut
-    Assert-True "and states no refusal" ($verbOut -notmatch '(?m)^Error: ') $verbOut
+    Assert-True "and states no refusal" (($verbOut -split 'AGAIN-EXIT')[0] -notmatch '(?m)^Error: ') $verbOut
     # An id past the 64-bit range is an id no card carries: the stated refusal, not a cast error.
     Assert-True "'Archive 9223372036854775808' as a verb exits 2" ($verbOut -match 'RANGE-EXIT=2') $verbOut
     Assert-True "and states that no card carries that id" ($verbOut -match "No card with id '9223372036854775808'") $verbOut
