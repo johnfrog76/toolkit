@@ -58,7 +58,7 @@ all. `corsOrigins` matters only when a browser calls the agent's origin directly
 answers: `version` (the product's, `consts.json`'s -- the System page's Environment card shows it in
 its footer), machine and OS, `tier` and its label (where Azure DevOps refused the sign-in, `Env`'s Tier
 line word for word, from `consts.json` `signIn`), `spaceStatus`, the `features` map, whether an
-Anthropic key is configured, `displayName`, `cliPrefix`, the `cardTypes` a card may be, `triageSeverities` (the triage ceremony's severity names in rank order, `Config/ceremonies.json`, which the Issues filter, the issue page and My Work name and colour by), two derived booleans named by `consts.json`
+Anthropic key is configured, `displayName`, `cliPrefix`, the `cardTypes` a card may be, `triageSeverities` (the triage ceremony's severity names, `p1` to `p4`, in rank order, `Config/ceremonies.json`, which the Issues filter, the issue page and My Work name and colour by), two derived booleans named by `consts.json`
 -- `startWorkLaunch` (`claude` on the agent's `PATH`) and `claudeUsage` (Claude Code's session files on
 this machine, the **Claude Code usage** inventory row's rule) --, `azSignIn` (`{needed, installed, signedIn, command}`: whether the shell draws the Azure DevOps sign-in strip, probed by `az account show` behind the reachability probe's cache, [the add-on](modules/ado.md#signing-in)), `tracker`
 (which tracker the active board's address names -- `"ado"`, `"github"` or `"none"`), `howIWork` (the

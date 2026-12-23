@@ -136,7 +136,7 @@ its one worker, and an active GitHub Space reads its cards beside its issues, jo
 | CLI | `Config/solitaireAgile.commands.psd1` + `.ps1` (seven wrappers); `Scripts/Get-Releases.ps1` (the `Releases` verb: which Space, its clone, its cards, the text or the response) and `Scripts/Read-Releases.ps1` (its one rule: what a release tag is, which hash stands for a card, shipped in, the git reads, the plan -- which release is next, its cards and the carried -- and the version the release in progress suggests); `Scripts/Get-OrgChart.ps1` (the `OrgChart` verb: the hub, the file, the text or the response) and `Scripts/Read-OrgChart.ps1` (its one reader, which the inventory row, `Staff` and the suite use too); `Scripts/Set-Staff.ps1` (the `Staff` verb: the org file's one writer, through `Write-CardText` and the `ConvertTo-P20ConfigJson` serializer of `Scripts/Write-ConfigJson.ps1`); `Scripts/Start-Work.ps1` (the hand-off block: the id through `Resolve-P20CardArgument`, else the Space's issue; the Space's note or its `howIWork` sentence, `Get-P20HowIWorkSentence` in `Scripts/Resolve-HowIWork.ps1`; the kind's prompt); `Scripts/Get-Standup.ps1` (the verb: which Space, which source, the two `gh` reads or the card read, the printing); `Scripts/Standup-Rules.ps1` (the issues, cards and joined fills and the rendering, pure; the source rule; the card reader); `Scripts/Suggest-Rules.ps1` (the suggestion: the nearest milestone, the rule, the joined list as its items, the switch, pure); `Scripts/Resolve-TeamSize.ps1` (the room's size, a Space's `features.teamSize` read the one way, shared with the inventory row); `Scripts/Get-Triage.ps1` and `Scripts/Triage-Rules.ps1` (triage's read, and its grouping and text, pure); `Scripts/Set-Route.ps1` (the one write: one `gh issue edit` per switch); `Scripts/Ritual-Common.ps1` (the skeleton the three verb scripts share -- which Space, and the two-reads-to-`@{ ok; value }` gh layer Standup and Triage call; Route keeps its own gh-call shape but shares the Space resolution); the inventory row (from the psd1) and its question in `Config/settings-workflows.json`; the menu heading `Team Agile` (category `rituals`) | `Scripts/Resolve-Tracker.ps1` -- which repo a GitHub Space means, shared with every GitHub verb; the card rules a standup reads cards through -- `Resolve-CardName.ps1` (the id), `Get-PromptFileStatus.ps1` (the state, and `Test-P20CardBillable`) |
 | Agent | `agent/solitaire/standup.py` and `triage.py` -- one gated router, with `suggest.py` the suggestion's rule beside them, `GET /api/ritual/standup` and `GET /api/ritual/triage`, **reads only**; `org.py`, `GET /api/ritual/org`, the org chart's reader (a mirror of `Read-OrgChart.ps1`) on the same router, which reads the hub's `org.json` and no tracker; `releases.py`, `GET /api/ritual/releases`, which runs the CLI's `Releases -AsJson` through the bridge and serves what it printed -- no rule of its own; a triage answer reaches the tracker only as `POST /api/cmd/Route`, the bridge | `space_scope` in `agent/ado/accounting.py`, the `?space=` rule `/issue-report` uses; `card_id` and the state rule in `agent/core/parsers.py` |
 | Web | `web/src/modules/solitaireAgile/` -- the descriptor, the Standup \| Triage \| Releases \| Org strip (`RitualPage.tsx`), the standup page, the Triage page, the hand-off's copy box (`StartWorkBox.tsx`, a `lazyPart`), a card page's "Shipped in" line (`ShippedInLine.tsx`, a `lazyPart` in the card page's `CARD_LINE_SLOT`), the suggestion's dismiss (`suggestDismiss.ts`), and `stage/`: the cast's scenes, drawn in the refined cast (`cast.tsx`, `refined.tsx`), the room (`seats.ts`), the empty desk (`RefinedDesk.tsx`, its eight drinks and their deal in `EmptyDesk.tsx`), the generated deck and the played route | the shell; the deck engine (`web/src/modules/deck/engine/`) and its second resolver `GeneratedDeckHost.tsx`, which the played view borrows |
-| Data | `Config/ceremonies.json` (the standup's slots, queue kinds, registers and `kinds` -- the bug and feature kinds a dressed sentence may count by; triage's three question slots, its severities `sev1`-`sev3`, its `deepWaterLabel` and the words of its text) and `Config/standup-vocabulary.json` (`phrasebook`, `nothing`, `nothingToday`, `excuses`, `fakeWork`, and `verbs`, the standup register's words offered to the model), read by both halves, never typed in code (D-SA2) | the model profile, `agent/core/model.py` (`ai.model`, `ANTHROPIC_API_KEY`), which the dress calls through and the PR review and the notes tidy-up share |
+| Data | `Config/ceremonies.json` (the standup's slots, queue kinds, registers and `kinds` -- the bug and feature kinds a dressed sentence may count by; triage's three question slots, its severities `p1`-`p4` and the `formerly` map of their earlier spellings, its `deepWaterLabel` and the words of its text) and `Config/standup-vocabulary.json` (`phrasebook`, `nothing`, `nothingToday`, `excuses`, `fakeWork`, and `verbs`, the standup register's words offered to the model), read by both halves, never typed in code (D-SA2) | the model profile, `agent/core/model.py` (`ai.model`, `ANTHROPIC_API_KEY`), which the dress calls through and the PR review and the notes tidy-up share |
 | Contract | `consts.json` `regex.assignedSeat`, the seat `Route -Seat` writes after who takes a card on its `**Assigned:**` line, split off by both halves' readers; `consts.json` `org.file`, the org chart's file name (read by all three halves), `org.rolesFolder`, the roles folder a position's prompt is looked up in (`agentic/org/`, the CLI and the agent), and `org.presetsFolder`, where the package keeps the org presets (the agent serves them, `Staff -Preset` copies one); `org.steps`, `org.roles` and `org.roleDefaults`, the default models `Staff` fills with and the seat dialog starts a vacant seat on, `org.portraits` and `org.portraitSeats`, the ids a seat's portrait may be and the one rule naming the seats that take one, and `org.changedSince`, the words of `Staff -Seat`'s `-IfMatch` refusal the dialog finds; and `rituals.orgRoute`; `consts.json` `rituals`: the route, `triageRoute`, the two data files, `workerLabelPrefix`, `walkLabel`, `labelWidth`, every fixed word of the text (the suggestion's among them, `rituals.text.suggest*`, with `rituals.suggestShapes` and `rituals.suggestExclusions`); `consts.json` `features.spaceScoped`'s `suggestions` and `teamSize`; `consts.json` `rituals.teamSizes` (3, 6, 9) and `rituals.teamSizeDefault` (9); `consts.json` `startWork.text`: the hand-off block's head line and three section headings | -- |
 | Configuration | `config.default.json` `startWork.prompts`: which `agentic/` prompt the hand-off carries for each kind, set with `Config -Set startWork.prompts.<kind>=<path>` | the prompts themselves, `agentic/`, which are the package's -- the org's roles among them, `agentic/org/` ([the roles](../../agentic/org/README.md)): `seat.prompt.md`, the entry every seat starts from (its seat found by its session's name in `OrgChart -AsJson`), and `the-merge.md`, the merge duty read by whichever seat has `merges`; the PM, which reports to the VP of engineering, the team lead, which sends its readies straight to the seat that merges, the VP of engineering, which the leads and the PM report to and which never merges, the VP of product, which holds the merge in every preset, the intern, which fetches the tracker's milestones and drafts milestones, breakdowns, close-outs and severities for the seat it assists, and the butler, which stamps the designs once a week and reports the finished-looking ones for its seat to archive -- listed in the Studio only where Team Agile is on |
 | Hub | one file -- `Staff` WRITES `org.json` at the hub root, and no other verb writes to the hub's root; `Route` writes to the TRACKER, and a card's one footer line (`-Assign` on a card, `-Seat` on an issue's card); `Route -Seat` READS `org.json`; a local Space's standup READS its `current/` and `archive/`; `StartWork` READS a card in `current/` and the Space's `agentic/how-we-work.md` when it has one -- the Studio's `HowWeWork` writes it; `OrgChart` READS `org.json` at the hub root and, to check a `prompt`, the hub's `agentic/org/`, the hub's agentic folder and the toolkit's `agentic/org/`, in that order ([where a position's prompt is found](../hub/org.md#where-a-positions-prompt-is-found)); `Staff` writes `org.json` and nothing else ([the one writer](../hub/org.md#the-one-writer-staff)) | the cards, which are the card verbs' |
@@ -153,7 +153,7 @@ tkConfig -Set spaces.<slug>.howIWork=agents -Hub   # a GitHub Space: work it wit
 tkMenu -All            # Team Agile lists tkStandup; the Opt in block reads: Team Agile module  on (chosen: with agents in <slug>)
 tkStandup
 tkTriage               # the open issues by milestone, unplaced first
-tkRoute 140 -Size opus -Severity sev2 -WhatIf
+tkRoute 140 -Size opus -Severity p2 -WhatIf
 ```
 
 Or in the web UI: the Settings drawer's "How do I…" section asks **How do you want to work in \<Space>?**
@@ -185,7 +185,7 @@ every module is off), so it answers once any `tk*` command has loaded the module
 | --- | --- | --- |
 | `Standup [-Space <slug>] [-AsJson] [-Brief] [-Grain <detail\|work\|brief>] [-Since <yyyy-MM-dd>] [-Remind <HH:mm>] [-Days <Mon,Tue,...>] [-Walk]` | prints today's standup for the Space you are in, or the declared Space `-Space` names, read without switching into it. `-AsJson` prints the response the agent serves, `text`, `work` and `brief` included -- the bridge's shape and the parity test's. `-Brief` prints only the chair's reading (below) and, being a read, does not re-arm the reminder. `-Grain` picks the register of detail ([the work grain](#the-work-grain)): `detail`, the default, is the text as it always printed; `work` is the ritual's grain, spoken as standup prose ([the prose](#the-prose)); `brief` is `-Brief`. A word that is not a grain, or `-Brief` with another grain, is a stated refusal (exit 2). `-Since <yyyy-MM-dd>` widens yesterday back to that day ([what moved](#what-moved-and-the-window)) -- not `-Days`, which is the reminder's cadence; a day that is not one, or is after today, or `-Since` with `-Remind`, is a stated refusal. With nothing waiting on you, the brief's last line is [the suggestion](#the-suggestion-one-next-move-derived), and `-AsJson` carries every candidate as `suggestions` and the first as `suggestion`. The work grain is the round of the room, as many people as the Space's team size says: the workers present today, the engineer first, then the invented cast members that fill the seats left ([the team size](#the-team-size-who-is-in-the-room)); `detail` and `brief` keep every worker and never an invented one, and `-AsJson` carries each worker's `present`, each speaker's `cast` and the room's `team.size` | none |
 | `Triage [-Space <slug>] [-AsJson]` | prints the Space's open issues grouped by milestone -- no milestone first, then most open first -- each milestone under its context line, each issue one line: number, title, who has it ([who](#who-takes-it)) -- `me`, `@<login>`, its worker (its size), or `nobody` -- severity or `--`, `deep-water` marked. `-AsJson` is the route's shape | none |
-| `Route <n\|id> [-Size <label>] [-Assign <me\|size>] [-Seat <position[.seat]>] [-Milestone <title>] [-Severity <sev>] [-DeepWater] [-Space <slug>] [-WhatIf]` | answers triage's questions for issue `<n>`: **one `gh issue edit` per switch given**, in that order. `-Assign` says who takes it ([who](#who-takes-it)), and so does `-Seat`, by a seat of the org chart ([by seat](#by-seat-route--seat)): a model's seat is its family's `-Size` write, the owner's is the `-Assign me` write, and the issue's card gets the seat on its `**Assigned:**` line. On a card with no issue behind it, `-Assign` is the one switch: `-Assign me` writes the card's `**Assigned:** me` line, and `-Assign <size>` writes (or rewrites) its one `**Agent:**` line with the size's current model id. `-WhatIf` prints every write and makes none | none for an issue -- it writes the tracker -- but `-Seat`'s one line on the issue's card; a card's `**Assigned:**` or `**Agent:**` line |
+| `Route <n\|id> [-Size <label>] [-Assign <me\|size>] [-Seat <position[.seat]>] [-Milestone <title>] [-Severity <p1\|p2\|p3\|p4>] [-DeepWater] [-Space <slug>] [-WhatIf]` | answers triage's questions for issue `<n>`: **one `gh issue edit` per switch given**, in that order. `-Assign` says who takes it ([who](#who-takes-it)), and so does `-Seat`, by a seat of the org chart ([by seat](#by-seat-route--seat)): a model's seat is its family's `-Size` write, the owner's is the `-Assign me` write, and the issue's card gets the seat on its `**Assigned:**` line. On a card with no issue behind it, `-Assign` is the one switch: `-Assign me` writes the card's `**Assigned:** me` line, and `-Assign <size>` writes (or rewrites) its one `**Agent:**` line with the size's current model id. `-WhatIf` prints every write and makes none | none for an issue -- it writes the tracker -- but `-Seat`'s one line on the issue's card; a card's `**Assigned:**` or `**Agent:**` line |
 | `StartWork <id> [-Clip] [-Prompt <path>] [-Space <slug>] [-Launch] [-WhatIf]` | prints the hand-off block for a card in `current/`, or for the Space's GitHub issue `<id>` when no card carries it ([below](#startwork-the-hand-off-block)). `-Clip` puts it on the clipboard and says so in one line; `-Prompt` carries another prompt for this call. `-Launch` hands the same block to a session in a new worktree of the Space's repository, the model from the item's size, and returns with its PID and log ([-Launch](#the-launch-the-block-handed-to-a-session)); `-WhatIf` prints what a launch would run | none -- it reads. With `-Launch`, in the repository you stand in: a worktree under `.claude/worktrees/`, three `*.log` files in its git folder (`git rev-parse --git-path startwork`, never the working tree), and `/.claude/worktrees/` added to its local exclude file unless a rule already ignores it |
 | `OrgChart [-Tree <id>] [-AsJson]` | prints the org as a tree from the hub's `org.json`, one line per seat -- `Position · model [space] (session)`, indented by level, a seat's own `roleTitle` in place of the position's title and `· merges` after the seat that holds the merge; a vacant seat says `vacant`, the owner's line shows the person, a position with no seats is a pool shown once with its default-model text; no machine is printed. The text ends with one count, `staffed: <n> of <seats>` -- a pool counting no seat, a seat staffed where it names a model or a person ([the count](../hub/org.md#positions-seats-and-the-three-shapes)). `-Tree` prints another tree of the file by id; `-AsJson` prints the response the agent serves at `GET /api/ritual/org`, less the fields only the agent adds (the prompt fields and a seat's `modelName`) ([the shape](../hub/org.md#the-response)). The file is checked whole first, and a failing one is refused with the sentence ([what is checked](../hub/org.md#what-is-checked)); no hub configured and no `org.json` are refused too, all exit 2. A read like `StartWork`'s | no -- one file in, nothing written |
 | `Staff [-Preset <S\|M\|L>] [-Tree <id>] [-Title <text>] [-Owner <name>] [-VpEngineering <model>] [-VpProduct <model>] [-Seat <position[.seat]>] [-Vacate] [-Activate] [-WhatIf]` | the org file's one writer ([the one writer](../hub/org.md#the-one-writer-staff)). `-Preset S\|M\|L` saves a tree from the preset of that size -- creating `org.json` when there is none -- with `preset` set and the default models filled in as model ids (the VP of engineering and the team leads Opus, the VP of product Fable with `merges: true`, the intern and the butler Haiku, every builder pool's line Sonnet, each by the role a position names; the rest vacant); `-VpEngineering`, `-VpProduct`, `-Owner` and `-Title` change those. A saved tree is a draft: `-Activate <tree-id>`, alone, is the one way to choose the tree in use. Its id is `-Tree`, else the preset's id, then `-2`, `-3`; an existing id, a fourth tree, an unknown `-Activate` id, a model not in the map and a file that fails its checks are refused, exit 2, writing nothing. `-Seat <position>.<seat>` -- or the position's id alone where it has one seat -- staffs one seat, and `-Seat ... -Vacate` takes its model and session away and nothing else, never on the owner's seat ([the one writer](../hub/org.md#the-one-writer-staff)). Every other tree, key and note is kept; the result is checked with `OrgChart`'s checks before it lands; two-space JSON, UTF-8 with no BOM, through `Write-CardText`. `-WhatIf` prints the file and writes nothing | yes -- `org.json` at the hub root, and nothing else |
@@ -226,7 +226,7 @@ The agent's read asks for `body,createdAt` too, for the page's card ([the web UI
 -Size opus          gh issue edit <n> --repo <repo> --add-label opus --remove-label fable,sonnet
 -Assign me          gh issue edit <n> --repo <repo> --add-assignee @me
 -Milestone "<t>"    gh issue edit <n> --repo <repo> --milestone "<t>"
--Severity sev2      gh issue edit <n> --repo <repo> --add-label sev2 --remove-label sev1,sev3
+-Severity p2      gh issue edit <n> --repo <repo> --add-label p2 --remove-label p1,p3
 -DeepWater          gh issue edit <n> --repo <repo> --add-label deep-water
 -Seat team-lead     gh issue edit <n> --repo <repo> --add-label opus --remove-label fable,sonnet --remove-assignee @me
 -Seat owner         gh issue edit <n> --repo <repo> --add-assignee @me --remove-label fable,opus,sonnet
@@ -236,7 +236,7 @@ The sizes are the repo's worker labels, read with `gh label list` before a `-Siz
 one of the repo's OPEN milestones (`gh api repos/<repo>/milestones -f state=open`), matched ignoring case
 and written with the tracker's spelling; the severities and `deep-water` are `Config/ceremonies.json`'s.
 **Deep water gets two moves** (D-TA4) -- assign Fable or split into sized children, the parent kept open.
-**A missing triage label is created first.** A repository that has never had `sev1`, `sev2`, `sev3` or `deep-water`
+**A missing triage label is created first.** A repository that has never had `p1`, `p2`, `p3`, `p4` or `deep-water`
 cannot take them from `gh issue edit`, so `Route -Severity` and `-DeepWater` read the repo's labels and, for one it
 lacks, run `gh label create <name> --repo <repo> --color <hex> --description <text>` just before the write that
 uses it, then apply it; a second call creates nothing. The colour and description sit beside the name in
@@ -339,7 +339,7 @@ An Azure DevOps Space is untouched: `Route -Assign` there is the same "not GitHu
 switch, card or issue.
 
 **Route refuses** (`Error:`, `Hint:`, exit 2, nothing written): no number (or, with `-Assign`, no card
-id); no switch; a severity that is not `sev1`-`sev3`; an undeclared `-Space`; a Space that is not GitHub,
+id); no switch; a severity that is not `p1`-`p4` (or its earlier spelling); an undeclared `-Space`; a Space that is not GitHub,
 or is `local` or `archive` (for an issue); a repo that is ambiguous; `gh` missing; a size that is not a
 worker label on the repo (the hint lists them); `-Assign` and `-Size` that disagree; a milestone that is
 not open there (the hint lists them); a `gh` write that fails (the hint names the writes before it); on a
@@ -523,7 +523,7 @@ card shows the grab cursor, and the grabbing one while it is dragged. Its paper,
 theme's paper roles (`web/src/shell/themeRoles.ts`), its shadow Fluent's. Under a dashed rule on the card, two of the three
 questions:
 
-- **Severity** -- `sev1`, `sev2`, `sev3` (the read's `severities`) as stamps (`web/src/shared/StampToggle.tsx`,
+- **Severity** -- `p1`, `p2`, `p3`, `p4` (the read's `severities`) as stamps (`web/src/shared/StampToggle.tsx`,
   the stamp roles: a thin dashed `stampIdle` outline at rest; pressed, a 2px solid `stampInk` border on
   `stampInkTint`, tilted two degrees), the issue's own pressed. `Route` takes no severity off, so pressing the pressed stamp
   sends the same label again and changes nothing.
@@ -603,7 +603,7 @@ sent (`web/src/shared/useHeldSends.ts`, `HOLD_MS`), the way a mail client holds 
 `Route` and `CloseItem` have no reverse, so the take-back comes before anything is sent. The card leaves the
 deck at once and the next comes up with the focus (the card is named `Issue #<n>: <title>` and takes the
 focus by script). The header's pending pill (`web/src/shared/HoldLine.tsx`) counts down the newest held
-card: `#217 → Design lead · sev2 · Small fixes · sends in 4s` -- the severity and the release only when set
+card: `#217 → Design lead · p2 · Small fixes · sends in 4s` -- the severity and the release only when set
 -- or `#217 → Builder pool, Opus · ...` or `#217 → Close as a duplicate · ...`, then `· 2 more held` after it when
 several are. A screen reader hears it twice, from a polite live region: as it starts (`#217 to Design lead,
 sends in 5 seconds. Undo with Command Z.`, Ctrl Z off a Mac) and as it ends (`Sent.`, or `Undone. #217 is
@@ -628,11 +628,11 @@ front, the one the person saw: a seat key or `←` takes it, and `↓` and the p
 card in front, do nothing. A send refused after the page was left has no page to say it, so the shell says
 it, above whatever page is open, in an error message with Dismiss (`web/src/shell/notices.tsx`). The stamps and the release are not held: each is one `Route` at once, as before, every target
 disabled while it is on its way. A saved one says what was saved on the status line under the card, in the
-words the sorted line uses -- `sev2 saved.`, `Small fixes saved.` -- and not the verb's own line, which is
+words the sorted line uses -- `p2 saved.`, `Small fixes saved.` -- and not the verb's own line, which is
 about routing and would say `Routed` when nobody was given the issue; a refused one shows the verb's sentence
 under the card in an error message with Dismiss. Skip is never held, because it writes nothing; it says `#217 skipped.` on the status line under
 the card, or for a sorted card names what was saved on it, the severity and the release, whichever were
-chosen: `#377 sorted: sev2 · Small fixes ✓`.
+chosen: `#377 sorted: p2 · Small fixes ✓`.
 
 **Dragging.** The card itself can be dragged (`application/x-toolkit-issue`, so the Board's lanes never
 take it and its targets never take a Board card; a drag that starts on a stamp, the release or the link is
@@ -1491,7 +1491,7 @@ work?" is `team`, derived and locked, and the module is on only where the answer
 card in `current/` whose id is that issue's number adds its lane (Active without one); a card with an id
 of its own is its own item; a not-billable card is an item that is excluded first, and one whose id is an
 issue's number still joins it -- only its lane is left out ([who applies the billing filter](#the-join)). An issue's severity and
-size are its labels (the triage ceremony's `sev1`-`sev3`, the worker labels), who has it is the triage rule
+size are its labels (the triage ceremony's `p1`-`p4`, or an earlier spelling of one, the worker labels), who has it is the triage rule
 ([who](#who-takes-it): its first assignee -- `me` when that is the signed-in `gh` user, `@<login>` otherwise
 -- else its size; the standup asks `gh api user` once per call, the read Triage makes, and only while the
 suggestion is on), its milestone and due date are the tracker's, its age is
@@ -1517,7 +1517,7 @@ theirs -- an issue assigned to someone who is not you (`@<login>`; when `gh` can
 assignee is someone else, so a suggestion is never someone else's work); dismissed on this surface in this
 session.
 
-**The order**: severity (`sev1`, `sev2`, `sev3`, then none); then the **nearest destination** -- the
+**The order**: severity (`p1`, `p2`, `p3`, `p4`, then none); then the **nearest destination** -- the
 title, a GitHub milestone or a release, with the fewest open items, a tie by the earlier due date (one with
 no due date after every one with one), then the title, ordinal; an item with neither after every item with
 one; then age, the oldest created day first; a tie by the id, ordinal. The nearest destination is one function a half
@@ -1532,7 +1532,7 @@ that row together.
 | `alone`, or `agents` with it yours: `me`, or sized `fable` -- the owner's own seat, never the crew (D-AR10; `rituals.suggestOwnerSeat`) | -- | start | `23A3 is the last open card in release B -- start it?` | `StartWork 23A3` |
 | `agents` | a crew size, and the item has a milestone or a release | delegate | `#4 is sonnet-sized and well defined -- send it to the crew?` | `StartWork 4`; `StartWork 4 -Launch` where [the launch](#the-launch-the-block-handed-to-a-session) is on (`rituals.text.suggestCommandLaunch`) |
 | `agents` | a crew size, and neither | place | `#5 is sonnet-sized but has no milestone -- place it?` on an issue; `K7M2 is opus-sized but has no release -- place it?` on a card (`suggestPlaceCard`) | `Route 5 -Milestone <title>` on an issue; `Plan K7M2 -Milestone <title>` on a card, which writes its release line |
-| `agents` | nobody | route | `#4 is the oldest open sev2 in milestone B and nobody has it -- route it?` | `Route 4 -Assign <me\|size>` |
+| `agents` | nobody | route | `#4 is the oldest open p2 in milestone B and nobody has it -- route it?` | `Route 4 -Assign <me\|size>` |
 | any | nothing left after the exclusions | -- | `Next: nothing is waiting on you.` (today's line) | -- |
 
 The launch is an input of the rule, not something it looks up: `suggest(items, how, dismissed, launch)` in the
@@ -1569,7 +1569,7 @@ chair's line is today's.
 
 `Tests/fixtures/suggestion/table.json` is the one table, asserted from `tkTestToolkit -Rituals` against
 `Scripts/Suggest-Rules.ps1` and from `Tests/test_rituals.py` against `agent/solitaire/suggest.py`: the
-nearest destination, every shape the rule distinguishes, the delegation with the launch off and on (a `sev1` beats a nearer milestone; two in one
+nearest destination, every shape the rule distinguishes, the delegation with the launch off and on (a `p1` beats a nearer milestone; two in one
 release pick the older; one left beats three left; a card whose title is its issue's GitHub milestone says
 milestone; no milestone sorts last; a crew-sized item on an
 `agents` Space is a delegation and a `fable`-sized one a start; a sized issue with no milestone, and a sized card
@@ -2885,18 +2885,42 @@ held by `Tests/fixtures/rituals/triage.json`:
 | worker, size | the issue's FIRST worker label (the standup's rule); the label is the size, the name is the worker |
 | severity | the first of the issue's labels, in its own order, that `ceremonies.json` names a severity |
 | deep water | the issue carries `deepWaterLabel` |
-| case | every label above is matched ignoring case, as GitHub's label names are, and answered as the configured name: `Sev2` reads as `sev2`, `Opus` as the size `opus`, `Deep-Water` as deep water; a label that only contains a name (`sev22`) matches nothing. Both halves hold it to the `label-case` case of the shared table |
+| case | every label above is matched ignoring case, as GitHub's label names are, and answered as the configured name: `P2` reads as `p2`, `Opus` as the size `opus`, `Deep-Water` as deep water; a label that only contains a name (`sev22`) matches nothing. Both halves hold it to the `label-case` case of the shared table |
+| earlier spelling | a severity label in its earlier spelling (`p2`) reads as the configured one (`p2`): see [the priorities](#the-priorities-p1-to-p4-and-the-names-they-had) |
 | routed | carries a worker label; `unrouted` is `open - routed` |
+
+### The priorities: p1 to p4, and the names they had
+
+Triage's severities are priorities: `p1` (blocks work, fix first), `p2` (fix soon), `p3` (fix when convenient)
+and `p4` (someday), in `Config/ceremonies.json`'s `triage.severities`, each with its colour and description
+under `triage.labels`. The names are the ceremony's, so a team that wants others edits that one row.
+
+**They were `p1` to `p3`, and a card or an issue that still says so keeps reading right.** The row carries
+`triage.formerly`, a map of each configured name to the one it had before (`"p1": "p1"`, through `"p4":
+"p4"`; a name with no entry had none). Every reader that matches a severity applies it -- the issue's labels
+and a card's `Tags:` line alike, in both halves (`Get-P20TriageLabel`, `configured_label`) -- so a label in
+the earlier spelling, in any case, is answered as the configured name: `p2` and `SEV2` read as `p2`. The
+first label that is either spelling wins, in the issue's own order. A tag that names neither is untouched.
+The agent hands the web the configured names only: the labels of `GET /api/work-items` and of an issue's page
+say `p2` where GitHub says `p2`, so no page matches an earlier spelling itself.
+
+**Only the configured name is written.** `Route -Severity` takes either spelling and adds the configured one
+(`-Severity p2` adds `p2`), and removes the severities the issue carries in either spelling, so a `p1`
+label the issue wore leaves with it; the Triage page and the issue page send the configured names. A
+repository's old `p1` to `p3` labels are not renamed or deleted -- that is the repository's to do on
+GitHub -- and a repository without `p1` to `p4` gets them created, with the colour and description in the row.
+`Tests/fixtures/rituals/severity-names.json` is the one table both halves read (`tkTestToolkit -Triage`, `Tests/test_triage.py`): each name, each earlier
+spelling, case variants, a tag that is no severity.
 
 ```text
 Triage -- toolkit
 
 No milestone -- 2 open, 1 routed, 1 unrouted
-  #<n> Split the drawer  (--, sev2)
-  #<n> Port the cast atoms  (Opus, sev3)
+  #<n> Split the drawer  (--, p2)
+  #<n> Port the cast atoms  (Opus, p3)
 
 Phase 6: ledgers -- 3 open, 2 routed, 1 unrouted
-  #<n> Re-plumb the bridge  (Fable, sev1, deep-water)
+  #<n> Re-plumb the bridge  (Fable, p1, deep-water)
   #<n> Ledger counts  (--, --)
 ```
 

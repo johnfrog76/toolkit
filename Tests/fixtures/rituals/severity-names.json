@@ -1,5 +1,5 @@
 {
-  "_": "One table for the severity names (#1170; docs/modules/solitaire-agile.md, \"Priorities\"). tkTestToolkit -Triage (Get-P20TriageLabel) and Tests/test_triage.py (configured_label, and the suggestion's severity_of) read each case's labels against the shipped triage row and answer the same name: the first label that is a configured name or its earlier spelling, ignoring case, said as the configured name; '' for none. The row's severities and formerly must be the shipped ones.",
+  "_": "One table for the severity names (#1170; docs/modules/solitaire-agile.md, \"The priorities: p1 to p4, and the names they had\"). tkTestToolkit -Triage (Get-P20TriageLabel) and Tests/test_triage.py (configured_label, and the suggestion's severity_of) read each case's labels against the shipped triage row and answer the same name: the first label that is a configured name or its earlier spelling, ignoring case, said as the configured name; '' for none. The row's severities and formerly must be the shipped ones.",
   "severities": [
     "p1",
     "p2",

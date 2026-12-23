@@ -1277,9 +1277,9 @@ wordmark's default blob, and by no theme.
   everywhere else `/` is Focus.
 - **The Issues tab reads the whole ledger**: six groups in the page's Filters panel (next bullet), each
   one control -- **Status** `[all issues] [open] [closed]`, **Assignee** `[assigned to all] [me]`,
-  **Model** `[all] [opus] [fable] [sonnet]`, **Type**, **Severity** and **Milestone**. Status and
+  **Model** `[all] [opus] [fable] [sonnet]`, **Type**, **Priority** and **Milestone**. Status and
   assignee are asked of the agent (`GET /api/work-items?state=&all=`, the path from `issueAxes.ts`); the
-  other four and the search filter the answered list in the browser, so they never refetch. The Severity choices are the ceremony's names in its order (`/env`'s `triageSeverities`, through `useSeverityNames()` in `severityNames.ts`; the shipped `sev1` to `sev3` for an older agent), the issue page's badge and picker and My Work's badges read the same list, and each is coloured by rank (`severityNames.ts`, the one rule the Issue Report's tiles draw by too). An address naming a severity the list lacks reads as any sev. The default
+  other four and the search filter the answered list in the browser, so they never refetch. The Priority choices (`SEV_AXIS_LABEL`; the address parameter stays `?sev=`) are the ceremony's names in its order (`/env`'s `triageSeverities`, through `useSeverityNames()` in `severityNames.ts`; the shipped `p1` to `p4` for an older agent), the issue page's badge and picker and My Work's badges read the same list, and each is coloured by rank (`severityNames.ts`, the one rule the Issue Report's tiles draw by too). An address naming a severity the list lacks reads as any priority. The default
   is open, assigned to all -- and **closed or all issues is the opt-in** that pulls the closed ones. The
   Model chips are the worker labels the list carries -- the agent reads a worker from a label whose
   description starts `Routed to`, so a fourth is a label away -- with opus, fable, sonnet first in that
@@ -1301,7 +1301,7 @@ wordmark's default blob, and by no theme.
   - **Issues** gets the whole design. Its filters are AXES, data (`issueFilterAxes.ts`): key, label,
     choices, default and a count, or none for status and assignee, whose chips carry no count because
     only the answer to the one asked is held. The frame draws them as labelled radio groups, works out
-    the chips (`bug ×`, `sev2 ×`) and the count from the choices, and leaves the defaults out. While
+    the chips (`bug ×`, `p2 ×`) and the count from the choices, and leaves the defaults out. While
     the list is narrowed in the browser its header count reads **"11 of 154"** (`narrowedCount`), the
     second number what the agent's query returned.
   - **Board** is the bar an Azure DevOps Space's Board has (`CardFilterBar.tsx`): the card filters as
@@ -1331,7 +1331,7 @@ wordmark's default blob, and by no theme.
   successful Space switch resets them in place, so one Space's filter never narrows the next. The
   per-browser keys the choices had before (`ado.issues.*`) are no longer read.
   **The list still says what is set** in one line under its header (`issueFilterSummary`:
-  `open issues · assigned to all · sev2`). **Search includes the Issues**: on that tab the box reads
+  `open issues · assigned to all · p2`). **Search includes the Issues**: on that tab the box reads
   "Issue number, title or label", a number is that issue only (`12`, with or without its `#`, never 112 -- an id is not a
   substring), and words match the title, the labels, the worker and the milestone in any order
   (`issueMatches`). The shell's lane and repo filters are card filters with no control on the Issues
@@ -2200,7 +2200,7 @@ empty page looks empty rather than half finished.
   Milestones. A new counting card does too -- never a `Title3` over a `Caption1`.
   `StatTile.test.tsx` and `IssueReportCard.test.tsx` pin it.
 - **The Issue Report's severity and kind counts are tiles too**: a SECOND `<StatTiles>` row,
-  the identical component, GitHub's own words as the label (`sev1`, `bug`, `feat`); the severity
+  the identical component, GitHub's own words as the label (`p1`, `bug`, `feat`); the severity
   colour is `StatTile`'s own `color` prop, the foreground tokens of Badge's
   `tint-danger`/`tint-severe`/`tint-warning` presets. Pinned by
   `IssueReportCard.test.tsx` (both rows share the identical tile class) and

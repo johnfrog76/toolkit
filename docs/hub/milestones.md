@@ -181,7 +181,7 @@ trailing slash. Each row then carries:
 | Field | Read as |
 | --- | --- |
 | `number`, `url` | the issue the card holds; none for a card that holds no open issue |
-| `severity` | the issue's first label that Triage's severities name (`Config/ceremonies.json`), none for none |
+| `severity` | the issue's first label that Triage's severities name (`Config/ceremonies.json`), or an earlier spelling of one (`sev2` for `p2`, `triage.formerly`), said as the configured name, none for none |
 | `opened` | the day the issue was opened; else the card's `**Created:**` day |
 | `state` | the card's own state ([the card](cards.md)): Backlog, Active, In Progress or Code Review |
 | `release`, `from_milestone` | the release rule, below |
