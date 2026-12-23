@@ -218,6 +218,16 @@ describe("the issues half", () => {
       "4 open, 2 closed this week",
     ],
     ["a sev1 is named", report({ open: 3, sev: { sev1: 1, sev2: 2 } }), "3 open, 1 sev1 open"],
+    [
+      "the top severity is named whatever the ceremony calls it",
+      report({ open: 3, sev: { p2: 2, p1: 1 }, severities: ["p1", "p2"] }),
+      "3 open, 1 p1 open",
+    ],
+    [
+      "an older agent's report: the names it counted, sorted",
+      report({ open: 3, sev: { sev2: 2, sev1: 1 } }),
+      "3 open, 1 sev1 open",
+    ],
   ])("%s", (_why, r, want) => {
     expect(issuesPhrase(r)).toBe(want);
   });

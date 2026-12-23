@@ -310,6 +310,8 @@ export interface IssueReport {
   closed: number;
   closed_recent: number;
   sev: Record<string, number>;
+  /** The ceremony's severity names in its order -- the order `sev` is drawn in. An older agent sends none. */
+  severities?: string[];
   kind: Record<string, number>;
   milestones: { title: string; open: number }[];
   reason?: string | null;

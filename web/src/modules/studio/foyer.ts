@@ -11,7 +11,7 @@
 //     `Visibility unknown` when the tracker did not answer; nothing at
 //     all for a Space not connected yet, which is not asked), then its
 //     issues and deploys, in GitHub's own vocabulary: open,
-//     closed this week, sev1, the last deploy's state and age ("a product with
+//     closed this week, the top severity, the last deploy's state and age ("a product with
 //     nothing to say says so in one line ('no open issues; last deploy 3 days
 //     ago, green')");
 //   - an Azure DevOps row, or a row with no tracker, its cards -- counted from
@@ -26,6 +26,7 @@ import type { EnvStatus, SpaceInfo } from "../../shell/api";
 import { STATUS } from "../../shell/consts";
 import type { DeploysResponse, IssueReport, StatusResponse } from "../ado/api.ado";
 import type { DesignCounts } from "./api.studio";
+import { reportSeverities } from "../ado/reportSeverities";
 import { localNow, parseLocal } from "../../utility/dates";
 
 /** The Spaces the foyer draws a row for: every one /env offers, in its order. */
@@ -134,8 +135,9 @@ export function issuesPhrase(report: IssueReport | undefined): string | null {
   if (report.reason) return report.reason;
   const parts = [report.open === 0 ? "no open issues" : `${report.open} open`];
   if (report.closed_recent > 0) parts.push(`${report.closed_recent} closed this week`);
-  const sev1 = report.sev?.sev1 ?? 0;
-  if (sev1 > 0) parts.push(`${sev1} sev1 open`);
+  const top = reportSeverities({ sev: report.sev ?? {}, severities: report.severities })[0];
+  const topCount = top ? (report.sev?.[top] ?? 0) : 0;
+  if (topCount > 0) parts.push(`${topCount} ${top} open`);
   return parts.join(", ");
 }
 

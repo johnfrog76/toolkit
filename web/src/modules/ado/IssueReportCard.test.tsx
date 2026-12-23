@@ -82,4 +82,34 @@ describe("the Issue Report", () => {
     const { container } = render(<IssueReportCard />);
     expect(container.querySelectorAll("[data-stat-tiles]")).toHaveLength(1);
   });
+  it("draws the severities the report names, in its order, whatever they are called", () => {
+    useGetIssueReportQuery.mockReturnValue({
+      data: { ...DEFAULT_DATA, sev: { p2: 3, p1: 1 }, severities: ["p1", "p2"], kind: {} },
+      isLoading: false,
+      isFetching: false,
+      refetch: jest.fn(),
+    });
+    const { container } = render(<IssueReportCard />);
+    const rows = container.querySelectorAll("[data-stat-tiles]");
+    expect(rows).toHaveLength(2);
+    const labels = Array.from(rows[1].querySelectorAll("[data-stat-tile]")).map(
+      (t) => t.textContent,
+    );
+    expect(labels).toEqual(["1p1", "3p2"]);
+  });
+
+  it("from an older agent with no severities list, sorts the names it counted", () => {
+    useGetIssueReportQuery.mockReturnValue({
+      data: { ...DEFAULT_DATA, sev: { sev3: 4, sev1: 1 }, kind: {} },
+      isLoading: false,
+      isFetching: false,
+      refetch: jest.fn(),
+    });
+    const { container } = render(<IssueReportCard />);
+    const rows = container.querySelectorAll("[data-stat-tiles]");
+    const labels = Array.from(rows[1].querySelectorAll("[data-stat-tile]")).map(
+      (t) => t.textContent,
+    );
+    expect(labels).toEqual(["1sev1", "4sev3"]);
+  });
 });
