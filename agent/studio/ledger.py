@@ -104,7 +104,7 @@ PAGE = 100
 MAX_PAGES = 10
 # The disk namespace, with a version in it: bump it when SpaceLedger's shape or
 # the counting changes, and every Space is read again.
-LEDGER_DIR = "ledger-3"
+LEDGER_DIR = "ledger-4"
 DEPLOY_WORKERS = 8
 
 _fetch_lock = threading.Lock()
@@ -307,7 +307,7 @@ def issue_report(repos: list[str], answers: dict[str, dict], errors: dict[str, s
         return IssueReport(reason="This GitHub space names no repository.")
     week_ago = _week_ago()
     severities = triage_severities()
-    rep = IssueReport()
+    rep = IssueReport(severities=list(severities))
     mil: dict[str, int] = {}
     failures: list[str] = []
     for repo in repos:

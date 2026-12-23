@@ -343,6 +343,9 @@ $expected = [ordered]@{
     # The statuses a reply may set, per tracker: ReplyPR's GitHub refusal and the PR Comments status box read them.
     'replyStatuses.ado'         = 'fixed,active,pending,byDesign,wontFix,closed'
     'replyStatuses.github'      = 'fixed,closed,active'
+    # The role words on a pull request in GET /api/prs: accounting.py writes them, the My Pull Requests code reads them.
+    'prRoles.author'            = 'Author'
+    'prRoles.reviewer'          = 'Reviewer'
     'usage.readingsFolder'      = 'readings'
     # The endings of a backup copy of a card file, never a card: Test-P20BackupFileName reads them.
     'cardFiles.backupSuffixes'  = '~,.orig,.bak,.rej,.swp,.tmp'

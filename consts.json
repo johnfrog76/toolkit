@@ -525,6 +525,12 @@
     "executivePortraits": { "root": "owner", "vpEngineering": "ultrawide", "vpProduct": "designer" }
   },
 
+  "prRoles": {
+    "_": "The role words on a pull request in GET /api/prs. agent/ado/accounting.py writes one on each pull request (the signed-in engineer's own is author, one they were asked to review is reviewer); the web reads them back for the role badge, the My Pull Requests role dropdown and the Needs you rule, so the two halves compare the same words.",
+    "author": "Author",
+    "reviewer": "Reviewer"
+  },
+
   "replyStatuses": {
     "_": "The thread statuses a reply may set, per tracker (ReplyPR -Status; the PR Comments page's status box). ado is every status Azure DevOps keeps, in the order the box lists them, and the list ReplyPR checks -Status against on either tracker. The agent has no reader: a reply goes through the bridge to the verb. github is the three GitHub keeps -- a review thread is only resolved or unresolved: fixed and closed resolve it, active reopens it. byDesign, pending and wontFix carry a reason GitHub has nowhere to keep, so ReplyPR refuses them there, nothing posted, and the page does not offer them.",
     "ado": ["fixed", "active", "pending", "byDesign", "wontFix", "closed"],

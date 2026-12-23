@@ -33,6 +33,7 @@ import {
   STUDIO,
   TESTS,
   TOKENS,
+  PR_ROLES,
   REPLY_STATUSES_BY_TRACKER,
   SIGN_IN,
   USAGE,
@@ -677,6 +678,8 @@ describe("consts.json", () => {
       "closed",
     ]);
     expect(REPLY_STATUSES_BY_TRACKER.github).toEqual(["fixed", "closed", "active"]);
+    // The pull request role words: the agent writes them, My Pull Requests compares against them.
+    expect(PR_ROLES).toEqual({ author: "Author", reviewer: "Reviewer" });
     // Daily's window: the sentences a window is refused with, in all three halves.
     const { _: billingDoc, ...billingKeys } = BILLING as typeof BILLING & { _: string };
     expect(billingDoc).toMatch(/Resolve-BillingWindow/);
@@ -710,6 +713,7 @@ describe("consts.json", () => {
         "ghReads",
         "models",
         "org",
+        "prRoles",
         "regex",
         "reminders",
         "replyStatuses",

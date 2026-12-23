@@ -1,0 +1,41 @@
+{
+  "_": "How a card joins its GitHub issue (docs/modules/solitaire-agile.md, \"The join\"). ONE table, asserted from the CLI (tkTestToolkit -Rituals against Scripts/Standup-Rules.ps1, Scripts/Suggest-Rules.ps1 and Scripts/Corner-Rules.ps1; tkTestToolkit -Releases against Scripts/Read-Releases.ps1) and from Tests/test_rituals.py (agent/solitaire/standup.py, suggest.py, corner.py) -- Releases has no Python half, so its row is asserted from the CLI suite only. `cards` are card rows with every field any reader reads; each test takes the fields its reader needs and, for the Corner, files the rows in archive/. `issues` carry a milestone and a closed day, which the Corner's closed list reads once a test marks them CLOSED; the standup and the suggestion read them OPEN. `helper` is the join alone, from the one helper (Join-P20CardsToIssues, join_cards_to_issues): billable-blind, so a not-billable card whose id is an issue joins. `readers` names, per reader, whether it applies the billing filter (Select-P20BillableCards, billable_cards) and the card ids it ends up joined to an issue and alone: the standup drops a not-billable card before the join, so it is neither; the suggestion joins it (so it is never its own item) and only the issue's lane skips it (`lanes`: issue number -> lane, Active where no billable card names it); the Corner's closed list joins it too; Releases reads what shipped, so it joins it. `idRule` is the id rule on its own (Get-P20CardIssueNumber, card_issue_number): a number is ASCII digits written as the number is, anything else names no issue -- a short id, a leading zero, and a non-ASCII digit (which the id readers never produce: Get-P20CardId and card_id normalise a number, and read a short id from an alphabet of capitals and digits). A table row changes with the rule in both halves, in one commit.",
+  "issues": [
+    { "number": 141, "title": "Joined, billable", "state": "OPEN", "milestone": "M1", "closedAt": "2026-12-01T10:00:00Z" },
+    { "number": 142, "title": "Joined, its card not billable", "state": "OPEN", "milestone": "M1", "closedAt": "2026-12-01T10:00:00Z" },
+    { "number": 143, "title": "Joined, a card under a type prefix", "state": "OPEN", "milestone": "M1", "closedAt": "2026-12-01T10:00:00Z" },
+    { "number": 150, "title": "No card", "state": "OPEN", "milestone": "M1", "closedAt": "2026-12-01T10:00:00Z" }
+  ],
+  "cards": [
+    { "id": "141", "file": "141-joined.prompt.md", "title": "Joined", "billable": true, "status": "Code Review", "sprint": "M1", "closed": "2026-12-01", "release": "1.9.0" },
+    { "id": "142", "file": "142-not-billable-joined.prompt.md", "title": "Not billable, joined", "billable": false, "status": "Code Review", "sprint": "M1", "closed": "2026-12-01", "release": "1.9.0" },
+    { "id": "143", "file": "Task143-prefixed.prompt.md", "title": "Prefixed", "billable": true, "status": "In Progress", "sprint": "M1", "closed": "2026-12-01", "release": "1.9.0" },
+    { "id": "160", "file": "160-no-issue.prompt.md", "title": "No issue", "billable": true, "status": "Active", "sprint": "M1", "closed": "2026-12-01", "release": "1.9.0" },
+    { "id": "161", "file": "161-not-billable-alone.prompt.md", "title": "Not billable, no issue", "billable": false, "status": "Active", "sprint": "M1", "closed": "2026-12-01", "release": "1.9.0" },
+    { "id": "K7M2", "file": "K7M2-short-id.prompt.md", "title": "Short id", "billable": true, "status": "Active", "sprint": "M1", "closed": "2026-12-01", "release": "1.9.0" }
+  ],
+  "helper": {
+    "joined": { "141": ["141"], "142": ["142"], "143": ["143"] },
+    "alone": ["160", "161", "K7M2"]
+  },
+  "readers": {
+    "standup": { "billingFilter": true, "joined": { "141": ["141"], "143": ["143"] }, "alone": ["160", "K7M2"] },
+    "suggestion": {
+      "billingFilter": true,
+      "joined": { "141": ["141"], "142": ["142"], "143": ["143"] },
+      "alone": ["160", "161", "K7M2"],
+      "lanes": { "141": "Code Review", "142": "Active", "143": "In Progress", "150": "Active" }
+    },
+    "cornerClosed": { "billingFilter": false, "joined": { "141": ["141"], "142": ["142"], "143": ["143"] }, "alone": ["160", "161", "K7M2"] },
+    "releases": { "billingFilter": false, "joined": { "141": ["141"], "142": ["142"], "143": ["143"] }, "alone": ["160", "161", "K7M2"] }
+  },
+  "idRule": [
+    { "id": "141", "number": 141 },
+    { "id": "0", "number": 0 },
+    { "id": "0141", "number": null },
+    { "id": "K7M2", "number": null },
+    { "id": "", "number": null },
+    { "id": "٣", "number": null },
+    { "id": "99999999999", "number": null }
+  ]
+}

@@ -605,6 +605,12 @@ export const REPLY_STATUSES_BY_TRACKER = consts.replyStatuses as {
   github: string[];
 };
 
+/** The role words on a pull request in `GET /api/prs` (`consts.json` `prRoles`): what My Pull Requests compares against. */
+export const PR_ROLES = {
+  author: consts.prRoles.author,
+  reviewer: consts.prRoles.reviewer,
+} as { author: string; reviewer: string };
+
 /**
  * Daily's window (docs/CLI.md, "The third line: Billable"): the sentences the
  * billing script, the CLI's Daily and GET /api/billing refuse a window with. The
