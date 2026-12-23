@@ -981,9 +981,13 @@ function ConvertTo-P20PlanMilestoneRow {
 function Test-P20ShippedBy {
     # PURE. Whether a release at or below -Through (a release tag's System.Version)
     # holds the card: its shippedIn names a release tag no higher. A card in no
-    # release is not.
-    param($Row, $Through)
-    if ($null -eq $Row -or $null -eq $Through) { return $false }
+    # release is not. With -ShippedTags (the names of the tags cut at or before a
+    # release, in time) the card is held when its shippedIn is one of them, since a
+    # patch tagged after a later minor is cut later and is not "by" that minor.
+    param($Row, $Through, $ShippedTags = $null)
+    if ($null -eq $Row) { return $false }
+    if ($null -ne $ShippedTags) { return ([string]$Row.shippedIn -and (@($ShippedTags) -ccontains [string]$Row.shippedIn)) }
+    if ($null -eq $Through) { return $false }
     $v = Get-P20ReleaseVersion ([string]$Row.shippedIn)
     return ($null -ne $v -and $v -le $Through)
 }
@@ -1005,7 +1009,7 @@ function Test-P20CardCarried {
       tag (Invoke-P20ReleasePlan), where no release is above; a shipped release
       through the tag before it and through its own (Invoke-P20ShippedGroups).
     #>
-    param($Row, $Through, [hashtable]$Files = @{}, $Tags = @(), [string]$Archive = 'archive')
+    param($Row, $Through, [hashtable]$Files = @{}, $Tags = @(), [string]$Archive = 'archive', $ShippedTags = $null)
     if ($null -eq $Row -or $null -eq $Through) { return $false }
     $v = Get-P20ReleaseVersion ([string]$Row.release)
     if ($null -eq $v) { return $false }
@@ -1015,6 +1019,7 @@ function Test-P20CardCarried {
     $state = [string]$Row.state
     if ($state -eq 'unreleased') { return $true }
     $sv = Get-P20ReleaseVersion ([string]$Row.shippedIn)
+    if ($null -ne $ShippedTags) { return ($state -eq 'shipped' -and $null -ne $sv -and -not (Test-P20ShippedBy -Row $Row -ShippedTags $ShippedTags)) }
     return ($state -eq 'shipped' -and $null -ne $sv -and $sv -gt $Through)
 }
 
@@ -1079,15 +1084,15 @@ function Invoke-P20ShippedGroups {
       stored: the release lines are the hub's as they stand (no verb moves one when
       a tag is cut), and the rest is the shipped rule's and the carried rule's.
 
-      For a release T, with P the release tag cut before it IN TIME (Sort-P20TagsByTime:
-      tags at one moment, or with no readable date, fall back to version order; none for
-      the first), and "the tags up to T" the ones cut at or before it:
+      For a release T, with P the newest release tag cut before it IN TIME whose version is
+      below T's (Sort-P20TagsByTime: tags at one moment, or with no readable date, fall back
+      to version order; none for the first), and "the tags up to T" the ones cut at or before it:
         - PLANNED FOR T: a card whose release line names a version above P and at
           or below T -- T itself, or a plan passed over between them, one the tags
           up to T pass (Test-P20PlanPassed, so a plan marked `**Maintenance:** yes`
           is not planned for a release above its own line) -- and a card
           CARRIED INTO T: its line at or below P, carried past P by the one rule
-          (Test-P20CardCarried) and in no release by P. These are the cards the
+          (Test-P20CardCarried) and in no release by P (a release cut at or before P in time, not merely a lower version). These are the cards the
           release in progress listed while T was being built, with one difference,
           on purpose: the release in progress still lists an OPEN card that already
           shipped (open work never disappears from it), and a shipped release does
@@ -1134,13 +1139,19 @@ function Invoke-P20ShippedGroups {
         $names.Add($key)
     }
     $names.Sort([System.StringComparer]::Ordinal)
-    $prev = $null
     for ($ti = 0; $ti -lt $up.Count; $ti++) {
         $t = $up[$ti]
         $tag = [string]$t.tag
         $through = $t.version
         # The tags cut at or before T, in time: the only ones T's plan was judged against.
         $upTo = @($up[0..$ti])
+        $shippedBy = @($upTo | ForEach-Object { [string]$_.tag })
+        # P: the newest tag cut before T whose version is below T's -- the release T builds on.
+        $prev = $null
+        $prevShippedBy = @()
+        for ($pi = $ti - 1; $pi -ge 0; $pi--) {
+            if ($up[$pi].version -lt $through) { $prev = $up[$pi].version; $prevShippedBy = @($up[0..$pi] | ForEach-Object { [string]$_.tag }); break }
+        }
         $plannedShipped = @()
         $unplanned = @()
         $shippedIds = @{}
@@ -1155,9 +1166,7 @@ function Invoke-P20ShippedGroups {
             $planned = $false
             if ($null -ne $line -and $line -le $through) {
                 if (($null -eq $prev -or $line -gt $prev) -and (Test-P20PlanPassed -Title ([string]$c.release) -Files $Files -Tags @($upTo | Where-Object { $_.version -le $through }))) { $planned = $true }
-                # A line below T itself: where T was cut after a later release (a patch after a
-                # minor) a line at T's own version was already planned for that later release.
-                elseif ($null -ne $prev -and $line -le $prev -and $line -lt $through -and -not (Test-P20PlanMaintenance -Title $tag -Files $Files) -and (Test-P20CardCarried -Row $c -Through $prev -Files $Files -Tags $upTo -Archive $Archive) -and -not (Test-P20ShippedBy -Row $c -Through $prev)) {
+                elseif ($null -ne $prev -and $line -le $prev -and -not (Test-P20PlanMaintenance -Title $tag -Files $Files) -and (Test-P20CardCarried -Row $c -Through $prev -Files $Files -Tags $upTo -Archive $Archive -ShippedTags $prevShippedBy) -and -not (Test-P20ShippedBy -Row $c -Through $prev -ShippedTags $prevShippedBy)) {
                     $planned = $true
                     $from = [string]$c.release
                 }
@@ -1171,10 +1180,10 @@ function Invoke-P20ShippedGroups {
                 continue
             }
             if (-not $planned) { continue }
-            if (-not (Test-P20CardCarried -Row $c -Through $through -Files $Files -Tags $upTo -Archive $Archive) -or (Test-P20ShippedBy -Row $c -Through $through)) {
+            if (-not (Test-P20CardCarried -Row $c -Through $through -Files $Files -Tags $upTo -Archive $Archive -ShippedTags $shippedBy) -or (Test-P20ShippedBy -Row $c -Through $through -ShippedTags $shippedBy)) {
                 # Planned, and in neither planned group: it shipped before T, or it was
                 # archived with nothing to ship.
-                if (Test-P20ShippedBy -Row $c -Through $through) { $hiddenEarlier = $true } else { $hiddenClosed = $true }
+                if (Test-P20ShippedBy -Row $c -Through $through -ShippedTags $shippedBy) { $hiddenEarlier = $true } else { $hiddenClosed = $true }
                 continue
             }
             $id = [string]$c.id
@@ -1219,7 +1228,6 @@ function Invoke-P20ShippedGroups {
                 plannedLine    = $plannedLine
             }
         }
-        $prev = $through
     }
     return $out
 }

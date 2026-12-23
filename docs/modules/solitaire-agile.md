@@ -2111,8 +2111,8 @@ issue is wrapped -- asserted by
 **A shipped release, by what was planned for it** (`Invoke-P20ShippedGroups`). Each release tag's cards are
 also read in three groups, from the cards' release lines as they stand and git's answer -- nothing is stored,
 and no verb moves a line when a tag is cut, so the lines are the plan as it was (the order file is the hub's,
-not the repository's, so there is no copy of it at the tag to read). For a release `T`, with `P` the release
-tag cut before it **in time** (a tag's own moment: an annotated tag's time, a lightweight tag's commit; tags at
+not the repository's, so there is no copy of it at the tag to read). For a release `T`, with `P` the newest release
+tag cut before it **in time** whose version is below `T`'s (a tag's own moment: an annotated tag's time, a lightweight tag's commit; tags at
 one moment, or a set where any tag has no readable date, fall back to version order) and "the tags up to `T`"
 the ones cut at or before it:
 
@@ -2122,7 +2122,7 @@ the ones cut at or before it:
   the one carried rule, where `T` is not a maintenance release (nothing is carried into a maintenance plan) (`Test-P20CardCarried`, the rule the release in progress uses) and in no release by
   `P`. These are the cards the release in progress listed while `T` was being built -- a patch tagged after a later
   release (`v1.7.1` after `v1.8.0`) is never the release before it, so a card open on its line is planned for the
-  later release, not marked carried from the patch -- with one difference, on purpose: an open card that already shipped by `P` is not planned for `T`, though the release in progress
+  later release, not marked carried from the patch, while the patch's own line is planned for the patch and a card of the line below it that it shipped is carried into it -- with one difference, on purpose: an open card that already shipped by `P` (in a tag cut at or before `P`, not merely a lower version) is not planned for `T`, though the release in progress
   still lists it (below). The first release has no `P`: every line at or below it that the tags up to it pass is its plan.
 - **Planned and shipped** (`plannedShipped`): planned for `T`, and shipped in `T`. A card carried into `T`
   keeps its `Carried from <tag>`.

@@ -2133,11 +2133,11 @@
     ]
   },
   "shippedGroupsByTime": {
-    "_": "Which release is 'the release before' a shipped release, and which tags are 'the tags up to it' (Invoke-P20ShippedGroups, Sort-P20TagsByTime): the tags cut before it IN TIME, by the tag's own moment (an annotated tag's time, a lightweight tag's commit), not by version, so a patch tagged after a later minor is never the release before that minor. Tags cut at one moment, or a set where any tag has no readable date, fall back to version order. Same shape as shippedGroups' cases; the agent's route serves the CLI's groups unchanged.",
+    "_": "Which release is 'the release before' a shipped release, and which tags are 'the tags up to it' (Invoke-P20ShippedGroups, Sort-P20TagsByTime): the tags cut before it IN TIME, by the tag's own moment (an annotated tag's time, a lightweight tag's commit), not by version, so a patch tagged after a later minor is never the release before that minor. The release before a patch is the newest tag cut before it with a lower version, and a card is shipped by a release when it shipped in a tag cut at or before it. Tags cut at one moment, or a set where any tag has no readable date, fall back to version order. Same shape as shippedGroups' cases; the agent's route serves the CLI's groups unchanged.",
     "cases": [
       {
         "name": "a patch tagged after a later minor",
-        "_": "v1.7.0, then v1.8.0, then v1.7.1 cut after it. v1.8.0 was cut before v1.7.1 existed, so a card open on the v1.7.1 line is planned for v1.8.0 (a line above v1.7.0, passed by v1.8.0) and carried forward with no Carried from mark; v1.7.1, cut last, takes the card's line as its own and lists nothing it was not planned for.",
+        "_": "v1.7.0, then v1.8.0, then v1.7.1 cut after it. v1.8.0 was cut before v1.7.1 existed, so a card open on the v1.7.1 line is planned for v1.8.0 (a line above v1.7.0, passed by v1.8.0) and carried forward with no Carried from mark; v1.7.1, cut last, builds on v1.7.0 and takes the card's line as its own, so the card is carried forward from it with no mark.",
         "refs": [
           "v1.7.0\t2026-09-01\t2026-09-01T12:00:00Z",
           "v1.8.0\t2026-10-01\t2026-10-01T12:00:00Z",
@@ -2175,8 +2175,25 @@
             "plannedLine": ""
           },
           "v1.7.1": {
-            "plannedShipped": null,
-            "carried": null,
+            "plannedShipped": [],
+            "carried": [
+              {
+                "id": "71",
+                "file": "Task71-open-on-the-patch.prompt.md",
+                "folder": "current",
+                "title": "Open on the patch plan",
+                "status": "Active",
+                "shippedIn": null,
+                "shippedLine": "",
+                "carriedFrom": null,
+                "carriedLine": "",
+                "kind": "card",
+                "issue": null,
+                "state": null,
+                "url": "",
+                "sources": []
+              }
+            ],
             "unplanned": [],
             "plannedLine": ""
           },
@@ -2418,6 +2435,394 @@
                 "shippedLine": "",
                 "carriedFrom": "v1.7.1",
                 "carriedLine": "Carried from v1.7.1",
+                "kind": "card",
+                "issue": null,
+                "state": null,
+                "url": "",
+                "sources": []
+              }
+            ],
+            "unplanned": [],
+            "plannedLine": ""
+          }
+        }
+      },
+      {
+        "name": "a late patch lists its own cards",
+        "_": "v1.7.0, v1.8.0, then v1.7.1 cut last. The release before v1.7.1 is v1.7.0, the newest cut before it with a lower version, so a card on the v1.7.1 line that shipped in it is planned and shipped, and a card on the v1.7.0 line that shipped in it is Carried from v1.7.0. v1.8.0, cut before the patch existed, holds the cards still unshipped when it was cut (the patch's own among them, with no Carried from mark) and never says its plan shipped earlier.",
+        "refs": [
+          "v1.7.0\t2026-09-01\t2026-09-01T12:00:00Z",
+          "v1.8.0\t2026-10-01\t2026-10-01T12:00:00Z",
+          "v1.7.1\t2026-10-15\t2026-10-15T12:00:00Z"
+        ],
+        "cards": [
+          {
+            "id": "70",
+            "file": "Task70-shipped-in-the-patch.prompt.md",
+            "folder": "archive",
+            "title": "Shipped in the patch",
+            "release": "v1.7.1",
+            "created": "2026-09-02",
+            "status": "Done",
+            "state": "shipped",
+            "shippedIn": "v1.7.1"
+          },
+          {
+            "id": "71",
+            "file": "Task71-open-on-the-patch.prompt.md",
+            "folder": "current",
+            "title": "Open on the patch plan",
+            "release": "v1.7.1",
+            "created": "2026-09-02",
+            "status": "Active",
+            "state": "noCommit",
+            "shippedIn": ""
+          },
+          {
+            "id": "72",
+            "file": "Task72-line-before-shipped-in-the-patch.prompt.md",
+            "folder": "archive",
+            "title": "On the earlier line, shipped in the patch",
+            "release": "v1.7.0",
+            "created": "2026-09-02",
+            "status": "Done",
+            "state": "shipped",
+            "shippedIn": "v1.7.1"
+          },
+          {
+            "id": "73",
+            "file": "Task73-shipped-in-the-minor.prompt.md",
+            "folder": "archive",
+            "title": "Shipped in the minor",
+            "release": "v1.8.0",
+            "created": "2026-09-02",
+            "status": "Done",
+            "state": "shipped",
+            "shippedIn": "v1.8.0"
+          }
+        ],
+        "expect": {
+          "v1.7.0": {
+            "plannedShipped": [],
+            "carried": [
+              {
+                "id": "72",
+                "file": "Task72-line-before-shipped-in-the-patch.prompt.md",
+                "folder": "archive",
+                "title": "On the earlier line, shipped in the patch",
+                "status": "Done",
+                "shippedIn": "v1.7.1",
+                "shippedLine": "Shipped in v1.7.1",
+                "carriedFrom": null,
+                "carriedLine": "",
+                "kind": "card",
+                "issue": null,
+                "state": null,
+                "url": "",
+                "sources": []
+              }
+            ],
+            "unplanned": [],
+            "plannedLine": ""
+          },
+          "v1.7.1": {
+            "plannedShipped": [
+              {
+                "id": "70",
+                "file": "Task70-shipped-in-the-patch.prompt.md",
+                "folder": "archive",
+                "title": "Shipped in the patch",
+                "status": "Done",
+                "shippedIn": "v1.7.1",
+                "shippedLine": "",
+                "carriedFrom": null,
+                "carriedLine": "",
+                "kind": "card",
+                "issue": null,
+                "state": null,
+                "url": "",
+                "sources": []
+              },
+              {
+                "id": "72",
+                "file": "Task72-line-before-shipped-in-the-patch.prompt.md",
+                "folder": "archive",
+                "title": "On the earlier line, shipped in the patch",
+                "status": "Done",
+                "shippedIn": "v1.7.1",
+                "shippedLine": "",
+                "carriedFrom": "v1.7.0",
+                "carriedLine": "Carried from v1.7.0",
+                "kind": "card",
+                "issue": null,
+                "state": null,
+                "url": "",
+                "sources": []
+              }
+            ],
+            "carried": [
+              {
+                "id": "71",
+                "file": "Task71-open-on-the-patch.prompt.md",
+                "folder": "current",
+                "title": "Open on the patch plan",
+                "status": "Active",
+                "shippedIn": null,
+                "shippedLine": "",
+                "carriedFrom": null,
+                "carriedLine": "",
+                "kind": "card",
+                "issue": null,
+                "state": null,
+                "url": "",
+                "sources": []
+              }
+            ],
+            "unplanned": [],
+            "plannedLine": ""
+          },
+          "v1.8.0": {
+            "plannedShipped": [
+              {
+                "id": "73",
+                "file": "Task73-shipped-in-the-minor.prompt.md",
+                "folder": "archive",
+                "title": "Shipped in the minor",
+                "status": "Done",
+                "shippedIn": "v1.8.0",
+                "shippedLine": "",
+                "carriedFrom": null,
+                "carriedLine": "",
+                "kind": "card",
+                "issue": null,
+                "state": null,
+                "url": "",
+                "sources": []
+              }
+            ],
+            "carried": [
+              {
+                "id": "72",
+                "file": "Task72-line-before-shipped-in-the-patch.prompt.md",
+                "folder": "archive",
+                "title": "On the earlier line, shipped in the patch",
+                "status": "Done",
+                "shippedIn": "v1.7.1",
+                "shippedLine": "Shipped in v1.7.1",
+                "carriedFrom": "v1.7.0",
+                "carriedLine": "Carried from v1.7.0",
+                "kind": "card",
+                "issue": null,
+                "state": null,
+                "url": "",
+                "sources": []
+              },
+              {
+                "id": "70",
+                "file": "Task70-shipped-in-the-patch.prompt.md",
+                "folder": "archive",
+                "title": "Shipped in the patch",
+                "status": "Done",
+                "shippedIn": "v1.7.1",
+                "shippedLine": "Shipped in v1.7.1",
+                "carriedFrom": null,
+                "carriedLine": "",
+                "kind": "card",
+                "issue": null,
+                "state": null,
+                "url": "",
+                "sources": []
+              },
+              {
+                "id": "71",
+                "file": "Task71-open-on-the-patch.prompt.md",
+                "folder": "current",
+                "title": "Open on the patch plan",
+                "status": "Active",
+                "shippedIn": null,
+                "shippedLine": "",
+                "carriedFrom": null,
+                "carriedLine": "",
+                "kind": "card",
+                "issue": null,
+                "state": null,
+                "url": "",
+                "sources": []
+              }
+            ],
+            "unplanned": [],
+            "plannedLine": ""
+          }
+        }
+      },
+      {
+        "name": "a late patch marked maintenance keeps its own groups",
+        "_": "The same tags with v1.7.1 marked maintenance: its plan is its own line only, so v1.7.1 still has planned and carried groups, the card of the earlier line that it shipped is not carried in, and v1.8.0 does not plan the maintenance line.",
+        "refs": [
+          "v1.7.0\t2026-09-01\t2026-09-01T12:00:00Z",
+          "v1.8.0\t2026-10-01\t2026-10-01T12:00:00Z",
+          "v1.7.1\t2026-10-15\t2026-10-15T12:00:00Z"
+        ],
+        "files": {
+          "releases/v1-7-1.md": "# v1.7.1\n\n**Maintenance:** yes\n"
+        },
+        "cards": [
+          {
+            "id": "70",
+            "file": "Task70-shipped-in-the-patch.prompt.md",
+            "folder": "archive",
+            "title": "Shipped in the patch",
+            "release": "v1.7.1",
+            "created": "2026-09-02",
+            "status": "Done",
+            "state": "shipped",
+            "shippedIn": "v1.7.1"
+          },
+          {
+            "id": "71",
+            "file": "Task71-open-on-the-patch.prompt.md",
+            "folder": "current",
+            "title": "Open on the patch plan",
+            "release": "v1.7.1",
+            "created": "2026-09-02",
+            "status": "Active",
+            "state": "noCommit",
+            "shippedIn": ""
+          },
+          {
+            "id": "72",
+            "file": "Task72-line-before-shipped-in-the-patch.prompt.md",
+            "folder": "archive",
+            "title": "On the earlier line, shipped in the patch",
+            "release": "v1.7.0",
+            "created": "2026-09-02",
+            "status": "Done",
+            "state": "shipped",
+            "shippedIn": "v1.7.1"
+          },
+          {
+            "id": "73",
+            "file": "Task73-shipped-in-the-minor.prompt.md",
+            "folder": "archive",
+            "title": "Shipped in the minor",
+            "release": "v1.8.0",
+            "created": "2026-09-02",
+            "status": "Done",
+            "state": "shipped",
+            "shippedIn": "v1.8.0"
+          }
+        ],
+        "expect": {
+          "v1.7.0": {
+            "plannedShipped": [],
+            "carried": [
+              {
+                "id": "72",
+                "file": "Task72-line-before-shipped-in-the-patch.prompt.md",
+                "folder": "archive",
+                "title": "On the earlier line, shipped in the patch",
+                "status": "Done",
+                "shippedIn": "v1.7.1",
+                "shippedLine": "Shipped in v1.7.1",
+                "carriedFrom": null,
+                "carriedLine": "",
+                "kind": "card",
+                "issue": null,
+                "state": null,
+                "url": "",
+                "sources": []
+              }
+            ],
+            "unplanned": [],
+            "plannedLine": ""
+          },
+          "v1.7.1": {
+            "plannedShipped": [
+              {
+                "id": "70",
+                "file": "Task70-shipped-in-the-patch.prompt.md",
+                "folder": "archive",
+                "title": "Shipped in the patch",
+                "status": "Done",
+                "shippedIn": "v1.7.1",
+                "shippedLine": "",
+                "carriedFrom": null,
+                "carriedLine": "",
+                "kind": "card",
+                "issue": null,
+                "state": null,
+                "url": "",
+                "sources": []
+              }
+            ],
+            "carried": [
+              {
+                "id": "71",
+                "file": "Task71-open-on-the-patch.prompt.md",
+                "folder": "current",
+                "title": "Open on the patch plan",
+                "status": "Active",
+                "shippedIn": null,
+                "shippedLine": "",
+                "carriedFrom": null,
+                "carriedLine": "",
+                "kind": "card",
+                "issue": null,
+                "state": null,
+                "url": "",
+                "sources": []
+              }
+            ],
+            "unplanned": [
+              {
+                "id": "72",
+                "file": "Task72-line-before-shipped-in-the-patch.prompt.md",
+                "folder": "archive",
+                "title": "On the earlier line, shipped in the patch",
+                "status": "Done",
+                "shippedIn": "v1.7.1",
+                "shippedLine": "",
+                "carriedFrom": null,
+                "carriedLine": "",
+                "kind": "card",
+                "issue": null,
+                "state": null,
+                "url": "",
+                "sources": []
+              }
+            ],
+            "plannedLine": ""
+          },
+          "v1.8.0": {
+            "plannedShipped": [
+              {
+                "id": "73",
+                "file": "Task73-shipped-in-the-minor.prompt.md",
+                "folder": "archive",
+                "title": "Shipped in the minor",
+                "status": "Done",
+                "shippedIn": "v1.8.0",
+                "shippedLine": "",
+                "carriedFrom": null,
+                "carriedLine": "",
+                "kind": "card",
+                "issue": null,
+                "state": null,
+                "url": "",
+                "sources": []
+              }
+            ],
+            "carried": [
+              {
+                "id": "72",
+                "file": "Task72-line-before-shipped-in-the-patch.prompt.md",
+                "folder": "archive",
+                "title": "On the earlier line, shipped in the patch",
+                "status": "Done",
+                "shippedIn": "v1.7.1",
+                "shippedLine": "Shipped in v1.7.1",
+                "carriedFrom": "v1.7.0",
+                "carriedLine": "Carried from v1.7.0",
                 "kind": "card",
                 "issue": null,
                 "state": null,

@@ -551,6 +551,8 @@ class TheRoute(unittest.TestCase):
         self.assertEqual(
             sorted(cases),
             [
+                "a late patch lists its own cards",
+                "a late patch marked maintenance keeps its own groups",
                 "a patch tagged after a later minor",
                 "a tag with no readable date falls back to version order",
                 "two tags cut at one moment fall back to version order",
