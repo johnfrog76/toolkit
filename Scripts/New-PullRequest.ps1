@@ -349,7 +349,9 @@ function Get-AdoLinkProject {
         $parts = @($linkUri.AbsolutePath -split '/' | Where-Object { $_ })
         $at = -1
         for ($i = 0; $i -lt $parts.Count; $i++) { if ($parts[$i] -ieq '_workitems') { $at = $i; break } }
-        if ($at -ge 1) { return [Uri]::UnescapeDataString($parts[$at - 1]) }
+        # On dev.azure.com the first segment is the organisation, so a project needs a second one.
+        $least = if ($linkUri.Host -ieq 'dev.azure.com') { 2 } else { 1 }
+        if ($at -ge $least) { return [Uri]::UnescapeDataString($parts[$at - 1]) }
     }
     return $null
 }

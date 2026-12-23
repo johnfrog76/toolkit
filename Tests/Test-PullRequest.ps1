@@ -181,6 +181,10 @@ Assert-True "the project is read from the ADO Link footer line, anchored at its 
     ($sourceText -match [regex]::Escape("'(?im)^[ \t]*\*{0,2}ADO Link\b[^\r\n]*'")) 'the footer read is not anchored'
 Assert-True "ADO Link, _workitems in another case (the CLI has always read it so)" `
     ($haveLinkReader -and (Get-AdoLinkProject -Line '**ADO Link:** https://dev.azure.com/acme/AppX/_WorkItems/edit/2') -eq 'AppX')
+Assert-True "ADO Link, dev.azure.com naming only the organisation gives no project (the web's filter reads the org; the CLI falls back to the remote, as it always has)" `
+    ($haveLinkReader -and $null -eq (Get-AdoLinkProject -Line '**ADO Link:** https://dev.azure.com/acme/_workitems/edit/2'))
+Assert-True "ADO Link, a visualstudio.com host's first segment is the project" `
+    ($haveLinkReader -and (Get-AdoLinkProject -Line '**ADO Link:** https://acme.visualstudio.com/AppX/_workitems/edit/2') -eq 'AppX')
 Assert-True "ADO Link, the link in a markdown link, after other text" `
     ($haveLinkReader -and (Get-AdoLinkProject -Line 'ADO Link (see https://wiki.example.com/x): [#2](https://dev.azure.com/acme/AppX/_workitems/edit/2)') -eq 'AppX')
 foreach ($row in $linkTable) {
