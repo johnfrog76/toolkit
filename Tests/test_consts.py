@@ -49,6 +49,7 @@ EXPECTED = {
     ("stamps", "milestone"): "**Milestone:**",
     # An order file's line naming a GitHub milestone the release wraps.
     ("stamps", "githubMilestone"): "**GitHub milestone:**",
+    ("stamps", "maintenance"): "**Maintenance:**",
     ("stamps", "sprint"): "**Sprint:**",
     # Who did the work on a card an agent worked: its model id, beside the Assigned line.
     ("stamps", "agent"): "**Agent:**",
@@ -140,7 +141,7 @@ EXPECTED = {
     ("regex", "landClose"): r"(?m)^\[RESULT\] close=(closed|skipped)(?: reason=([^\r\n]*))?\r?$",
     # A card's Assigned value that ends in a seat (Route -Seat): group 1 who, group 2 the seat.
     ("regex", "assignedSeat"): r"^(.*?)[ \t]*\(seat[ \t]+([^()\r\n]+?)[ \t]*\)$",
-    ("regex", "releaseTag"): r"^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$",
+    ("regex", "releaseTag"): r"^v?(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$",
     ("reminders", "buckets"): ["overdue", "today", "upcoming"],
     ("reminders", "snooze"): ["1h", "tomorrow", "nextweek"],
     # A Teams recipient's type: the engine posts the first list and skips the second.
@@ -816,8 +817,9 @@ class ThisHalfReadsIt(unittest.TestCase):
         )
         self.assertIsNone(C.re_assigned_seat().match("opus (for now)"))
         self.assertEqual(C.re_release_tag().pattern, EXPECTED[("regex", "releaseTag")])
-        self.assertTrue(C.re_release_tag().match("v1.10.0"))
-        for name in ("v1.10.0-rc.1", "1.10.0", "V1.10.0"):
+        for name in ("v1.10.0", "1.10.0"):
+            self.assertTrue(C.re_release_tag().match(name), name)
+        for name in ("v1.10.0-rc.1", "1.10.0-rc.1", "V1.10.0"):
             self.assertIsNone(C.re_release_tag().match(name), name)
         self.assertEqual(C.stamp_agent(), EXPECTED[("stamps", "agent")])
         self.assertEqual(C.billing_text(), EXPECTED[("billing", "text")])

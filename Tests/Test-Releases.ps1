@@ -6,7 +6,7 @@
     fresh shell (AGENTS.md: a suite that runs a script directly does not test
     the verb).
 
-    1. The rule       what a release tag is (v<major>.<minor>.<patch>, no
+    1. The rule       what a release tag is ([v]<major>.<minor>.<patch>, no
                       prerelease), tags ordered by version not by name, which
                       hash stands for a card (the squash bullet Land writes
                       first, the last one the clone has; else the last other
@@ -103,7 +103,7 @@ Write-Host "  ---------------------------------------" -ForegroundColor DarkGray
 Write-Host "-- the rule -------------------------------------------------" -ForegroundColor Cyan
 foreach ($row in @(
         @('v1.7.0', $true), @('v0.0.1', $true), @('v10.20.30', $true),
-        @('v1.7.0-rc.1', $false), @('v1.7.0-rc1', $false), @('1.7.0', $false), @('v1.7', $false),
+        @('v1.7.0-rc.1', $false), @('v1.7.0-rc1', $false), @('1.7.0', $true), @('0.0.1', $true), @('1.7.0-rc.1', $false), @('1.7', $false), @('v1.7', $false),
         @('V1.7.0', $false), @('v01.7.0', $false), @('v1.7.0.1', $false), @('nightly', $false), @('', $false))) {
     Assert-True "a release tag: '$($row[0])' is $(if ($row[1]) { '' } else { 'not ' })one" ((Test-P20ReleaseTag $row[0]) -eq $row[1])
 }
@@ -147,12 +147,15 @@ foreach ($row in @($csTable.rows)) {
     Assert-True "card shipped: $($row.name)" ($shippedGot -eq [bool]$row.expected) "got $shippedGot, want $($row.expected)"
 }
 
-foreach ($row in @(@('v1.7.0', '1.7.0'), @('v2147483647.0.0', '2147483647.0.0'), @('v3000000000.0.0', ''), @('v1.99999999999.0', ''))) {
+foreach ($row in @(@('v1.7.0', '1.7.0'), @('1.7.0', '1.7.0'), @('v2147483647.0.0', '2147483647.0.0'), @('v3000000000.0.0', ''), @('v1.99999999999.0', ''))) {
     $v = Get-P20ReleaseVersion $row[0]
     Assert-True "a version: '$($row[0])' reads $(if ($row[1]) { $row[1] } else { 'as none, never an overflow' })" ("$v" -ceq $row[1]) "$v"
 }
 $big = @(ConvertFrom-P20TagRefs -Lines @("v3000000000.0.0`t2026-12-01", "v1.0.0`t2026-01-01"))
 Assert-True 'tags: one whose version does not fit is skipped, the rest kept' ((@($big | ForEach-Object { $_.tag }) -join ',') -ceq 'v1.0.0')
+
+$bare = @(ConvertFrom-P20TagRefs -Lines @("1.7.0`t2026-12-01", "v1.8.0`t2026-12-02", "1.9.0-rc.1`t2026-12-03", "1.6.0`t2026-01-01"))
+Assert-True 'tags: a tag with no v is a release, ordered by version beside one with it, a prerelease left out' ((@($bare | ForEach-Object { $_.tag }) -join ',') -ceq 'v1.8.0,1.7.0,1.6.0')
 
 # Each hash's earliest release, as Read-P20ReleaseFirstIn maps it.
 $tagRows = @(ConvertFrom-P20TagRefs -Lines @("v1.0.0`t2026-01-01", "v1.1.0`t2026-02-01", "v2.0.0`t2026-03-01"))
@@ -218,7 +221,7 @@ $earlyOut = Invoke-P20ReleasePlan -Cards $early -Files @{} -Tags $planTags -Pref
 $earlyRows = @($earlyOut.cards | ForEach-Object { "$($_.id)=$($_.status)/$($_.shippedLine)" })
 Assert-True 'a card that shipped in an earlier tag does not alone make its plan next (v1.1.0), and a shipped member shows its Shipped in beside Done' ($earlyOut.tag -ceq 'v1.2.0' -and ($earlyRows -join ' ') -ceq '22=Done/Shipped in v1.0.0 23=Active/') "$($earlyOut.tag) $($earlyRows -join ' ')"
 $carriedOnly = Invoke-P20ReleasePlan -Cards @(@{ id = '24'; file = 'Task24-d.prompt.md'; folder = 'current'; title = 'Left behind'; release = 'v1.0.0'; created = ''; status = 'Active'; state = 'noCommit'; shippedIn = '' }) -Files @{} -Tags $planTags -Prefix 'tk'
-Assert-True 'carried cards and no plan: the sentence names them as carried, never "No card names"' ($carriedOnly.planLine -ceq 'No plan for the next release yet. The cards below were carried from releases already tagged; tkPlan <id> -Milestone v<major>.<minor>.<patch> starts a plan.' -and @($carriedOnly.cards).Count -eq 1) $carriedOnly.planLine
+Assert-True 'carried cards and no plan: the sentence names them as carried, never "No card names"' ($carriedOnly.planLine -ceq 'No plan for the next release yet. The cards below were carried from releases already tagged; tkPlan <id> -Milestone <major>.<minor>.<patch>, with or without a leading v, starts a plan.' -and @($carriedOnly.cards).Count -eq 1) $carriedOnly.planLine
 $carriedEmpty = Invoke-P20ReleasePlan -Cards @(@{ id = '24'; file = 'Task24-d.prompt.md'; folder = 'current'; title = 'Left behind'; release = 'v1.0.0'; created = ''; status = 'Active'; state = 'noCommit'; shippedIn = '' }) -Files @{ 'releases/v1-1-0.md' = "# v1.1.0`n`n## Order`n" } -Tags $planTags -Prefix 'tk'
 Assert-True 'carried cards and a plan no card names: the sentence says the cards below were carried' ($carriedEmpty.tag -ceq 'v1.1.0' -and $carriedEmpty.planLine -ceq 'No card names v1.1.0 yet. The cards below were carried from releases already tagged.') $carriedEmpty.planLine
 
@@ -375,7 +378,7 @@ foreach ($row in @($stTable.rows)) {
     foreach ($v in @($states.Values)) { $stSeen[[string]$v] = $true }
 }
 Assert-True 'release states: the table answers every word of rituals.releaseStates, and only those' ((@($stSeen.Keys | Sort-Object) -join ',') -ceq (@($stWords | Sort-Object) -join ','))
-Assert-True 'release states: a tag test reads consts.json regex.releaseTag' ((Test-P20ReleaseTag 'v1.10.0') -and -not (Test-P20ReleaseTag 'v1.10.0-rc.1') -and -not (Test-P20ReleaseTag 'V1.10.0'))
+Assert-True 'release states: a tag test reads consts.json regex.releaseTag' ((Test-P20ReleaseTag 'v1.10.0') -and (Test-P20ReleaseTag '1.10.0') -and -not (Test-P20ReleaseTag 'v1.10.0-rc.1') -and -not (Test-P20ReleaseTag '1.10.0-rc.1') -and -not (Test-P20ReleaseTag 'V1.10.0'))
 
 # -- Where an open card sits: the carry, the shared table ---------------------------------
 # Tests/fixtures/parsers/backlog-carry.json, which Tests/test_backlog_carry.py asserts from
@@ -390,11 +393,54 @@ foreach ($row in @($bcTable.rows)) {
     $bcCards = @(foreach ($c in @($row.cards)) {
             @{ id = [string]$c.id; file = "$($c.id)-card.prompt.md"; folder = [string]$c.folder; title = "Card $($c.id)"; release = [string]$c.release; created = ''; status = 'Active'; state = $(if ($c.state) { [string]$c.state } else { 'noCommit' }); shippedIn = '' }
         })
-    $bcOut = Invoke-P20ReleasePlan -Cards $bcCards -Files $bcFiles -Tags $bcTags -Prefix 'tk'
+    # carriedInto, where a row has it, is the plan the carried go to when that is not the release in progress.
+    $bcInto = [string]$row.plan
+    $bcOut = $null
+    if ($row.carriedInto) { $bcInto = [string]$row.carriedInto; $bcOut = Invoke-P20ReleasePlan -Cards $bcCards -Files $bcFiles -Tags $bcTags -Prefix 'tk' -Title $bcInto }
+    else { $bcOut = Invoke-P20ReleasePlan -Cards $bcCards -Files $bcFiles -Tags $bcTags -Prefix 'tk' }
     $got = (@($bcOut.cards | Where-Object { $_.carriedFrom } | ForEach-Object { "$($_.id)=$($_.carriedFrom)" } | Sort-Object -CaseSensitive) -join ',')
     $want = (@($row.carried.PSObject.Properties | ForEach-Object { "$($_.Name)=$([string]$_.Value)" } | Sort-Object -CaseSensitive) -join ',')
-    Assert-True "the carry: $($row.name)" ($got -ceq $want -and [string]$bcOut.tag -ceq [string]$row.plan) "carried '$got' into '$($bcOut.tag)', want '$want' into '$($row.plan)'"
+    if ($null -ne $row.PSObject.Properties['planTotal']) {
+        Assert-True "the carry, the plan's total: $($row.name)" ([int]$bcOut.total -eq [int]$row.planTotal) "total $($bcOut.total), want $($row.planTotal)"
+    }
+    Assert-True "the carry: $($row.name)" ($got -ceq $want -and [string]$bcOut.tag -ceq $bcInto) "carried '$got' into '$($bcOut.tag)', want '$want' into '$bcInto'"
 }
+
+# -- A maintenance plan counts from its own line; a plan is its version ---------------------
+$mtTags = @(ConvertFrom-P20TagRefs -Lines @("v1.7.0`t2026-01-01", "v1.8.0`t2026-02-01"))
+$mtFiles = @{ 'releases/v1-7-1.md' = "# v1.7.1`n`n**Maintenance:** yes`n" }
+$mtCards = @(@{ id = '1'; file = 'a.prompt.md'; folder = 'backlog'; title = 'A'; release = 'v1.7.1'; created = ''; status = 'Active'; state = 'noCommit'; shippedIn = '' })
+$mtLine = @(Select-P20NextLineTags -Cards $mtCards -Files $mtFiles -Tags $mtTags)
+Assert-True 'a maintenance plan in progress counts from the newest tag of its own line (v1.7.0), not the newest overall (v1.8.0)' ($mtLine.Count -eq 1 -and [string]$mtLine[0].tag -ceq 'v1.7.0') (($mtLine | ForEach-Object { $_.tag }) -join ',')
+$mtSuggest = Get-P20SuggestedVersion -Tags $mtLine -Counts ([ordered]@{ added = 0; changed = 0; fixed = 2; removed = 0 })
+Assert-True 'a maintenance plan suggests its patch from its own line: v1.7.1, not v1.8.1' ([string]$mtSuggest.version -ceq 'v1.7.1') ([string]$mtSuggest.version)
+$mtBelow = @(ConvertFrom-P20TagRefs -Lines @("v1.6.0`t2026-01-01", "v1.8.0`t2026-02-01"))
+$mtBelowLine = @(Select-P20NextLineTags -Cards $mtCards -Files $mtFiles -Tags $mtBelow)
+Assert-True 'a maintenance plan whose own line has no tag counts from the newest tag below the plan (v1.7.1, tags v1.6.0 and v1.8.0: from v1.6.0)' ($mtBelowLine.Count -ge 1 -and [string]$mtBelowLine[0].tag -ceq 'v1.6.0' -and @($mtBelowLine | Where-Object { [string]$_.tag -ceq 'v1.8.0' }).Count -eq 0) (($mtBelowLine | ForEach-Object { $_.tag }) -join ',')
+$mtNone = @(Select-P20NextLineTags -Cards $mtCards -Files $mtFiles -Tags @(ConvertFrom-P20TagRefs -Lines @("v1.8.0`t2026-02-01")))
+Assert-True 'a maintenance plan with no tag below it counts from the start of the branch: no tag' ($mtNone.Count -eq 0)
+$mtOrdinary = @(Select-P20NextLineTags -Cards $mtCards -Files @{} -Tags $mtTags)
+Assert-True 'an ordinary plan in progress counts from the newest tag overall' ($mtOrdinary.Count -eq 2 -and [string]$mtOrdinary[0].tag -ceq 'v1.8.0')
+$spCards = @(
+    @{ id = '1'; file = 'a.prompt.md'; folder = 'backlog'; title = 'A'; release = '1.9.0'; created = ''; status = 'Active'; state = 'noCommit'; shippedIn = '' },
+    @{ id = '2'; file = 'b.prompt.md'; folder = 'backlog'; title = 'B'; release = 'v1.9.0'; created = ''; status = 'Active'; state = 'noCommit'; shippedIn = '' })
+$spOut = Invoke-P20ReleasePlan -Cards $spCards -Files @{} -Tags $mtTags -Prefix 'tk'
+Assert-True 'plans by version: cards naming 1.9.0 and v1.9.0 are one plan, under the first card''s spelling' ([string]$spOut.tag -ceq '1.9.0' -and (@($spOut.cards | ForEach-Object { $_.id }) -join ',') -ceq '1,2') "$($spOut.tag) $(@($spOut.cards | ForEach-Object { $_.id }) -join ',')"
+# A card joined to a wrapped GitHub milestone names its release in the plan's other spelling: the same release.
+$jnFiles = @{ 'releases/v1-9-0.md' = "# v1.9.0`n`n**GitHub milestone:** Sprint 4`n" }
+$jnTracker = @{ ok = $true; why = ''; milestones = @(@{ title = 'Sprint 4'; number = 1; url = 'u'; issues = @(@{ number = 5; title = 'Issue'; state = 'open'; url = 'https://x/5' }) }) }
+$jnCards = @(@{ id = '5'; file = '5-a.prompt.md'; folder = 'backlog'; title = 'Five'; release = '1.9.0'; created = ''; status = 'Active'; state = 'noCommit'; shippedIn = '' })
+$jnOut = Invoke-P20ReleasePlan -Cards $jnCards -Files $jnFiles -Tags $mtTags -Prefix 'tk' -Tracker $jnTracker -Repo 'a/b'
+$jnRelease = @(@($jnOut.cards)[0].sources | Where-Object { $_.kind -ceq 'release' })
+Assert-True 'plans by version: a card joined to a milestone and naming 1.9.0 in a v1.9.0 plan reads the plain release line, not another release' ($jnRelease.Count -eq 1 -and [string]$jnRelease[0].text -ceq (Format-P20ReleasesWord 'sourceRelease') -and $jnOut.total -eq 1) (($jnRelease | ForEach-Object { $_.text }) -join '|')
+# A line that is no release tag is its own text: V1.9.0 is not the plan v1.9.0, so it is not counted and its chip says so.
+$nmCards = @(@{ id = '5'; file = '5-a.prompt.md'; folder = 'backlog'; title = 'Five'; release = 'V1.9.0'; created = ''; status = 'Active'; state = 'noCommit'; shippedIn = '' })
+$nmOut = Invoke-P20ReleasePlan -Cards $nmCards -Files $jnFiles -Tags $mtTags -Prefix 'tk' -Tracker $jnTracker -Repo 'a/b'
+$nmRelease = @(@($nmOut.cards)[0].sources | Where-Object { $_.kind -ceq 'release' })
+Assert-True 'plans by version: a card whose line is V1.9.0, no release tag, is not counted in plan v1.9.0 and its chip shows its own line' ($nmOut.total -eq 0 -and $nmRelease.Count -eq 1 -and [string]$nmRelease[0].text -ceq (Format-P20ReleasesWord 'sourceReleaseOther' @{ tag = 'V1.9.0' })) "$($nmOut.total) $(($nmRelease | ForEach-Object { $_.text }) -join '|')"
+$spFile = @{ 'releases/v1-9-0.md' = "# v1.9.0`n" }
+$spTitles = @(Get-P20PlanTitles -Cards $spCards -Files $spFile)
+Assert-True 'plans by version: one title a version, in the plan file''s spelling where there is a file' ($spTitles.Count -eq 1 -and [string]$spTitles[0].title -ceq 'v1.9.0') (($spTitles | ForEach-Object { $_.title }) -join ',')
 
 # -- The shared Releases table's counts agree with its notes ----------------------------
 # Tests/fixtures/rituals/releases.json is what the verb prints, so every row in it that
@@ -486,7 +532,7 @@ foreach ($case in @(
 }
 
 $noPlan = Invoke-P20ReleasePlan -Cards @() -Files @{} -Tags $planTags -Prefix 'tk'
-Assert-True 'no plan: no tag, no cards, and the sentence that starts one' ($null -eq $noPlan.tag -and @($noPlan.cards).Count -eq 0 -and $noPlan.planLine -ceq 'No plan for the next release yet: tkPlan <id> -Milestone v<major>.<minor>.<patch> starts one.') $noPlan.planLine
+Assert-True 'no plan: no tag, no cards, and the sentence that starts one' ($null -eq $noPlan.tag -and @($noPlan.cards).Count -eq 0 -and $noPlan.planLine -ceq 'No plan for the next release yet: tkPlan <id> -Milestone <major>.<minor>.<patch>, with or without a leading v, starts one.') $noPlan.planLine
 
 # The suggested version: the shared table (Tests/fixtures/rituals/suggested-version.json),
 # one row per input the rule distinguishes, run through the CLI's own rule.
@@ -499,7 +545,9 @@ foreach ($row in @($suggestTable.rows)) {
         foreach ($f in @($row.files.PSObject.Properties)) { foreach ($l in @($f.Value)) { $rowLines += ('refs/heads/main:changelog.d/' + $f.Name + ':' + $l) } }
         $rowCounts = Get-P20EntryKindCounts -EntryLines $rowLines
     }
-    $got = Get-P20SuggestedVersion -Tags $rowTags -Counts $rowCounts
+    $rowMaintenance = ''
+    if ($null -ne $row.PSObject.Properties['maintenance']) { $rowMaintenance = [string]$row.maintenance }
+    $got = Get-P20SuggestedVersion -Tags $rowTags -Counts $rowCounts -Maintenance $rowMaintenance
     $want = $row.expect
     $gotCounts = 'null'
     if ($null -ne $got.counts) { $gotCounts = (@($got.counts.Keys | ForEach-Object { "$_=$($got.counts[$_])" }) -join ',') }
@@ -509,7 +557,7 @@ foreach ($row in @($suggestTable.rows)) {
     $wantRow = "$($want.version)|$($want.bump)|$wantCounts|$($want.line)"
     Assert-True "the suggested version: $($row.name) reads '$($want.line)'" ($gotRow -ceq $wantRow -and ($null -eq $got.version) -eq ($null -eq $want.version)) $gotRow
 }
-Assert-True 'the suggested version: the table has a row for each input the rule distinguishes' ((@($suggestTable.rows | ForEach-Object { $_.name }) -join ',') -ceq 'removed,added,fixedOnly,changedOnly,mixed,noEntries,noTag,rcNewer,notRead,noVTag,zeroAdded,zeroRemoved,outOfOrder')
+Assert-True 'the suggested version: the table has a row for each input the rule distinguishes' ((@($suggestTable.rows | ForEach-Object { $_.name }) -join ',') -ceq 'removed,added,fixedOnly,changedOnly,mixed,noEntries,noTag,rcNewer,notRead,noVTag,zeroAdded,zeroRemoved,outOfOrder,maintenanceFixed,maintenanceAdded,maintenanceNoLineTag,maintenanceNoTag')
 
 # A release's notes: its CHANGELOG.md section's entries, and changelog.d/'s.
 $changelog = "# Changelog`n`n## [Unreleased]`n`n- waiting, not 1.1.0's`n`n## [1.10.0] - 2026-11-30`n`n- not 1.1.0's either`n`n## [1.1.0] - 2026-11-20`n`n### Added`n`n- one`n  wrapped onto a second line`n- two`n`n### Fixed`n`n- three`n-not a dash and a space`n`n## [1.0.0] - 2026-10-01`n`n- the first`n"
@@ -892,7 +940,7 @@ try {
     Assert-True 'the title names the Space' ($r.Inner -match '(?m)^Releases -- widgets$') $r.Inner
     Assert-True 'it says where it read and that nothing is fetched' ($r.Inner -match 'the clone of acme/widgets on this machine\. Nothing is fetched\.') $r.Inner
     Assert-True 'FETCH_HEAD absent: the tags may be behind, and the clone never fetched' ($r.Inner -match 'may be behind the remote: never fetched\.') $r.Inner
-    Assert-True 'the release in progress first: its commits since the last tag, its waiting entries, its suggested version, where it runs' ($r.Inner -match '(?s)never fetched\.\n\nUnreleased  2 commits since v1\.1\.0  4 changelog entries\n  Suggested version: v1\.2\.0 \(minor, from 1 added and 2 fixed entries\)\n  No plan for the next release yet: tkPlan <id> -Milestone v<major>\.<minor>\.<patch> starts one\.\n  Checkpoint v1\.2\.0-rc\.1  \d{4}-\d{2}-\d{2}  2 cards\n    K7M2  Landed again\n    P4Q7  Not tagged yet\n  Release notes so far\n    Added\n      - seven\n    Fixed\n      - eight\n      - eight again, one file two entries\n    Other\n      - written by hand, waiting\n  From v1\.1\.0 to the tip of main\. The tag moves this release to Shipped\.\nv1\.1\.0 ') $r.Inner
+    Assert-True 'the release in progress first: its commits since the last tag, its waiting entries, its suggested version, where it runs' ($r.Inner -match '(?s)never fetched\.\n\nUnreleased  2 commits since v1\.1\.0  4 changelog entries\n  Suggested version: v1\.2\.0 \(minor, from 1 added and 2 fixed entries\)\n  No plan for the next release yet: tkPlan <id> -Milestone <major>\.<minor>\.<patch>, with or without a leading v, starts one\.\n  Checkpoint v1\.2\.0-rc\.1  \d{4}-\d{2}-\d{2}  2 cards\n    K7M2  Landed again\n    P4Q7  Not tagged yet\n  Release notes so far\n    Added\n      - seven\n    Fixed\n      - eight\n      - eight again, one file two entries\n    Other\n      - written by hand, waiting\n  From v1\.1\.0 to the tip of main\. The tag moves this release to Shipped\.\nv1\.1\.0 ') $r.Inner
     Assert-True 'releases newest first, each with its notes; the rc tags and the tag that is no release are not releases' ($r.Inner -match '(?s)\nv1\.1\.0  \d{4}-\d{2}-\d{2}  5 cards  3 changelog entries\n.*\nv1\.0\.0  \d{4}-\d{2}-\d{2}  1 card  no \[1\.0\.0\] section in CHANGELOG\.md at v1\.0\.0\n' -and $r.Inner -notmatch '(?m)^v1\.1\.0-rc\.1' -and $r.Inner -notmatch '(?m)^v1\.2\.0-rc\.1' -and $r.Inner -notmatch 'nightly') $r.Inner
     Assert-True 'a shipped release, the text: its cards, then its checkpoint with the cards first shipped at it, then its notes from CHANGELOG.md at its tag' ($r.Inner -match '(?s)\nv1\.1\.0  [^\n]*\n  102  Behind the rc tag\n  K7M2  Landed by Land\n  105  Work across two releases\n  106  Its squash hash is not here\n  107  An older hash written last\n  Checkpoint v1\.1\.0-rc\.1  \d{4}-\d{2}-\d{2}  2 cards\n    102  Behind the rc tag\n    106  Its squash hash is not here\n  Release notes\n    Added\n      - one wrapped\n      - two\n    Fixed\n      - three\nv1\.0\.0 ') $r.Inner
     Assert-True 'v1.1.0 lists the cards it shipped first, the card behind the rc among them' ($r.Inner -match '(?s)v1\.1\.0 .*  102  Behind the rc tag.*  K7M2  Landed by Land.*  105  Work across two releases.*  106  Its squash hash is not here.*v1\.0\.0') $r.Inner
@@ -949,7 +997,7 @@ try {
         Assert-True '-AsJson: the release in progress, after the newest tag' ($n -and $n.label -ceq 'Unreleased' -and $n.since -ceq 'v1.1.0' -and $n.branch -ceq 'main' -and $n.behind -eq $false) $r.Inner
         Assert-True '-AsJson: its commits since the last tag on local main' ($n.commits -eq 2 -and $n.commitsLine -ceq '2 commits since v1.1.0') "$($n.commits) $($n.commitsLine)"
         Assert-True '-AsJson: its entries waiting -- changelog.d/ by their dash lines (a file holding two counting two, README.md and a .txt not among them) and the one under [Unreleased] by hand' ($n.entries -eq 4 -and $n.entriesLine -ceq '4 changelog entries') "$($n.entries) $($n.entriesLine)"
-        Assert-True '-AsJson: no plan -- no tag, no cards, the label the changelog''s word, and the sentence that says how to start one' ($null -eq $n.tag -and $n.label -ceq 'Unreleased' -and @($n.cards).Count -eq 0 -and $n.total -eq 0 -and $n.done -eq 0 -and $n.progressLine -ceq '' -and $n.planFile -ceq '' -and $n.theme -ceq '' -and $n.planLine -ceq 'No plan for the next release yet: tkPlan <id> -Milestone v<major>.<minor>.<patch> starts one.') "$($n.tag) $($n.label) $($n.planLine)"
+        Assert-True '-AsJson: no plan -- no tag, no cards, the label the changelog''s word, and the sentence that says how to start one' ($null -eq $n.tag -and $n.label -ceq 'Unreleased' -and @($n.cards).Count -eq 0 -and $n.total -eq 0 -and $n.done -eq 0 -and $n.progressLine -ceq '' -and $n.planFile -ceq '' -and $n.theme -ceq '' -and $n.planLine -ceq 'No plan for the next release yet: tkPlan <id> -Milestone <major>.<minor>.<patch>, with or without a leading v, starts one.') "$($n.tag) $($n.label) $($n.planLine)"
         $noteRows = @($n.notes | ForEach-Object { "$($_.heading): " + (@($_.entries) -join ' | ') })
         Assert-True '-AsJson: the notes so far -- changelog.d/''s entries by kind, the one by hand with no heading last, README.md and a .txt not among them' (($noteRows -join ' # ') -ceq 'Added: seven # Fixed: eight | eight again, one file two entries # Other: written by hand, waiting') ($noteRows -join ' # ')
         $sv = $n.suggested

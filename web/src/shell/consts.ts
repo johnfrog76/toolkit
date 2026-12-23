@@ -56,6 +56,8 @@ export const STAMPS = consts.stamps as {
   milestone: string;
   /** An order file's line naming a GitHub milestone the release wraps; the agent reads it, so this half does not. */
   githubMilestone: string;
+  /** A release plan file's line marking it a maintenance plan (`**Maintenance:** yes`); the agent and the CLI read it, so this half does not. */
+  maintenance: string;
   sprint: string;
   /** Who did the work on a card an agent worked: `**Agent:** <model id>`, beside the Assigned line. */
   agent: string;

@@ -205,6 +205,23 @@ class TheRoute(unittest.TestCase):
         self.assertEqual(body["count"], len(self.case["rows"]))
         self.assertTrue(all(row["file"].endswith(".prompt.md") for row in body["rows"]))
 
+    def test_the_plan_cards_are_read_current_then_backlog_then_archive(self):
+        # "The first card" of a plan breaks its ties in the order the CLI reads the folders: current/,
+        # backlog/, archive/ -- not the order the route happened to build them in.
+        for folder, name in (("current", "Task9001-c"), ("backlog", "Task9002-b"), ("archive", "Task9003-a")):
+            _write(self.space / folder / f"{name}.prompt.md", [f"# Task {name[4:8]}: x", "", "**Release:** v1.9.0"])
+        seen = {}
+        real = backlog.backlog_rows
+
+        def spy(*args, **kwargs):
+            seen["plan_cards"] = args[7] if len(args) > 7 else kwargs.get("plan_cards")
+            return real(*args, **kwargs)
+
+        with mock.patch.object(backlog, "backlog_rows", side_effect=spy):
+            self.assertEqual(self._get().status_code, 200)
+        files = [c["file"] for c in seen["plan_cards"] if c["file"].startswith("Task900")]
+        self.assertEqual(files, ["Task9001-c.prompt.md", "Task9002-b.prompt.md", "Task9003-a.prompt.md"])
+
     def test_a_space_with_no_tracker_serves_them_too(self):
         r = self._get(org="")
         self.assertEqual(r.status_code, 200)
