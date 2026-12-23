@@ -220,6 +220,16 @@ try {
     Assert-Equal 'the ~ copy is untouched' $keptBody ([System.IO.File]::ReadAllText($kept + '~'))
     Remove-Item -LiteralPath $kept, ($kept + '.orig'), ($kept + '~') -Force
 
+    $imgBody = "# Task P3QD: With a picture`n`n---`n`n$tagsToken (None)`n"
+    $imgDir = Split-Path $spike[0].FullName -Parent
+    $imgCard = Join-Path $imgDir 'TaskP3QD-with-picture.prompt.md'
+    [System.IO.File]::WriteAllText($imgCard, $imgBody, (New-Object System.Text.UTF8Encoding($false)))
+    foreach ($img in 'TaskP3QD-diagram.png', 'TaskP3QD-shot.JPG') { [System.IO.File]::WriteAllBytes((Join-Path $imgDir $img), [byte[]](137, 80, 78, 71)) }
+    $out = Invoke-Verbs ("${prefix}Tag P3QD t2; 'IMG-EXIT=' + `$LASTEXITCODE")
+    Assert-True 'a picture named for the card does not make its id ambiguous: Tag tags the card, exit 0' ($out -match 'IMG-EXIT=0' -and $out -notmatch '(?i)matches \d+ cards') $out
+    Assert-True 'and the card carries the tag' (@(Get-TagLines ([System.IO.File]::ReadAllText($imgCard)))[0] -ceq "$tagsToken t2") ([System.IO.File]::ReadAllText($imgCard))
+    Remove-Item -LiteralPath $imgCard, (Join-Path $imgDir 'TaskP3QD-diagram.png'), (Join-Path $imgDir 'TaskP3QD-shot.JPG') -Force
+
     $crlfCard = Join-Path (Split-Path $spike[0].FullName -Parent) 'TaskT9CD-crlf-kept.txt'
     [System.IO.File]::WriteAllText($crlfCard, "# Task T9CD: Crlf kept`r`n`r`n---`r`n`r`n$tagsToken (None)`r`n", (New-Object System.Text.UTF8Encoding($false)))
     $out = Invoke-Verbs ("${prefix}Tag T9CD docs; 'CRLF-EXIT=' + `$LASTEXITCODE")

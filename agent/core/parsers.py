@@ -18,6 +18,7 @@ from .config import tracker
 from .consts import (
     card_backup_suffixes,
     card_id_shape,
+    cover_extensions,
     folder_archive,
     folder_backlog,
     folder_releases,
@@ -101,13 +102,27 @@ def is_backup_file(name: str) -> bool:
     return any(lowered.endswith(suffix) for suffix in card_backup_suffixes())
 
 
+def is_image_file(name: str) -> bool:
+    """Is this file name a picture: it ends, ignoring case, in ``.`` and one of
+    ``consts.json`` ``assets.coverExtensions``? ``Task139-diagram.png`` carries the card's id
+    and is not the card. The mirror of ``Test-P20ImageFileName``."""
+    lowered = name.lower()
+    return any(lowered.endswith(f".{ext}") for ext in cover_extensions())
+
+
+def is_non_card_file(name: str) -> bool:
+    """A file that carries a card's id and is still not a card: a backup copy or a picture.
+    The mirror of ``Test-P20NotCardFileName``."""
+    return is_backup_file(name) or is_image_file(name)
+
+
 def is_card_file(name: str, prefixes: list[str] | tuple[str, ...] = ()) -> bool:
     """Is this file name a card? Any name that does not start with a dot and carries a
-    card id (``card_id``) and is not a backup copy (``is_backup_file``); the extension
+    card id (``card_id``) and is neither a backup copy nor a picture (``is_non_card_file``); the extension
     does not decide. The one rule behind what
     Releases and the Backlog list, held to ``Test-P20CardFileName`` in
     ``Scripts/Resolve-CardName.ps1`` by ``Tests/fixtures/parsers/card-files.json``."""
-    return not name.startswith(".") and not is_backup_file(name) and card_id(name, prefixes) is not None
+    return not name.startswith(".") and not is_non_card_file(name) and card_id(name, prefixes) is not None
 
 
 def card_design(content: str) -> dict | None:
