@@ -493,7 +493,8 @@ $refusalProbe = @'
 $rows = @(
     @{ Id = 'WRAP';   Run = { tkLog -Days abc } },
     @{ Id = 'SCRIPT'; Run = { tkArchive ZZZ9 } },
-    @{ Id = 'LANE';   Run = { tkMove ZZZ9 -To Bogus } }
+    @{ Id = 'LANE';   Run = { tkMove ZZZ9 -To Bogus } },
+    @{ Id = 'THROW';  Run = { & (Get-Module utilities) { param($p) Invoke-ToolkitScript -Path $p -Name 'zzProbe' -Prefix 'zz' } (Join-Path $PSScriptRoot 'throw-stub.ps1') } }
 )
 foreach ($row in $rows) {
     $global:LASTEXITCODE = $null
@@ -503,6 +504,29 @@ foreach ($row in $rows) {
 }
 '@
 [System.IO.File]::WriteAllText((Join-Path $sandboxRoot 'refusal-probe.ps1'), $refusalProbe,
+    (New-Object System.Text.UTF8Encoding($false)))
+
+[System.IO.File]::WriteAllText((Join-Path $sandboxRoot 'throw-stub.ps1'), "throw 'the stub threw on purpose'`n",
+    (New-Object System.Text.UTF8Encoding($false)))
+[System.IO.File]::WriteAllText((Join-Path $sandboxRoot 'refuse-stub.ps1'),
+    "Write-CliError -Message 'the stub refused on purpose' -Hint 'none'`nexit 2`n",
+    (New-Object System.Text.UTF8Encoding($false)))
+
+# A non-interactive caller (the bridge) is told by a re-raise, so the sentence it
+# gets has to be the stated one, with the exit code still 2.
+$quietProbe = @'
+$env:TOOLKIT_QUIET_STARTUP = '1'
+foreach ($stub in @('throw', 'refuse')) {
+    $global:LASTEXITCODE = $null
+    $msg = 'NONE'
+    try {
+        & (Get-Module utilities) { param($p) Invoke-ToolkitScript -Path $p -Name 'zzProbe' -Prefix 'zz' } (Join-Path $PSScriptRoot "$stub-stub.ps1") *>&1 | Out-Null
+    }
+    catch { $msg = $_.Exception.Message }
+    "QUIET-$stub CODE=[$LASTEXITCODE] MSG=[$msg]"
+}
+'@
+[System.IO.File]::WriteAllText((Join-Path $sandboxRoot 'quiet-probe.ps1'), $quietProbe,
     (New-Object System.Text.UTF8Encoding($false)))
 
 $refusalOut = Invoke-InChild @'
@@ -517,13 +541,30 @@ $probe = Join-Path $PSScriptRoot 'refusal-probe.ps1'
 $refusalDirect = (Get-Marked $refusalOut 'REFUSAL-DIRECT').Trim()
 $refusalModule = (Get-Marked $refusalOut 'REFUSAL-MODULE').Trim()
 foreach ($shape in @(@('direct', $refusalDirect), @('through the module', $refusalModule))) {
-    foreach ($id in @('WRAP', 'SCRIPT', 'LANE')) {
+    foreach ($id in @('WRAP', 'SCRIPT', 'LANE', 'THROW')) {
         $line = @($shape[1] -split "`n" | Where-Object { $_ -match "^$id " })
         Assert-True "a stated refusal ($id) leaves exit 2 and one block, $($shape[0])" `
             ($line.Count -eq 1 -and $line[0] -match 'CODE=\[2\] BLOCKS=1 GENERIC=False') "$($shape[0]): $($shape[1])`n$refusalOut"
     }
 }
 
+$quietOut = Invoke-InChild @'
+"QUIET-DIRECT-BEGIN"
+& (Join-Path $PSScriptRoot 'quiet-probe.ps1')
+"QUIET-DIRECT-END"
+"QUIET-MODULE-BEGIN"
+& (Get-Module utilities) ([scriptblock]::Create("& '$(Join-Path $PSScriptRoot 'quiet-probe.ps1')'"))
+"QUIET-MODULE-END"
+'@
+foreach ($shape in @(@('direct', 'QUIET-DIRECT'), @('through the module', 'QUIET-MODULE'))) {
+    $text = Get-Marked $quietOut $shape[1]
+    $throwLine = @($text -split "`n" | Where-Object { $_ -match '^QUIET-throw ' })
+    $refuseLine = @($text -split "`n" | Where-Object { $_ -match '^QUIET-refuse ' })
+    Assert-True "a script that throws re-raises its own sentence, exit 2, non-interactive, $($shape[0])" `
+        ($throwLine.Count -eq 1 -and $throwLine[0] -match 'CODE=\[2\] MSG=\[the stub threw on purpose\]') "$text`n$quietOut"
+    Assert-True "a stated refusal re-raises the stated sentence, not 'exit code 2', non-interactive, $($shape[0])" `
+        ($refuseLine.Count -eq 1 -and $refuseLine[0] -match 'CODE=\[2\] MSG=\[the stub refused on purpose\]' -and $refuseLine[0] -notmatch 'exit code') "$text`n$quietOut"
+}
 
 Write-Host ""
 # -- 5. The list and the inventory agree, both ways (settings by workflow, D-W1) --
