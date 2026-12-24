@@ -134,14 +134,46 @@ function ConvertTo-P20JsonString {
     return $sb.ToString()
 }
 
+# How hard a replacement tries before it gives up. A reader that has the target open for a
+# moment (the agent reads the configuration on every request) makes Windows refuse the
+# replacement for the length of that read; a few short waits outlast it.
+$script:P20ConfigReplaceAttempts = 5
+$script:P20ConfigReplaceWaitMs = 100
+
+function Get-P20WriteFailureSentence {
+    <#
+        The one sentence a writer says when it could not put its file down.
+        Config's writer and Staff's both say it, so the wording lives here.
+    #>
+    param(
+        [Parameter(Mandatory = $true)][string]$Path,
+        [Parameter(Mandatory = $true)][string]$Reason,
+        [bool]$Existed = $true
+    )
+    $was = 'there is still no file'
+    if ($Existed) { $was = 'the file is as it was' }
+    return "Could not write $Path ($Reason); $was."
+}
+
+function New-P20ConfigTempPath {
+    <# A temp name no other writer shares: beside the target (one volume), unique per call. #>
+    param([Parameter(Mandatory = $true)][string]$Path)
+    $suffix = [guid]::NewGuid().ToString('N').Substring(0, 8)
+    return "$Path.$PID.$suffix.p20tmp"
+}
+
 function Write-ConfigJson {
     <#
         Replace a config file with the serialised object, atomically.
 
-        Temp sibling (same directory, so the rename never crosses a volume),
-        written through Write-CardText -New for the bytes, then Move-Item -Force
-        over the target. The directory is created if it is not there, which is
-        how a first config.local.json appears.
+        Temp sibling (same directory, so the replacement never crosses a volume,
+        and a name unique to this write), written through Write-CardText -New for
+        the bytes, then put over the target: File.Replace where the target exists,
+        File.Move where it does not. A replacement the OS refuses -- on Windows,
+        the target open elsewhere -- is tried a few times with a short wait, then
+        stated: the temp file is removed, the target is untouched, and the throw
+        carries Get-P20WriteFailureSentence. The directory is created if it is not
+        there, which is how a first config.local.json appears.
     #>
     [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '', Justification = 'Inner helper; the calling verb owns the ShouldProcess decision.')]
     param(
@@ -153,7 +185,7 @@ function Write-ConfigJson {
     if ($dir -and -not (Test-Path -LiteralPath $dir)) {
         New-Item -ItemType Directory -Path $dir -Force | Out-Null
     }
-    # Move-Item refuses a Windows 8.3 short path that Test-Path accepts ("An object
+    # A Windows 8.3 short path that Test-Path accepts is refused by the move ("An object
     # at the specified path `C:\Users\<name>~1.<domain>` does not exist."), so the folder
     # is named in its long form first. The hub's path already is (Resolve-P20HubPath);
     # config.local.json sits under the package, whose path is wherever the module
@@ -165,7 +197,35 @@ function Write-ConfigJson {
     }
 
     $text = (ConvertTo-P20ConfigJson $Value) + "`n"
-    $temp = "$Path.p20tmp"
-    Write-CardText -Path $temp -Content $text -New
-    Move-Item -LiteralPath $temp -Destination $Path -Force
+    $temp = New-P20ConfigTempPath -Path $Path
+    $existed = Test-Path -LiteralPath $Path -PathType Leaf
+    $failure = $null
+    try {
+        Write-CardText -Path $temp -Content $text -New
+        for ($attempt = 1; $attempt -le $script:P20ConfigReplaceAttempts; $attempt++) {
+            $failure = $null
+            try {
+                # Asked again each time: another writer may have made the file in between.
+                if (Test-Path -LiteralPath $Path -PathType Leaf) {
+                    [System.IO.File]::Replace($temp, $Path, [NullString]::Value)
+                }
+                else {
+                    [System.IO.File]::Move($temp, $Path)
+                }
+                break
+            }
+            catch {
+                $failure = $_.Exception
+                if ($failure.InnerException) { $failure = $failure.InnerException }
+                $retryable = ($failure -is [System.IO.IOException]) -or ($failure -is [System.UnauthorizedAccessException])
+                if (-not $retryable -or $attempt -ge $script:P20ConfigReplaceAttempts) { break }
+                Start-Sleep -Milliseconds $script:P20ConfigReplaceWaitMs
+            }
+        }
+    }
+    catch { $failure = $_.Exception }
+    if ($failure) {
+        Remove-Item -LiteralPath $temp -Force -ErrorAction SilentlyContinue
+        throw (Get-P20WriteFailureSentence -Path $Path -Reason $failure.Message -Existed $existed)
+    }
 }

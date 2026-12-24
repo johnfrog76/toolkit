@@ -1496,6 +1496,13 @@ The rows only a Windows console can prove stay open, and are a
   days.` and the `Hint:` under it, with no "Cannot process argument transformation" line, and `$LASTEXITCODE` is `2`.
   Closes [#1208](https://github.com/johnfrog76/toolkit/issues/1208); the macOS host proved it on PowerShell 7.
 
+- [ ] **`Config -Set` survives a target held open on Windows.** On Windows PowerShell 5.1 and again on PowerShell 7,
+  run `tkTestToolkit -Config`: the row "a target held open with FileShare.Read" passes, with no SKIP line for it. By hand,
+  hold `config.local.json` open with `$f = [IO.File]::Open('config.local.json','Open','Read','Read')` and run
+  `tkConfig -Set isDemoDismissed=true`: it either lands, or exits 2 saying `Could not write <path> (...); the file is as it
+  was.`, the file unchanged and no `*.p20tmp` beside it; after `$f.Dispose()` the same command lands. In the Windows browser
+  smoke, the step that turns a feature on through `PUT /api/config` passes on repeated runs. Closes [#666](https://github.com/johnfrog76/toolkit/issues/666).
+
 #### Walked on a Mac: the real-service rows
 
 These rows need a real service -- a pull request, an organization, a session, a model or Docker -- and no Windows

@@ -1623,6 +1623,61 @@ try {
 catch { Assert-True 'the cases ran to the end without a terminating error' $false $_.Exception.Message }
 finally { Remove-Item $p405 -Recurse -Force -ErrorAction SilentlyContinue }
 
+Write-Host "-- A write that cannot replace the file leaves it as it was --" -ForegroundColor Cyan
+$onWindows = ([System.Environment]::OSVersion.Platform -eq [System.PlatformID]::Win32NT)
+$box = New-ConfigSandbox
+try {
+    $localFile = Join-Path $box.Pkg 'config.local.json'
+    $left = { @(Get-ChildItem -LiteralPath $box.Pkg -Filter '*.p20tmp' -Force -ErrorAction SilentlyContinue) }
+
+    $w1 = Invoke-Config $box @('-Set', 'isDemoDismissed=true')
+    $w2 = Invoke-Config $box @('-Set', 'quietStart=true')
+    Assert-True 'two writes in a row both land' ($w1.ExitCode -eq 0 -and $w2.ExitCode -eq 0) ($w1.Output + $w2.Output)
+    Assert-True 'and leave no temp file beside the target' ((& $left).Count -eq 0) ((& $left).Name -join ', ')
+
+    . (Join-Path $box.Pkg 'Scripts/Write-ConfigJson.ps1')
+    $t1 = New-P20ConfigTempPath -Path $localFile
+    $t2 = New-P20ConfigTempPath -Path $localFile
+    Assert-True 'the temp name is unique per write' ($t1 -ne $t2) "$t1 / $t2"
+    Assert-True 'and sits beside the target, so the replacement stays on one volume' ((Split-Path -Parent $t1) -eq (Split-Path -Parent $localFile) -and $t1.EndsWith('.p20tmp')) $t1
+    $sentence = Get-P20WriteFailureSentence -Path 'x.json' -Reason 'why'
+    Assert-Equal 'the shared failure sentence' 'Could not write x.json (why); the file is as it was.' $sentence
+
+    $beforeBytes = [System.IO.File]::ReadAllBytes($localFile)
+    if (-not $onWindows -and (Get-Command chmod -ErrorAction SilentlyContinue) -and (& id -u) -ne '0') {
+        & chmod '555' $box.Pkg
+        try { $refused = Invoke-Config $box @('-Set', 'isDemoDismissed=false') }
+        finally { & chmod '755' $box.Pkg }
+        $afterBytes = [System.IO.File]::ReadAllBytes($localFile)
+        Assert-Equal 'a write the folder will not take exits 2' 2 $refused.ExitCode
+        Assert-True 'and states it, and that the file is as it was' ($refused.Output -match 'Could not write .*config\.local\.json .*; the file is as it was\.') $refused.Output
+        Assert-True 'the target is byte-identical' ([System.Convert]::ToBase64String($beforeBytes) -eq [System.Convert]::ToBase64String($afterBytes))
+        Assert-True 'and no temp file is left' ((& $left).Count -eq 0) ((& $left).Name -join ', ')
+    }
+    else { Write-Host '  SKIP  a folder that refuses the temp file -- needs POSIX permissions and a non-root user' -ForegroundColor DarkYellow }
+
+    if ($onWindows) {
+        $holder = New-Object System.IO.FileStream($localFile, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::Read)
+        try { $held = Invoke-Config $box @('-Set', 'isDemoDismissed=false') }
+        finally { $holder.Dispose() }
+        $afterHeld = [System.IO.File]::ReadAllBytes($localFile)
+        $parsed = $true
+        try { $null = [System.Text.Encoding]::UTF8.GetString($afterHeld) | ConvertFrom-Json } catch { $parsed = $false }
+        $unchanged = ([System.Convert]::ToBase64String($beforeBytes) -eq [System.Convert]::ToBase64String($afterHeld))
+        Assert-True 'a target held open with FileShare.Read: the write lands or is refused with the stated sentence' `
+            (($held.ExitCode -eq 0 -and -not $unchanged) -or ($held.ExitCode -eq 2 -and $unchanged -and $held.Output -match 'the file is as it was\.')) $held.Output
+        Assert-True 'and the file is whole JSON, with no temp file left' ($parsed -and (& $left).Count -eq 0) ((& $left).Name -join ', ')
+        $again = Invoke-Config $box @('-Set', 'isDemoDismissed=false')
+        Assert-Equal 'once the hold is gone the write lands' 0 $again.ExitCode
+    }
+    else { Write-Host '  SKIP  a target held open with FileShare.Read -- a Windows sharing mode; runs on Windows PowerShell 5.1 and 7 there' -ForegroundColor DarkYellow }
+}
+catch { Assert-True 'the write-failure cases ran to the end without a terminating error' $false $_.Exception.Message }
+finally {
+    if (-not $onWindows -and (Get-Command chmod -ErrorAction SilentlyContinue)) { & chmod '755' $box.Pkg }
+    Remove-Item $box.Root -Recurse -Force -ErrorAction SilentlyContinue
+}
+
 Write-Host "-- No row reached a tracker --" -ForegroundColor Cyan
 $reached = @(Get-P20TrackerStubCalls $script:trackerStubs)
 Assert-True 'no child of this suite called az or gh past its own stubs' ($reached.Count -eq 0) ($reached -join ' | ')

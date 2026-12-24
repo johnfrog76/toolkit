@@ -1027,8 +1027,16 @@ if ($changes.Count -eq 0) {
 # comes out saying the new name where the old one stood. The keys a person
 # TYPES (`spaces.<slug>.status`, `activeOrg`) are the verb's vocabulary and
 # stay until stage 3 renames it.
-if ($touchLocal) { Write-ConfigJson -Path $localPath -Value $pendingLocal }
-if ($touchHub) { Write-ConfigJson -Path $hubPath -Value $pendingHub }
+# A write that cannot replace its file throws the stated sentence; it is a refusal, and the
+# file it names is as it was.
+try {
+    if ($touchLocal) { Write-ConfigJson -Path $localPath -Value $pendingLocal }
+    if ($touchHub) { Write-ConfigJson -Path $hubPath -Value $pendingHub }
+}
+catch {
+    Write-CliError -Message $_.Exception.Message -Hint 'Close whatever has the file open, check that its folder can be written, then run the command again.'
+    exit 2
+}
 
 Write-Host ''
 foreach ($change in $changes) {
