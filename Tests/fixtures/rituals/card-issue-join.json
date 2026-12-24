@@ -1,5 +1,5 @@
 {
-  "_": "How a card joins its GitHub issue (docs/modules/solitaire-agile.md, \"The join\"). ONE table, asserted from the CLI (tkTestToolkit -Rituals against Scripts/Standup-Rules.ps1, Scripts/Suggest-Rules.ps1 and Scripts/Corner-Rules.ps1; tkTestToolkit -Releases against Scripts/Read-Releases.ps1) and from Tests/test_rituals.py (agent/solitaire/standup.py, suggest.py, corner.py) -- Releases has no Python half, so its row is asserted from the CLI suite only. `cards` are card rows with every field any reader reads; each test takes the fields its reader needs and, for the Corner, files the rows in archive/. `issues` carry a milestone and a closed day, which the Corner's closed list reads once a test marks them CLOSED; the standup and the suggestion read them OPEN. `helper` is the join alone, from the one helper (Join-P20CardsToIssues, join_cards_to_issues): billable-blind, so a not-billable card whose id is an issue joins. `readers` names, per reader, whether it applies the billing filter (Select-P20BillableCards, billable_cards) and the card ids it ends up joined to an issue and alone: the standup drops a not-billable card before the join, so it is neither; the suggestion joins it (so it is never its own item) and only the issue's lane skips it (`lanes`: issue number -> lane, Active where no billable card names it); the Corner's closed list joins it too; Releases reads what shipped, so it joins it. `idRule` is the id rule on its own (Get-P20CardIssueNumber, card_issue_number): a number is ASCII digits written as the number is, anything else names no issue -- a short id, a leading zero, and a non-ASCII digit (which the id readers never produce: Get-P20CardId and card_id normalise a number, and read a short id from an alphabet of capitals and digits). A table row changes with the rule in both halves, in one commit.",
+  "_": "How a card joins its GitHub issue (docs/modules/solitaire-agile.md, \"The join\"). ONE table, asserted from the CLI (tkTestToolkit -Rituals against Scripts/Standup-Rules.ps1, Scripts/Suggest-Rules.ps1 and Scripts/Corner-Rules.ps1; tkTestToolkit -Releases against Scripts/Read-Releases.ps1) and from Tests/test_rituals.py (agent/solitaire/standup.py, suggest.py, corner.py) -- Releases has no Python half, so its row is asserted from the CLI suite only. `cards` are card rows with every field any reader reads; each test takes the fields its reader needs and, for the Corner, files the rows in archive/. `issues` carry a milestone and a closed day, which the Corner's closed list reads once a test marks them CLOSED; the standup and the suggestion read them OPEN. `helper` is the join alone, from the one helper (Join-P20CardsToIssues, join_cards_to_issues): billable-blind, so a not-billable card whose id is an issue joins. `readers` names, per reader, whether it applies the billing filter (Select-P20BillableCards, billable_cards) and the card ids it ends up joined to an issue and alone: the standup drops a not-billable card before the join, so it is neither; the suggestion joins it (so it is never its own item) and only the issue's lane skips it (`lanes`: issue number -> lane, Active where no billable card names it); the Corner's closed list joins it too; Releases reads what shipped, so it joins it. `idRule` is the id rule on its own (Get-P20CardIssueNumber, card_issue_number): a number is ASCII digits written as the number is, anything else names no issue -- a short id, a leading zero, a non-ASCII digit, a sign, a space and a trailing newline (which the id readers never produce: Get-P20CardId and card_id normalise a number, and read a short id from an alphabet of capitals and digits). `idRule` runs to the signed 64-bit range the card-id rule accepts: a number past 2147483647 names its issue, and one past 9223372036854775807 is no id at all. `wide` is the join of ids past 32 bits to issues of those numbers, from the helper alone. A table row changes with the rule in both halves, in one commit.",
   "issues": [
     { "number": 141, "title": "Joined, billable", "state": "OPEN", "milestone": "M1", "closedAt": "2026-12-01T10:00:00Z" },
     { "number": 142, "title": "Joined, its card not billable", "state": "OPEN", "milestone": "M1", "closedAt": "2026-12-01T10:00:00Z" },
@@ -36,6 +36,20 @@
     { "id": "K7M2", "number": null },
     { "id": "", "number": null },
     { "id": "٣", "number": null },
-    { "id": "99999999999", "number": null }
-  ]
+    { "id": "99999999999", "number": 99999999999 },
+    { "id": "3000000000", "number": 3000000000 },
+    { "id": "2147483648", "number": 2147483648 },
+    { "id": "9223372036854775807", "number": 9223372036854775807 },
+    { "id": "9223372036854775808", "number": null },
+    { "id": "141\n", "number": null },
+    { "id": "-1", "number": null },
+    { "id": "+1", "number": null },
+    { "id": " 1", "number": null }
+  ],
+  "wide": {
+    "cards": ["3000000000", "9223372036854775807", "9223372036854775808", "141"],
+    "numbers": [3000000000, 9223372036854775807, 141],
+    "joined": { "141": ["141"], "3000000000": ["3000000000"], "9223372036854775807": ["9223372036854775807"] },
+    "alone": ["9223372036854775808"]
+  }
 }

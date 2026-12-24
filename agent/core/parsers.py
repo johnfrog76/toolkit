@@ -244,7 +244,7 @@ def card_issue_number(card_id_text: object) -> int | None:
     if not _ISSUE_NUMBER.fullmatch(text):
         return None
     number = int(text)
-    return number if number <= 2147483647 else None
+    return number if number <= _MAX_WORK_ITEM_ID else None
 
 
 def join_cards_to_issues(cards: list[dict], numbers) -> tuple[dict[int, list[dict]], list[dict]]:

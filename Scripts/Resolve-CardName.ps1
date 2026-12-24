@@ -265,8 +265,10 @@ function Get-P20CardIssueNumber {
     #>
     param([AllowNull()][AllowEmptyString()][string]$Id)
     if (-not $Id -or $Id -cnotmatch '^(?:0|[1-9][0-9]*)$') { return $null }
-    $n = 0
-    if ([int]::TryParse($Id, [System.Globalization.NumberStyles]::None, [System.Globalization.CultureInfo]::InvariantCulture, [ref]$n)) { return $n }
+    # A [long], the range the card-id rule accepts. Every key of a join is a [long] too:
+    # a hashtable does not find an [int] key by a [long] one.
+    $n = 0L
+    if ([long]::TryParse($Id, [System.Globalization.NumberStyles]::None, [System.Globalization.CultureInfo]::InvariantCulture, [ref]$n)) { return $n }
     return $null
 }
 
@@ -280,9 +282,9 @@ function Join-P20CardsToIssues {
         Select-P20BillableCards first, or on what it takes from the join. join_cards_to_issues
         in agent/core/parsers.py is the mirror.
     #>
-    param($Cards, [int[]]$Numbers = @())
+    param($Cards, [long[]]$Numbers = @())
     $known = @{}
-    foreach ($n in @($Numbers)) { $known[[int]$n] = $true }
+    foreach ($n in @($Numbers)) { $known[[long]$n] = $true }
     $joined = @{}
     $alone = New-Object System.Collections.ArrayList
     foreach ($card in @($Cards)) {

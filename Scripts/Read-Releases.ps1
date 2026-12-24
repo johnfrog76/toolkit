@@ -14,7 +14,7 @@
 
       - A RELEASE TAG is a local tag named [v]<major>.<minor>.<patch> and nothing
         else (Test-P20ReleaseTag). A prerelease tag (v1.7.0-rc.1) is not a
-        release. Tags are ordered by version, never by date or name.
+        release. Tags are listed by version, never by date or name.
       - A CHECKPOINT is a tag [v]<major>.<minor>.<patch>-rc.<n> (Test-P20CheckpointTag):
         never a release, and never the base the next version counts from, but a
         point inside one. vX.Y.Z-rc.N belongs to X.Y.Z: the release where vX.Y.Z
@@ -29,9 +29,10 @@
         card the repository has. A hash the repository does not have is
         skipped. A hash cited in prose is never a bullet, and the order the
         bullets are written in decides nothing.
-      - SHIPPED IN: each of those hashes is in an earliest release, by version;
-        the card shipped in the LATEST of them, because a card ships when its
-        last commit ships. If any of them is in no release yet, neither is the
+      - SHIPPED IN: each of those hashes is in an earliest release (a tag reaching another's
+        commit is earlier; tags with no ancestry either way, by version);
+        the card shipped in the LATEST of them in that order, because a card ships when
+        its last commit ships. If any of them is in no release yet, neither is the
         card. A release's cards are the cards whose shipped-in is that release.
       - A card with no commit bullet at all reads "No commit". A card with
         bullet hashes none of which the clone has had commits -- they are
@@ -73,7 +74,7 @@
     the first release that holds it -- and, where there are checkpoints, the same
     again over the releases and checkpoints together, one per tag -- and one `git rev-list --no-walk
     --ignore-missing` per hundred card hashes to learn which the repository
-    has. So the cost is a process per release, and the lines read are the
+    has. So the cost is a process per release and one `git log`, and the lines read are the
     repository's commits once, not once per release. Every git call goes through
     Invoke-P20TrackerRead (AGENTS.md, "Traps worth knowing"), which the caller
     dot-sources -- and so does every gh call, read-only. Where a drawn plan -- the
@@ -570,7 +571,8 @@ function Get-P20CardRelease {
       hashes (Get-P20CardSquashHashes, Get-P20CardBulletHashes); -Known maps a
       short hash to the repository's full one (Find-P20RepoHashes), and a hash
       not in it is skipped; -FirstIn maps a full hash to the earliest release
-      holding it (Read-P20ReleaseFirstIn); -Tags is ConvertFrom-P20TagRefs's.
+      holding it (Read-P20ReleaseFirstIn); -Tags is ConvertFrom-P20TagRefs's, the rows
+      Read-P20ReleaseFirstIn read (their `cut` says which of two releases is later).
       The hashes are the squash bullets the repository has, else the other
       bullets it has. Each is in its earliest release or in none; the card
       shipped in the LATEST of those, and in none if any hash is in none.
@@ -579,8 +581,12 @@ function Get-P20CardRelease {
       when the card is not in a release -- or every field '' when no hash is here.
     #>
     param([string[]]$Squash = @(), [string[]]$Bullets = @(), [hashtable]$Known = @{}, $FirstIn = @{}, $Tags = @())
+    # "Later" is the cut order Read-P20ReleaseFirstIn stamped on the rows (`cut`), so the map and the
+    # card agree; rows it never read (a hand-built table) are later by version.
     $version = @{}
-    foreach ($t in @($Tags)) { $version[[string]$t.tag] = $t.version }
+    $stamped = $true
+    foreach ($t in @($Tags)) { if ($null -eq $t -or $null -eq $t.cut) { $stamped = $false } }
+    foreach ($t in @($Tags)) { if ($stamped) { $version[[string]$t.tag] = [int]$t.cut } else { $version[[string]$t.tag] = $t.version } }
     foreach ($pair in @(@('squash', @($Squash)), @('bullet', @($Bullets)))) {
         $here = @(@($pair[1]) | Where-Object { $_ -and $Known.ContainsKey([string]$_) })
         if ($here.Count -eq 0) { continue }
@@ -1863,27 +1869,128 @@ function Format-P20ReleaseReadReason {
     return ($said -join ' ')
 }
 
+function Read-P20TagAncestry {
+    <#
+      Which tags each tag reaches: a hashtable of tag name -> the names of every tag whose
+      commit is the tag's own or one of its ancestors. ONE `git log --simplify-by-decoration
+      --topo-order` reads the graph of the commits that carry a tag (parents rewritten to the
+      nearest tagged ancestors), and the sets are built in-process, parents first -- where a
+      `git tag --merged` per tag walked the whole history for each tag. An empty table where the
+      read fails: no ancestry is known and the tags go by version (Get-P20ReleaseCutOrder).
+    #>
+    param([string]$Root)
+    $read = Invoke-P20TrackerRead 'git' @('-C', $Root, 'log', '--simplify-by-decoration', '--topo-order', '--decorate=full', '--decorate-refs=refs/tags/', '--format=%H%x09%P%x09%D', '--tags')
+    if ($read.Code -ne 0) { return @{} }
+    $parents = @{}
+    $own = @{}
+    $commits = @()
+    foreach ($line in @($read.Out)) {
+        $cols = "$line".Split([char]9)
+        if ($cols.Count -lt 1 -or -not $cols[0].Trim()) { continue }
+        $h = $cols[0].Trim()
+        $commits += $h
+        $parents[$h] = @(@(if ($cols.Count -ge 2) { $cols[1].Trim().Split(' ') } else { @() }) | Where-Object { $_ })
+        $names = @()
+        if ($cols.Count -ge 3) {
+            foreach ($d in $cols[2].Split(',')) { $d = $d.Trim(); if ($d.StartsWith('tag: refs/tags/')) { $names += $d.Substring(15) } }
+        }
+        $own[$h] = $names
+    }
+    $upto = @{}
+    for ($i = $commits.Count - 1; $i -ge 0; $i--) {
+        $h = $commits[$i]
+        $set = New-Object 'System.Collections.Generic.HashSet[string]'
+        foreach ($par in $parents[$h]) { if ($upto.ContainsKey($par)) { $set.UnionWith($upto[$par]) } }
+        foreach ($n in $own[$h]) { [void]$set.Add($n) }
+        $upto[$h] = $set
+    }
+    $merged = @{}
+    foreach ($h in $commits) { foreach ($n in $own[$h]) { $merged[$n] = $upto[$h] } }
+    return $merged
+}
+
+function Get-P20ReleaseCutOrder {
+    <#
+      PURE. The order the tags are read in, and the one order "earliest" and "latest"
+      mean for a release: ANCESTORS BEFORE DESCENDANTS, then version. A tag whose
+      commit is an ancestor of another's comes first; tags with no ancestry either
+      way (a patch branch and the line it left, or two tags on one commit) go by
+      version, as the old rule did. -Merged maps each tag to the set of tag names
+      reachable from it, itself included (Read-P20TagAncestry); a tag it has no entry
+      for is taken to reach itself alone. Returns the tag names, first first.
+    #>
+    param($Tags = @(), [hashtable]$Merged = @{})
+    $rows = @(@($Tags) | Where-Object { $null -ne $_ } | Sort-Object -Property @{ Expression = { $_.version } })
+    $names = @($rows | ForEach-Object { [string]$_.tag })
+    $reach = @{}
+    foreach ($n in $names) {
+        $set = New-Object 'System.Collections.Generic.HashSet[string]'
+        [void]$set.Add($n)
+        if ($Merged.ContainsKey($n)) { foreach ($m in @($Merged[$n])) { [void]$set.Add([string]$m) } }
+        $reach[$n] = $set
+    }
+    # a is strictly before t when t reaches a and a does not reach t (two tags on one commit reach each other).
+    $waiting = @{}
+    $after = @{}
+    foreach ($n in $names) { $waiting[$n] = 0; $after[$n] = New-Object 'System.Collections.Generic.List[string]' }
+    foreach ($t in $names) {
+        foreach ($a in $reach[$t]) {
+            if ($a -ceq $t -or -not $reach.ContainsKey($a)) { continue }
+            if ($reach[$a].Contains($t)) { continue }
+            $waiting[$t] = $waiting[$t] + 1
+            $after[$a].Add($t)
+        }
+    }
+    $ordered = New-Object 'System.Collections.Generic.List[string]'
+    $done = @{}
+    while ($ordered.Count -lt $names.Count) {
+        $pick = ''
+        foreach ($n in $names) { if (-not $done.ContainsKey($n) -and $waiting[$n] -eq 0) { $pick = $n; break } }
+        if (-not $pick) { foreach ($n in $names) { if (-not $done.ContainsKey($n)) { $pick = $n; break } } }
+        $done[$pick] = $true
+        $ordered.Add($pick)
+        foreach ($d in $after[$pick]) { $waiting[$d] = $waiting[$d] - 1 }
+    }
+    return @($ordered)
+}
+
 function Read-P20ReleaseFirstIn {
     <#
-      Each commit a release tag holds, mapped to the EARLIEST release (by
-      version) that holds it: a Dictionary of full hash -> tag. Oldest release
-      first, each read as `<previous release>..<release>` (the oldest whole), so
-      a commit is listed once on a straight history. A commit listed again --
-      a release cut from a branch -- keeps the release it was first seen in,
-      which is the earliest: a commit in a release and not in the one before it
-      is listed by that release's range. One rev-list per release. A range that fails
-      adds nothing and its tag is added to -Status's failed list (New-P20ReleaseReadStatus),
-      as the agent's walk does: the release holds nothing known.
+      Each commit a release tag holds, mapped to the EARLIEST release that holds
+      it: a Dictionary of full hash -> tag. "Earliest" is Get-P20ReleaseCutOrder's
+      order -- ancestors before descendants, then version -- from one
+      `git log` over the tagged commits (Read-P20TagAncestry). Each tag is read as `<tag> --not <the tags
+      read before it that no other read-before tag reaches>`: the commits it adds
+      (the dominated tags add nothing to the exclusion, so the list stays as short as
+      the number of open lines, not the number of releases). A patch tagged after a
+      later minor on the same line (v1.7.0, v1.8.0, v1.7.1) reaches the minor, so it
+      is read after it and holds only its own commits; a patch branch cut before the
+      minor and tagged first holds the commits it shares with the line. Each row in
+      -Tags is stamped with `cut`, its place in that order, which Get-P20CardRelease
+      reads, so the map and a card's release always agree on which of two releases is
+      later. One `rev-list` per release besides. A tag whose reads fail adds nothing
+      and is added to -Status's failed list (New-P20ReleaseReadStatus), as the agent's
+      walk does: the release holds nothing known. The agent reads only the union of the
+      releases, which this order does not change (agent/core/git_history.py).
     #>
     param([string]$Root, $Tags = @(), $Status = $null)
     $first = New-Object 'System.Collections.Generic.Dictionary[string,string]'
-    $oldestFirst = @(@($Tags) | Sort-Object -Property @{ Expression = { $_.version } })
-    $prev = ''
-    foreach ($t in $oldestFirst) {
-        $tag = [string]$t.tag
-        $range = 'refs/tags/' + $tag
-        if ($prev) { $range = 'refs/tags/' + $prev + '..' + $range }
-        $read = Invoke-P20TrackerRead 'git' @('-C', $Root, 'rev-list', $range)
+    $merged = Read-P20TagAncestry -Root $Root
+    $order = @(Get-P20ReleaseCutOrder -Tags $Tags -Merged $merged)
+    $at = 0
+    foreach ($n in $order) {
+        foreach ($t in @($Tags)) {
+            if ($null -ne $t -and [string]$t.tag -ceq $n) {
+                if ($t -is [hashtable]) { $t['cut'] = $at } else { Add-Member -InputObject $t -NotePropertyName cut -NotePropertyValue $at -Force }
+            }
+        }
+        $at++
+    }
+    $heads = New-Object 'System.Collections.Generic.List[string]'
+    foreach ($tag in $order) {
+        $walk = @('-C', $Root, 'rev-list', ('refs/tags/' + $tag))
+        if ($heads.Count -gt 0) { $walk += '--not'; $walk += @($heads | ForEach-Object { 'refs/tags/' + $_ }) }
+        $read = Invoke-P20TrackerRead 'git' $walk
         if ($read.Code -eq 0) {
             foreach ($line in @($read.Out)) {
                 $h = "$line".Trim()
@@ -1891,7 +1998,15 @@ function Read-P20ReleaseFirstIn {
             }
         }
         elseif ($null -ne $Status) { $Status.failed.Add($tag) }
-        $prev = $tag
+        # The read-before tags no other one reaches: this tag takes the ones it reaches off the list,
+        # and joins it unless one already there reaches it (a tag on the same commit).
+        $mine = $merged[$tag]
+        $covered = $false
+        foreach ($h in @($heads)) {
+            if ($null -ne $mine -and @($mine) -ccontains $h) { [void]$heads.Remove($h) }
+            elseif ($merged.ContainsKey($h) -and @($merged[$h]) -ccontains $tag) { $covered = $true }
+        }
+        if (-not $covered) { $heads.Add($tag) }
     }
     return $first
 }
