@@ -539,6 +539,42 @@ class TheRoute(unittest.TestCase):
             self.assertEqual(body["next"]["checkpoints"], expect["next"], case["name"])
             self.assertEqual({p["tag"]: p["checkpoints"] for p in body["later"]}, expect["later"], case["name"])
 
+    def test_a_shipped_releases_groups_by_tag_time_pass_through_the_shared_table(self):
+        # Tests/fixtures/rituals/release-timeline.json, shippedGroupsByTime: which tags were
+        # cut before a shipped release is read by time, not version (a patch tagged after a
+        # later minor), with version order where tags tie or a date is unreadable. The rule
+        # is the CLI's (tkTestToolkit -Releases runs every case); the route serves the
+        # groups unchanged.
+        fixture = Path(__file__).resolve().parent / "fixtures" / "rituals" / "release-timeline.json"
+        table = json.loads(fixture.read_text("utf-8"))
+        cases = {c["name"]: c for c in table["shippedGroupsByTime"]["cases"]}
+        self.assertEqual(
+            sorted(cases),
+            [
+                "a late patch lists its own cards",
+                "a late patch marked maintenance keeps its own groups",
+                "a patch tagged after a later minor",
+                "a tag spelled with and without its v is one version",
+                "a tag with no readable date falls back to version order",
+                "the next patch on a minor line builds on that minor",
+                "two tags cut at one moment fall back to version order",
+            ],
+        )
+        groups = ("plannedShipped", "carried", "unplanned", "plannedLine")
+        for case in cases.values():
+            answer = _answer()
+            template = answer["tags"][0]
+            answer["tags"] = [{**template, "tag": tag, **want} for tag, want in case["expect"].items()]
+            self.reply = answer
+            body = self.client.get(self.path).json()
+            self.assertEqual({t["tag"]: {k: t[k] for k in groups} for t in body["tags"]}, case["expect"], case["name"])
+        # The release cut after the minor never shows the carry from it; cut at one moment,
+        # version order stands and it does.
+        late = cases["a patch tagged after a later minor"]["expect"]["v1.8.0"]["carried"]
+        self.assertEqual([(c["id"], c["carriedFrom"]) for c in late], [("71", None)])
+        tied = cases["two tags cut at one moment fall back to version order"]["expect"]["v1.8.0"]["carried"]
+        self.assertEqual([(c["id"], c["carriedFrom"]) for c in tied], [("71", "v1.7.1")])
+
     def test_a_shipped_releases_groups_and_reached_milestones_pass_through_the_shared_table(self):
         # Tests/fixtures/rituals/release-timeline.json: a shipped release's cards by what
         # was planned -- planned and shipped, planned and carried forward, shipped without
@@ -927,6 +963,7 @@ class TheRouteWithTheFlagOff(TheRoute):
     test_the_timeline_passes_through_every_case_of_the_shared_table = None
     test_a_verb_that_predates_the_timeline_still_reads_with_none = None
     test_a_shipped_releases_groups_and_reached_milestones_pass_through_the_shared_table = None
+    test_a_shipped_releases_groups_by_tag_time_pass_through_the_shared_table = None
     test_a_verb_that_predates_shipped_groups_still_reads_with_none = None
     test_space_passes_through_and_card_is_filtered_here_not_passed = None
     test_a_read_without_a_card_asks_for_the_whole_read = None

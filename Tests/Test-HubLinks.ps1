@@ -302,7 +302,10 @@ $Snippet
     $outFolder = Join-Path $outDir 'folder'
     New-Item -ItemType Directory -Path $elsewhere, $outFolder -Force | Out-Null
     [System.IO.File]::WriteAllText((Join-Path $elsewhere 'card.prompt.md'), "# Inside the hub`n", $utf8)
+    # A backup copy beside the card carries its name and is not listed by Status or Dashboard.
+    [System.IO.File]::WriteAllText((Join-Path $elsewhere 'card.prompt.md.orig'), "# Inside the hub`n", $utf8)
     [System.IO.File]::WriteAllText((Join-Path $outFolder 'card.prompt.md'), "# Out of the hub`n", $utf8)
+    [System.IO.File]::WriteAllText((Join-Path $outFolder 'card.prompt.md.orig'), "# Out of the hub`n", $utf8)
     foreach ($row in $table.verbs.status) {
         $target = ([string]$row.current).Replace('{base}/out/folder', $outFolder)
         $why = & $replaceCurrent $target
@@ -320,6 +323,7 @@ $Snippet
         }
         $listed = @(@('card.prompt.md') | Where-Object { [regex]::IsMatch($ran.All, "(?m)^\s+$([regex]::Escape($_))\s+modified") })
         Assert-Equal "Dashboard: $($row.case): the cards the board serves" (@($row.cards) -join ',') ($listed -join ',') $ran.All
+        Assert-Equal "Dashboard: $($row.case): a backup copy beside a card is not listed" 'False' ([string]($ran.All.Contains('card.prompt.md.orig'))) $ran.All
         Assert-Equal '  says so by name exactly when the folder leads out' ([string](@($row.cards).Count -eq 0)) ([string](Test-Printed $ran.All "$currentDir is a link that leads out of the hub; not followed.")) $ran.All
     }
 
