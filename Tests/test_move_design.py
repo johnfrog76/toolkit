@@ -30,6 +30,7 @@ from _shortpath import long_path  # noqa: E402
 CONSTS = json.loads((PKG_ROOT / "consts.json").read_text(encoding="utf-8"))
 CLOSED = CONSTS["stamps"]["closed"]
 OUTCOME = CONSTS["stamps"]["outcome"]
+CREATED = CONSTS["stamps"]["created"]
 DOCS = CONSTS["design"]["docsLine"]
 # The spec template's lead section, left as written when the note has no description.
 LEAD_PLACEHOLDER = (
@@ -942,10 +943,10 @@ class TheMoveDesignVerb(unittest.TestCase):
         self.assertIn(f"{OUTCOME} Shipped 2026-11-20\n", text)
         self.assertRegex(text, r" Shipped: shipped as written\.")
 
-    def _bare_outcome_is_filled_in_place(self, rel: str, eol: str, args: str):
+    def _bare_outcome_is_filled_in_place(self, rel: str, eol: str, args: str, after: str = ""):
         path = self.repo / rel
         base = self.read(path).replace("\r\n", "\n").rstrip("\n")
-        self.write(path, (base + f"\n{OUTCOME}\nshipped\n").replace("\n", eol))
+        self.write(path, (base + f"\n{OUTCOME}{after}\nshipped\n").replace("\n", eol))
         _git(self.repo, "add", "-A")
         _git(self.repo, "commit", "-q", "-m", "bare")
         out = self.move(args)
@@ -962,17 +963,59 @@ class TheMoveDesignVerb(unittest.TestCase):
     def test_a_bare_outcome_line_in_a_crlf_note_keeps_its_line_ending(self):
         self._bare_outcome_is_filled_in_place("design/a-second-room.md", "\r\n", "a-second-room -To Archive")
 
-    def test_a_bare_docs_line_is_filled_in_place_and_the_next_line_kept(self):
-        self.write(
-            self.repo / "spec/the-pair.spec.md",
-            self.PAIR_SPEC.replace("Contract.", f"{DOCS}\nSome prose.\n\nContract."),
-        )
+    def test_a_bare_outcome_line_holding_a_non_breaking_space_is_filled_in_place(self):
+        self._bare_outcome_is_filled_in_place("design/board-ideas.md", "\n", "board-ideas -To Archive", "\u00a0")
+
+    def _bare_docs_is_filled_in_place(self, token: str, eol: str):
+        spec = self.PAIR_SPEC.replace("Contract.", f"{token}\nSome prose.\n\nContract.").replace("\n", eol)
+        self.write(self.repo / "spec/the-pair.spec.md", spec)
         self.commit(self.repo)
         out = self.move("cccccccc -To Complete -Doc docs/board.md")
         self.assertIn("X=0", out)
-        spec = self.read(self.repo / "spec/archive/the-pair.spec.md")
-        self.assertEqual(spec.count(DOCS), 1, spec)
-        self.assertIn(f"{DOCS} docs/board.md\nSome prose.\n", spec)
+        raw = self.read(self.repo / "spec/archive/the-pair.spec.md")
+        self.assertEqual(raw.count("Docs:"), 1, raw)
+        self.assertIn(f"{DOCS} docs/board.md{eol}Some prose.{eol}", raw)
+        if eol == "\r\n":
+            self.assertNotIn("\n", raw.replace("\r\n", ""), "a bare LF line in a CRLF spec")
+
+    def test_a_bare_docs_line_is_filled_in_place_and_the_next_line_kept(self):
+        self._bare_docs_is_filled_in_place(DOCS, "\n")
+
+    def test_a_bare_docs_line_in_a_crlf_spec_keeps_its_line_ending(self):
+        self._bare_docs_is_filled_in_place(DOCS, "\r\n")
+
+    def test_a_bare_docs_line_spelled_without_its_space_is_filled_in_place(self):
+        self._bare_docs_is_filled_in_place(">Docs:", "\n")
+
+    def test_a_bare_docs_line_spelled_with_a_tab_is_filled_in_place(self):
+        self._bare_docs_is_filled_in_place(">\tDocs:", "\n")
+
+    def test_a_bare_first_outcome_does_not_hide_a_later_one_that_contradicts_the_move(self):
+        path = self.repo / "design/board-ideas.md"
+        self.write(path, self.read(path).rstrip("\n") + f"\n{OUTCOME}\n{OUTCOME} dropped\n")
+        self.commit(self.repo)
+        sentence = f"design/board-ideas.md already says `{OUTCOME} dropped`, and this move would stamp shipped."
+        self.assert_refused("board-ideas -To Archive", sentence)
+
+    def test_a_bare_closed_line_above_a_date_does_not_date_a_half_completed_move(self):
+        self.write(self.repo / "design/half.md", self.HALF_NOTE)
+        spec = self.HALF_SPEC.replace(f"{CLOSED} 2026-08-15", f"{CLOSED}\n2026-08-15")
+        self.write(self.repo / "spec/archive/half.spec.md", spec)
+        self.commit(self.repo)
+        out = self.move("half -To Complete")
+        self.assertIn("X=0", out)
+        note = self.read(self.repo / "design/archive/half.md")
+        self.assertRegex(note, rf"{re.escape(CLOSED)} {TODAY_RX}\n$")
+        self.assertIn("followed its spec, which has no Closed date.", note)
+
+    def test_a_bare_created_line_above_a_date_does_not_date_the_journey(self):
+        path = self.repo / "design/board-ideas.md"
+        self.write(path, self.read(path).replace(f"{CREATED} 2026-10-01", f"{CREATED}\n2026-10-01"))
+        self.commit(self.repo)
+        out = self.move("board-ideas -To Spec")
+        self.assertIn("X=0", out)
+        note = self.read(path)
+        self.assertRegex(note, r"## Journey\n\n- " + TODAY_RX + r" Design: written as design/board-ideas\.md")
 
     def test_dropping_a_spec_refuses_an_outcome_either_file_already_contradicts(self):
         self.with_outcome("spec/the-pair.spec.md", "shipped")

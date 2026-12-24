@@ -377,7 +377,7 @@ function Add-P20JourneyLine {
         # The first line is the design's birth, dated from **Created:** when the
         # note has one -- added by the first move, so a note tells the whole road.
         $created = $today
-        $cm = [regex]::Match($text, '(?m)^' + [regex]::Escape($createdStamp) + '\s*(\d{4}-\d{2}-\d{2})')
+        $cm = [regex]::Match($text, '(?m)^' + [regex]::Escape($createdStamp) + '[ \t]*(\d{4}-\d{2}-\d{2})')
         if ($cm.Success) { $created = $cm.Groups[1].Value }
         $first = "- $created $stateDesign`: written as $NoteRel in $repoName."
         if ($Thread) { $first += " Thread: $Thread" }
@@ -422,8 +422,10 @@ function Set-P20BareTokenValue {
     # An empty token line reads as absent, so the move fills THAT line in place:
     # `<token>` becomes `<token> <value>`, the line ending and every other line
     # untouched. Returns the new text, or $null when no line carries the bare token.
-    param([string]$Content, [string]$Token, [string]$Value)
-    $m = [regex]::Match($Content, '(?m)^' + [regex]::Escape($Token) + '[ \t]*(?=\r?$)')
+    # -Pattern is the token as a regex (the Docs token is read as `>[ \t]*Docs:`),
+    # and white space after it, a non-breaking space included, is still bare.
+    param([string]$Content, [string]$Token, [string]$Pattern, [string]$Value)
+    $m = [regex]::Match($Content, '(?m)^' + $Pattern + '[^\S\r\n]*(?=\r?$)')
     if (-not $m.Success) { return $null }
     return $Content.Substring(0, $m.Index) + "$Token $Value" + $Content.Substring($m.Index + $m.Length)
 }
@@ -432,7 +434,7 @@ function Add-P20OutcomeLine {
     param([string]$Path, [string]$Word)
     $content = [System.IO.File]::ReadAllText($Path)
     if ((Get-P20StampValue -Text $content -Stamp $outcomeStamp) -ne '') { return }
-    $filled = Set-P20BareTokenValue -Content $content -Token $outcomeStamp -Value $Word
+    $filled = Set-P20BareTokenValue -Content $content -Token $outcomeStamp -Pattern ([regex]::Escape($outcomeStamp)) -Value $Word
     if ($null -ne $filled) { Write-CardText -Path $Path -Content $filled; return }
     $eol = "`n"
     if ($content -match "`r`n") { $eol = "`r`n" }
@@ -450,7 +452,14 @@ function Test-P20OutcomeAgrees {
     # pre-written dated `Shipped` agrees with shipped. No stamp agrees.
     param([string]$FileRel, [string]$Word)
     $text = [System.IO.File]::ReadAllText((& $full $FileRel)) -replace "`r`n", "`n"
-    $value = Get-P20StampValue -Text $text -Stamp $outcomeStamp
+    # The first line that carries a value: a bare first line reads as absent, but a
+    # later line that says something else is still a contradiction.
+    $value = ''
+    $lineRx = '(?m)^' + [regex]::Escape($outcomeStamp) + '[^\S\r\n]*([^\r\n]*?)[^\S\r\n]*\r?$'
+    foreach ($lm in [regex]::Matches($text, $lineRx)) {
+        $v = $lm.Groups[1].Value.Trim()
+        if ($v -ne '') { $value = $v; break }
+    }
     if ($value -eq '') { return }
     $first = ($value -split '\s+')[0].TrimEnd('.', ',', ':', ';')
     if ($first -ieq $Word) { return }
@@ -482,7 +491,7 @@ function Add-P20DocsLine {
     param([string]$Path, [string]$DocPath)
     $current = [System.IO.File]::ReadAllText($Path)
     if ((Get-P20DocsValue -Text ($current -replace "`r`n", "`n")) -ne '') { return }
-    $filled = Set-P20BareTokenValue -Content $current -Token $docsLine -Value $DocPath
+    $filled = Set-P20BareTokenValue -Content $current -Token $docsLine -Pattern ('>[ \t]*' + [regex]::Escape(($docsLine -replace '^>\s*', ''))) -Value $DocPath
     if ($null -ne $filled) { Write-CardText -Path $Path -Content $filled; return }
     Write-CardText -Path $Path -Content (Add-P20DocsLineText -Text $current -DocsLine "$docsLine $DocPath")
 }
@@ -793,7 +802,7 @@ switch ($To) {
                 }
                 Test-P20DocsAgree -FileRel $spec.Path -DocRel ((& $rel $Doc.Trim()).TrimStart('/'))
             }
-            $closedMatch = [regex]::Match($specText, '(?m)^' + [regex]::Escape([string]$consts.stamps.closed) + '\s*(\d{4}-\d{2}-\d{2})')
+            $closedMatch = [regex]::Match($specText, '(?m)^' + [regex]::Escape([string]$consts.stamps.closed) + '[ \t]*(\d{4}-\d{2}-\d{2})')
             $closedDay = ''
             if ($closedMatch.Success) { $closedDay = $closedMatch.Groups[1].Value }
             $noteDest = "$(& $rel ((Split-Path -Leaf $designDir)))/$archiveName/$($note.Name)"
