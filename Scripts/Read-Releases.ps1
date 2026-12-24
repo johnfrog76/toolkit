@@ -14,7 +14,7 @@
 
       - A RELEASE TAG is a local tag named [v]<major>.<minor>.<patch> and nothing
         else (Test-P20ReleaseTag). A prerelease tag (v1.7.0-rc.1) is not a
-        release. Tags are ordered by version, never by date or name.
+        release. Tags are listed by version, never by date or name.
       - A CHECKPOINT is a tag [v]<major>.<minor>.<patch>-rc.<n> (Test-P20CheckpointTag):
         never a release, and never the base the next version counts from, but a
         point inside one. vX.Y.Z-rc.N belongs to X.Y.Z: the release where vX.Y.Z
@@ -74,7 +74,7 @@
     the first release that holds it -- and, where there are checkpoints, the same
     again over the releases and checkpoints together, one per tag -- and one `git rev-list --no-walk
     --ignore-missing` per hundred card hashes to learn which the repository
-    has. So the cost is a process per release, and the lines read are the
+    has. So the cost is a process per release and one `git log`, and the lines read are the
     repository's commits once, not once per release. Every git call goes through
     Invoke-P20TrackerRead (AGENTS.md, "Traps worth knowing"), which the caller
     dot-sources -- and so does every gh call, read-only. Where a drawn plan -- the
