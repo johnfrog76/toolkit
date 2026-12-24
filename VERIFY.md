@@ -1017,10 +1017,11 @@ The rows only a Windows console can prove stay open, and are a
   (`Tests/fixtures/parsers/card-ids.json`: digits of other scripts, a number past the 64-bit range, and the Kelvin sign, the
   dotted and dotless I and the long s in a type prefix, each no id), and `tkArchive 9223372036854775808` answers
   `No card with id '9223372036854775808' in current/ or backlog/.` with exit 2 and no conversion error. Closes #1114.
-  Proved by CI rather than by hand: Verify on 77a2a3ea, the head merged as bf2087fd, where both Windows jobs (PowerShell 7
-  and Windows PowerShell 5.1) passed the Archive suite whole -- every row of "The id rule agrees with the shared table",
-  and `Archive 9223372036854775808` typed as a verb exiting 2 with the stated sentence and no conversion error. A fix
-  whose Windows proof is a suite both Windows jobs run needs no row here; the row stays as the record.
+  Proved by CI rather than by hand: Verify on 77a2a3ea, the run #1183 (merged as bf2087fd) rested on, where both Windows
+  jobs (PowerShell 7 and Windows PowerShell 5.1) passed the Archive suite whole -- every row of "The id rule agrees with
+  the shared table", and `Archive 9223372036854775808` typed as a verb exiting 2 with the stated sentence and no
+  conversion error. A row whose whole check is a suite both Windows jobs run closes at merge on that CI evidence; the
+  row stays as the record.
 - [ ] **The agent's reads on Windows, gh and az.** On the Windows PC, with the agent up and a GitHub Space active,
   `python Tests/test_child_windows.py` passes all three (the Windows CI job runs the same file), then open the Design
   tab and search for `a&b` and for `"quoted"`, and you should see an ordinary result or none, with the tab still
