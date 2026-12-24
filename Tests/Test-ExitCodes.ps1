@@ -451,12 +451,31 @@ $linked = @(
     '## Described Changes', '- The import flow.', ''
 ) -join "`n"
 [System.IO.File]::WriteAllText((Join-Path $prCurrent 'US-119-import-flow.prompt.md'), $linked)
+$legacy = @(
+    '# US-120: Legacy address', '',
+    '**ADO Link:** https://YOUR-ADO-ORG.visualstudio.com/YourProject/_workitems/edit/120', '',
+    '## Branch', 'you/120/legacy', ''
+) -join "`n"
+[System.IO.File]::WriteAllText((Join-Path $prCurrent 'US-120-legacy-address.prompt.md'), $legacy)
+$prose = @(
+    '# US-121: Prose first', '',
+    '- The ADO Link used to read https://acme.visualstudio.com/Legacy/_workitems/edit/9', '',
+    '**ADO Link:** https://dev.azure.com/YOUR-ADO-ORG/YourProject/_workitems/edit/121', '',
+    '## Branch', 'you/121/prose', ''
+) -join "`n"
+[System.IO.File]::WriteAllText((Join-Path $prCurrent 'US-121-prose-first.prompt.md'), $prose)
 $unlinked = @(
     '# Spike-K7M2: A finding', '',
     '**ADO Link:** (not linked)', '',
     '## Branch', 'you/K7M2-a-finding', ''
 ) -join "`n"
 [System.IO.File]::WriteAllText((Join-Path $prCurrent 'Spike-K7M2-a-finding.prompt.md'), $unlinked)
+$orgOnly = @(
+    '# US-122: Org only', '',
+    '**ADO Link:** https://dev.azure.com/YOUR-ADO-ORG/_workitems/edit/122', '',
+    '## Branch', 'you/122/org-only', ''
+) -join "`n"
+[System.IO.File]::WriteAllText((Join-Path $prCurrent 'US-122-org-only.prompt.md'), $orgOnly)
 $prEnv = @{ PROMPTS_ROOT = $prHub }
 $atToolkit = "Set-Location '$($pkgRoot -replace "'", "''")'"
 try {
@@ -467,6 +486,14 @@ try {
     Assert-True "the source branch is the card's ## Branch, not the Toolkit's" ($byId.Output -match 'Branch: you/119/import-flow -> main')
     Assert-True "nothing was guessed" ($byId.Output -notmatch 'first configured project')
     Assert-True "-WhatIf says nothing was done" ($byId.Output -match 'no pull request was opened')
+
+    $legacyRun = Invoke-ChildRun "$tier1Env`n$atToolkit`n${cfgPrefix}NewPR 120 -WhatIf`n'LASTEXITCODE=' + `$LASTEXITCODE`nexit `$LASTEXITCODE" -Environment $prEnv
+    Assert-True "NewPR 120 -WhatIf, a visualstudio.com ADO Link, reads the card's project (got $($legacyRun.ExitCode))" ($legacyRun.ExitCode -eq 0 -and $legacyRun.Output -match 'Repo: YourProject / your-repo')
+    $proseRun = Invoke-ChildRun "$tier1Env`n$atToolkit`n${cfgPrefix}NewPR 121 -WhatIf`n'LASTEXITCODE=' + `$LASTEXITCODE`nexit `$LASTEXITCODE" -Environment $prEnv
+    Assert-True "prose above the footer does not choose the project (got $($proseRun.ExitCode))" ($proseRun.ExitCode -eq 0 -and $proseRun.Output -match 'Repo: YourProject / your-repo' -and $proseRun.Output -notmatch 'Legacy')
+
+    $orgRun = Invoke-ChildRun "$tier1Env`n$atToolkit`n${cfgPrefix}NewPR 122 -WhatIf`n'LASTEXITCODE=' + `$LASTEXITCODE`nexit `$LASTEXITCODE" -Environment $prEnv
+    Assert-True "an org-only ADO Link names no project, so NewPR falls back as it always did (got $($orgRun.ExitCode))" ($orgRun.Output -match 'Error: Could not tell which Azure DevOps project' -and $orgRun.ExitCode -eq 2 -and $orgRun.Output -notmatch 'YOUR-ADO-ORG')
 
     $noLink = Invoke-ChildRun "$tier1Env`n$atToolkit`n${cfgPrefix}NewPR K7M2 -WhatIf`n'LASTEXITCODE=' + `$LASTEXITCODE`nexit `$LASTEXITCODE" -Environment $prEnv
     Assert-True "a card with no ADO Link refuses rather than guessing a project" ($noLink.Output -match 'Error: Could not tell which Azure DevOps project')

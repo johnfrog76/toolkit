@@ -1,0 +1,14 @@
+{
+  "note": "The project a card's ADO Link names: the path segment before _workitems, percent-decoded, a collection segment allowed before it. null where the link is not a work item address. NewPR reads it from the card's `ADO Link:` footer line only, never from prose above it. Asserted by Tests/Test-PullRequest.ps1 (NewPR) and web/src/modules/ado/promptFilters.test.ts (the Project filter).",
+  "rows": [
+    { "why": "the dev.azure.com address",             "url": "https://dev.azure.com/acme/AppX/_workitems/edit/2",                       "project": "AppX" },
+    { "why": "the older visualstudio.com address",    "url": "https://acme.visualstudio.com/AppX/_workitems/edit/5",                    "project": "AppX" },
+    { "why": "a collection before the project",       "url": "https://acme.visualstudio.com/DefaultCollection/App/_workitems/edit/6",   "project": "App" },
+    { "why": "an encoded name with a space",          "url": "https://dev.azure.com/acme/Acme%20Project/_workitems/edit/3",             "project": "Acme Project" },
+    { "why": "an encoded name on visualstudio.com",   "url": "https://acme.visualstudio.com/Acme%20Project/_workitems/edit/9",          "project": "Acme Project" },
+    { "why": "the org's name elsewhere in the link",  "url": "https://dev.azure.com/App/Wallet/_workitems/edit/7",                      "project": "Wallet" },
+    { "why": "no segment before _workitems",           "url": "https://dev.azure.com/_workitems/edit/1",                                "project": null },
+    { "why": "not a work item address",               "url": "https://dev.azure.com/acme",                                              "project": null },
+    { "why": "a GitHub issue",                        "url": "https://github.com/acme/App/issues/8",                                    "project": null }
+  ]
+}
