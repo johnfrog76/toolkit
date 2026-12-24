@@ -1,7 +1,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory = $false, Position = 0)]
-    [int]$Id = 0,
+    [long]$Id = 0,
 
     [Parameter(Mandatory = $false, Position = 1)]
     [string]$Comment = "",
@@ -99,7 +99,7 @@ if ($Id -eq 0) {
         $candidates = @((Get-P20HubFiles -Folder $currentDir -Root (Get-P20HubLinkRoot) -Filter '*.prompt.md').Files |
             ForEach-Object { Get-P20CardId -Name $_.Name -Pattern $idPattern } |
             Where-Object { Test-P20IsWorkItemId $_ } |
-            ForEach-Object { [int]$_ })
+            ForEach-Object { [long]$_ })
         if ($candidates.Count -eq 1) {
             $Id = $candidates[0]
             Write-Host "[*] Auto-detected work item ID $Id from current/" -ForegroundColor DarkGray
