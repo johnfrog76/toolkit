@@ -719,7 +719,7 @@ try {
             $before = & $roundsCard "`n"
             $noReplyLine = & $roundsCard "`n" @('Posted: ')
             foreach ($case in @(
-                    @{ Name = 'an unknown number'; Args = '-Comment 9'; Card = $before; Pattern = 'does not name a comment of thread 777: The card has no Comment 9\.' },
+                    @{ Name = 'an unknown number'; Args = '-Comment 9'; Card = $before; Pattern = 'does not name a comment of thread 777: the card has no Comment 9\.' },
                     @{ Name = "another thread's number"; Args = '-Comment 3'; Card = $before; Pattern = 'belongs to thread 888' },
                     @{ Name = 'zero'; Args = '-Comment 0'; Card = $before; Pattern = '-Comment 0 is not a comment number\.' },
                     @{ Name = 'a negative number'; Args = '-Comment -1'; Card = $before; Pattern = '-Comment -1 is not a comment number\.' },

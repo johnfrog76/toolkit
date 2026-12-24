@@ -260,7 +260,7 @@ $gateOnCard = {
         if ($cardPath -and $commentGiven) {
             $named = Test-P20CardComment -Path $cardPath -ThreadId $CardThread -Comment $Comment
             if ($named.Result -ne 'ok') {
-                $why = if ($named.Result -eq 'otherThread') { "Comment $Comment on the card belongs to thread $($named.Thread), not thread $CardThread." } else { "The card has no Comment $Comment." }
+                $why = if ($named.Result -eq 'otherThread') { "Comment $Comment on the card belongs to thread $($named.Thread), not thread $CardThread." } else { "the card has no Comment $Comment." }
                 $checkFailed = @{ Message = "-Comment $Comment does not name a comment of thread ${CardThread}: $why"; Hint = "Nothing was posted. The comment numbers are the N of '### Comment N (Thread T)' on the card." }
             }
             elseif (-not $named.HasReply) {
