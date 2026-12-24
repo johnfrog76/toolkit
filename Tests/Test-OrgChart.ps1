@@ -787,8 +787,80 @@ try {
         Assert-Equal 'a write that fails: exit 2' '2' $locked.Exit $locked.All
         Assert-True '  says it could not write, and that the file is as it was' ($locked.All.Contains("Could not write $orgPath") -and $locked.All.Contains('the file is as it was')) $locked.All
         Assert-True '  the old file is intact, byte for byte' (Test-SameBytes $before (Get-OrgBytes))
-        Assert-True '  and no temp file is left beside it' (-not (Test-Path -LiteralPath "$orgPath.p20tmp"))
+        Assert-True '  and no temp file is left beside it' (@(Get-ChildItem -LiteralPath $hubDir -Filter '*.p20tmp' -Force).Count -eq 0)
     }
+    # org.json replaced the way a configuration file is: the shared step, refused, retried, unique.
+    $onWin = ([System.Environment]::OSVersion.Platform -eq [System.PlatformID]::Win32NT)
+    $tmpLeft = { @(Get-ChildItem -LiteralPath $hubDir -Filter '*.p20tmp' -Force -ErrorAction SilentlyContinue) }
+    $lockOnOrg = $null; $lockOffOrg = $null
+    if (-not $onWin) {
+        if (Get-Command chflags -ErrorAction SilentlyContinue) {
+            $lockOnOrg = { param($f) & chflags uchg $f }; $lockOffOrg = { param($f) & chflags nouchg $f }
+        }
+        elseif ((Get-Command chattr -ErrorAction SilentlyContinue) -and ((& id -u) -eq '0')) {
+            $lockOnOrg = { param($f) & chattr +i $f }; $lockOffOrg = { param($f) & chattr -i $f }
+        }
+    }
+    if ($lockOnOrg) {
+        $before = Get-OrgBytes
+        & $lockOnOrg $orgPath
+        try { $refused = Invoke-OrgChart "tkStaff -Preset S -Tree refused" }
+        finally { & $lockOffOrg $orgPath }
+        Assert-Equal 'org.json that cannot be replaced: Staff exits 2' '2' $refused.Exit $refused.All
+        Assert-True '  with the shared sentence' ($refused.All -match 'Could not write .*org\.json .*; the file is as it was\.') $refused.All
+        Assert-True '  and the shared hint' ($refused.All.Contains('Close the program that has it open, or check that its folder can be written, then run the same command again.')) $refused.All
+        Assert-True '  org.json is byte-identical' (Test-SameBytes $before (Get-OrgBytes))
+        Assert-True '  and no temp file is left' ((& $tmpLeft).Count -eq 0) ((& $tmpLeft).Name -join ', ')
+    }
+    else { Write-Host "  SKIP  org.json refused while its temp file can be made -- needs chflags (macOS, BSD) or chattr as root" -ForegroundColor Yellow }
+    if ($onWin) {
+        # Read the bytes immediately before the hold: earlier rows wrote this file.
+        $before = Get-OrgBytes
+        $holder = New-Object System.IO.FileStream($orgPath, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::Read)
+        try { $heldRun = Invoke-OrgChart "tkStaff -Preset S -Tree held" }
+        finally { $holder.Dispose() }
+        Assert-Equal 'org.json held open for the whole run: Staff exits 2' '2' $heldRun.Exit $heldRun.All
+        Assert-True '  with the sentence, the file byte-identical and no temp file left' ($heldRun.All -match 'the file is as it was\.' -and (Test-SameBytes $before (Get-OrgBytes)) -and (& $tmpLeft).Count -eq 0) $heldRun.All
+        $heldGo = Join-Path $root 'held.marker'; $releaseMark = Join-Path $root 'go.marker'
+        $holdScript = Join-Path $root 'hold.ps1'
+        [System.IO.File]::WriteAllText($holdScript, @'
+param($Target, $Held, $Go)
+$f = New-Object System.IO.FileStream($Target, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::Read)
+[System.IO.File]::WriteAllText($Held, 'held')
+while (-not (Test-Path -LiteralPath $Go)) { Start-Sleep -Milliseconds 10 }
+Start-Sleep -Milliseconds 250
+$f.Dispose()
+'@, $utf8)
+        $holderArgs = @('-NoProfile', '-NonInteractive', '-File', ('"' + $holdScript + '"'), ('"' + $orgPath + '"'), ('"' + $heldGo + '"'), ('"' + $releaseMark + '"'))
+        $holderProc = Start-Process -FilePath (Get-P20TestHost) -ArgumentList $holderArgs -PassThru -WindowStyle Hidden
+        $briefRun = $null
+        try {
+            $w = 0
+            while (-not (Test-Path -LiteralPath $heldGo) -and $w -lt 200) { Start-Sleep -Milliseconds 50; $w++ }
+            Assert-True 'the second process had org.json open before Staff began' (Test-Path -LiteralPath $heldGo)
+            [System.IO.File]::WriteAllText($releaseMark, 'release')
+            $briefRun = Invoke-OrgChart "tkStaff -Preset S -Tree brief"
+        }
+        finally { if ($holderProc) { $null = $holderProc.WaitForExit(5000) } }
+        Assert-Equal 'org.json held for about 250 ms by another process: Staff waits and the write lands' '0' $briefRun.Exit $briefRun.All
+        Assert-True '  the tree is in the file' ($null -ne (Get-OrgTree (Read-Org) 'brief'))
+        Assert-True '  and no temp file is left' ((& $tmpLeft).Count -eq 0)
+    }
+    else { Write-Host "  SKIP  org.json held open with FileShare.Read, whole run and 250 ms -- a Windows sharing mode; runs on Windows PowerShell 5.1 and 7 there" -ForegroundColor Yellow }
+    # The temp name is unique per write, beside the target.
+    $t1 = New-P20ConfigTempPath -Path $orgPath
+    $t2 = New-P20ConfigTempPath -Path $orgPath
+    Assert-True 'a temp name is unique to each write, so two Staff runs never share one' ($t1 -ne $t2)
+    Assert-True '  and sits beside org.json, named for the process' ((Split-Path -Parent $t1) -eq $hubDir -and $t1.EndsWith('.p20tmp') -and $t1.Contains(".$PID.")) $t1
+    # The reason is the innermost exception's, not the wrapper's.
+    $tempFile = New-P20ConfigTempPath -Path $orgPath
+    [System.IO.File]::WriteAllText($tempFile, 'x')
+    $wrapped = New-Object System.InvalidOperationException 'Exception calling "Move" with "2" argument(s): "wrapped"', (New-Object System.IO.IOException 'the disk said no')
+    $said = ''
+    try { Install-P20TempFile -Temp $tempFile -Path $orgPath -WriteFailure $wrapped } catch { $said = $_.Exception.Message }
+    Assert-True 'a wrapped failure is said by its innermost message' ($said.Contains('(the disk said no)') -and -not $said.Contains('Exception calling')) $said
+    Assert-True '  naming org.json and that the file is as it was' ($said.Contains("Could not write $orgPath") -and $said.Contains('the file is as it was.')) $said
+    Assert-True '  and the temp file is removed' (-not (Test-Path -LiteralPath $tempFile))
     # An older file's tree in use with no stamp is stamped when Staff adds a tree beside it.
     [System.IO.File]::WriteAllText($orgPath, '{"trees":[{"id":"old","title":"Old","positions":[{"id":"root"}]}]}', $utf8)
     $beside = Invoke-OrgChart "tkStaff -Preset S"
