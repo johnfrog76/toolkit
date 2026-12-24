@@ -513,7 +513,9 @@ if (-not $prTitle) {
 $workItemId = $null
 if ($promptContent -match '(?m)^\s*\*{0,2}ADO Link:\*{0,2}\s*(https://\S+)') {
     $adoUrl = $Matches[1]
-    if ($adoUrl -match '/edit/(\d+)' -or $adoUrl -match '/(\d+)/?$') {
+    # A number the id rule does not accept (past the 64-bit range) is no work item:
+    # it falls through to the card's own id, as a link with no number does.
+    if (($adoUrl -match '/edit/(\d+)' -or $adoUrl -match '/(\d+)/?$') -and (Test-P20IsWorkItemId $Matches[1])) {
         $workItemId = [long]$Matches[1]
     }
 }

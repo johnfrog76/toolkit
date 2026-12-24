@@ -342,7 +342,7 @@ if ($link.Success) {
     if (Test-P20UrlOnTracker -Url $linkUrl -OrgUrl $cfg.Org -Projects $cfg.Projects -Kind issue) {
         $linkNum = [regex]::Match($linkUrl, '/edit/(\d+)')
         if (-not $linkNum.Success) { $linkNum = [regex]::Match($linkUrl, '/(\d+)/?$') }
-        if ($linkNum.Success) { $issueId = [long]$linkNum.Groups[1].Value }
+        if ($linkNum.Success -and (Test-P20IsWorkItemId $linkNum.Groups[1].Value)) { $issueId = [long]$linkNum.Groups[1].Value }
     }
 }
 if (-not $issueId -and (Test-P20IsWorkItemId $cardId)) { $issueId = [long]$cardId }
