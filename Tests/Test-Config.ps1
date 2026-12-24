@@ -1813,6 +1813,248 @@ try {
 catch { Assert-True 'the cases ran to the end without a terminating error' $false $_.Exception.Message }
 finally { Remove-Item $p405 -Recurse -Force -ErrorAction SilentlyContinue }
 
+Write-Host "-- A write that cannot replace the file leaves it as it was --" -ForegroundColor Cyan
+$onWindows = ([System.Environment]::OSVersion.Platform -eq [System.PlatformID]::Win32NT)
+$box = New-ConfigSandbox
+# A way to make the replacement itself fail while the temp file can still be created: the
+# target is made immutable. chflags on macOS and the BSDs; chattr on Linux, root only.
+$lockOn = $null
+$lockOff = $null
+$lockOffCmd = ''
+if (-not $onWindows) {
+    if (Get-Command chflags -ErrorAction SilentlyContinue) {
+        $lockOn = { param($f) & chflags uchg $f }
+        $lockOff = { param($f) & chflags nouchg $f }
+        $lockOffCmd = 'chflags nouchg'
+    }
+    elseif ((Get-Command chattr -ErrorAction SilentlyContinue) -and ((& id -u) -eq '0')) {
+        $lockOn = { param($f) & chattr +i $f }
+        $lockOff = { param($f) & chattr -i $f }
+        $lockOffCmd = 'chattr -i'
+    }
+}
+$localFile = $null
+$callDir = $null
+$hubFile = $null
+try {
+    $localFile = Join-Path $box.Pkg 'config.local.json'
+    $left = { @(Get-ChildItem -LiteralPath $box.Pkg -Filter '*.p20tmp' -Force -ErrorAction SilentlyContinue) }
+    $sameBytes = { param($x, $y) [System.Convert]::ToBase64String($x) -eq [System.Convert]::ToBase64String($y) }
+
+    $w1 = Invoke-Config $box @('-Set', 'isDemoDismissed=true')
+    $w2 = Invoke-Config $box @('-Set', 'quietStart=true')
+    Assert-True 'two writes in a row both land' ($w1.ExitCode -eq 0 -and $w2.ExitCode -eq 0) ($w1.Output + $w2.Output)
+    Assert-True 'and leave no temp file beside the target' ((& $left).Count -eq 0) ((& $left).Name -join ', ')
+
+    . (Join-Path $box.Pkg 'Scripts/Write-ConfigJson.ps1')
+    $t1 = New-P20ConfigTempPath -Path $localFile
+    $t2 = New-P20ConfigTempPath -Path $localFile
+    Assert-True 'the temp name is unique per write' ($t1 -ne $t2) "$t1 / $t2"
+    Assert-True 'and sits beside the target, so the replacement stays on one volume' ((Split-Path -Parent $t1) -eq (Split-Path -Parent $localFile) -and $t1.EndsWith('.p20tmp')) $t1
+    Assert-Equal 'the shared failure sentence, for a file that was there' 'Could not write x.json (why); the file is as it was.' (Get-P20WriteFailureSentence -Path 'x.json' -Reason 'why')
+    Assert-Equal 'and for a file that was not' 'Could not write x.json (why); there is still no file.' (Get-P20WriteFailureSentence -Path 'x.json' -Reason 'why' -Existed $false)
+    $policy = Get-P20ConfigReplacePolicy
+    Assert-True 'the replacement policy is a function: a short, growing list of waits' (@($policy.WaitsMs).Count -ge 3 -and @($policy.WaitsMs)[0] -lt @($policy.WaitsMs)[-1] -and (@($policy.WaitsMs) | Measure-Object -Sum).Sum -lt 2000) (@($policy.WaitsMs) -join ',')
+
+    # A script that dot-sources the writer and a CHILD script that calls it do not share
+    # script scope: the writer must not read a script variable of the file that defined it.
+    $callDir = Join-Path $box.Root 'callers'
+    New-Item -ItemType Directory -Path $callDir -Force | Out-Null
+    $childTarget = Join-Path $callDir 'child-target.json'
+    [System.IO.File]::WriteAllText($childTarget, '{"v": 0}')
+    $childScript = Join-Path $callDir 'child.ps1'
+    [System.IO.File]::WriteAllText($childScript, 'param($f) Write-ConfigJson -Path $f -Value ([pscustomobject]@{ v = 2; nested = [pscustomobject]@{ k = 1 } })')
+    & $childScript $childTarget
+    $childText = [System.IO.File]::ReadAllText($childTarget)
+    Assert-True 'a child script that calls the writer a parent dot-sourced writes the file' ($childText -match '"v": 2') $childText
+    Assert-True 'in the one format: two-space indent, nested one level further, LF' ($childText -eq ("{`n  `"v`": 2,`n  `"nested`": {`n    `"k`": 1`n  }`n}`n")) $childText
+    Assert-True 'and leaves no temp file' (@(Get-ChildItem -LiteralPath $callDir -Filter '*.p20tmp' -Force).Count -eq 0)
+
+    $beforeBytes = [System.IO.File]::ReadAllBytes($localFile)
+    if (-not $onWindows -and (Get-Command chmod -ErrorAction SilentlyContinue) -and (& id -u) -ne '0') {
+        & chmod '555' $box.Pkg
+        try { $refused = Invoke-Config $box @('-Set', 'isDemoDismissed=false') }
+        finally { & chmod '755' $box.Pkg }
+        $afterBytes = [System.IO.File]::ReadAllBytes($localFile)
+        Assert-Equal 'a write the folder will not take exits 2' 2 $refused.ExitCode
+        Assert-True 'and states it, and that the file is as it was' ($refused.Output -match 'Could not write .*config\.local\.json .*; the file is as it was\.') $refused.Output
+        Assert-True 'the reason is the cause, not the name of the call that failed' ($refused.Output -notmatch 'Exception calling') $refused.Output
+        Assert-True 'the target is byte-identical' (& $sameBytes $beforeBytes $afterBytes)
+        Assert-True 'and no temp file is left' ((& $left).Count -eq 0) ((& $left).Name -join ', ')
+    }
+    else { Write-Host '  SKIP  a folder that refuses the temp file -- needs POSIX permissions and a non-root user' -ForegroundColor DarkYellow }
+
+    if ($lockOn) {
+        # The temp file is created, then the replacement is refused every time: the retry runs
+        # out and the writer states it.
+        & $lockOn $localFile
+        try {
+            $locked = Invoke-Config $box @('-Set', 'isDemoDismissed=false')
+            $afterLocked = [System.IO.File]::ReadAllBytes($localFile)
+        }
+        finally { & $lockOff $localFile }
+        Assert-Equal 'a target whose replacement is refused every time: exits 2' 2 $locked.ExitCode
+        Assert-True 'with the stated sentence' ($locked.Output -match 'Could not write .*config\.local\.json .*; the file is as it was\.') $locked.Output
+        Assert-True 'the target is byte-identical' (& $sameBytes $beforeBytes $afterLocked)
+        Assert-True 'and no temp file is left' ((& $left).Count -eq 0) ((& $left).Name -join ', ')
+
+        # A refusal that lifts partway through the retry lands.
+        $briefTarget = Join-Path $callDir 'brief-target.json'
+        [System.IO.File]::WriteAllText($briefTarget, '{"v": 0}')
+        & $lockOn $briefTarget
+        $releaser = $null
+        $briefText = ''
+        $briefMs = 0
+        try {
+            $releaseScript = Join-Path $callDir 'release.sh'
+            [System.IO.File]::WriteAllText($releaseScript, "sleep 0.3`n$lockOffCmd '$briefTarget'`n")
+            $releaser = Start-Process -FilePath '/bin/sh' -ArgumentList @($releaseScript) -PassThru
+            $clock = [System.Diagnostics.Stopwatch]::StartNew()
+            & {
+                # Known waits, so the row proves a retry happened: 100 ms, 100, then 400.
+                function Get-P20ConfigReplacePolicy { return @{ WaitsMs = @(100, 100, 400) } }
+                Write-ConfigJson -Path $briefTarget -Value ([pscustomobject]@{ v = 3 })
+            }
+            $briefMs = $clock.ElapsedMilliseconds
+            $briefText = [System.IO.File]::ReadAllText($briefTarget)
+        }
+        catch { $briefText = 'THREW: ' + $_.Exception.Message }
+        finally {
+            if ($releaser) { $null = $releaser.WaitForExit(5000) }
+            & $lockOff $briefTarget
+        }
+        Assert-True 'a refusal that lifts after 300 ms: the writer waits and the write lands' ($briefText -match '"v": 3') $briefText
+        Assert-True 'and it took the retries to get there, not the first attempt' ($briefMs -ge 200) "$briefMs ms"
+        Assert-True 'and leaves no temp file' (@(Get-ChildItem -LiteralPath $callDir -Filter '*.p20tmp' -Force).Count -eq 0)
+    }
+    else { Write-Host '  SKIP  a replacement refused while the temp file can be made -- needs chflags (macOS, BSD) or chattr as root' -ForegroundColor DarkYellow }
+
+    # A temp write that fails part way (a full disk) must not put what it wrote in place.
+    $partialDir = Join-Path $callDir 'partial'
+    New-Item -ItemType Directory -Path $partialDir -Force | Out-Null
+    $partialTarget = Join-Path $partialDir 'config.local.json'
+    $script:partialSaid = ''
+    & {
+        function Write-CardText { param($Path, $Content, [switch]$New) [System.IO.File]::WriteAllText($Path, $Content.Substring(0, 5)); throw [System.IO.IOException]::new('No space left on device') }
+        try { Write-ConfigJson -Path $partialTarget -Value ([pscustomobject]@{ a = 1; b = 2 }); $script:partialSaid = 'RETURNED OK' }
+        catch { $script:partialSaid = $_.Exception.Message }
+    }
+    Assert-True 'a first write whose temp file is cut short states it and says there is still no file' ($script:partialSaid -match 'No space left on device' -and $script:partialSaid -match 'there is still no file\.$') $script:partialSaid
+    Assert-True 'creates no target, whole or in part' (-not (Test-Path -LiteralPath $partialTarget))
+    Assert-True 'and leaves no temp file' (@(Get-ChildItem -LiteralPath $partialDir -Force).Count -eq 0)
+
+    # A temp file of the wrong length is never put in place, even when the writer returned.
+    $shortTarget = Join-Path $partialDir 'short.json'
+    [System.IO.File]::WriteAllText($shortTarget, '{"v": 0}')
+    $script:shortSaid = ''
+    & {
+        function Write-CardText { param($Path, $Content, [switch]$New) [System.IO.File]::WriteAllText($Path, $Content.Substring(0, 5)) }
+        try { Write-ConfigJson -Path $shortTarget -Value ([pscustomobject]@{ a = 1; b = 2 }); $script:shortSaid = 'RETURNED OK' }
+        catch { $script:shortSaid = $_.Exception.Message }
+    }
+    Assert-True 'a temp file that returned short is refused, not moved into place' ($script:shortSaid -match 'Could not write ' -and $script:shortSaid -ne 'RETURNED OK') $script:shortSaid
+    Assert-Equal 'and the target is as it was' '{"v": 0}' ([System.IO.File]::ReadAllText($shortTarget))
+    Assert-True 'with no temp file left' (@(Get-ChildItem -LiteralPath $partialDir -Filter '*.p20tmp' -Force).Count -eq 0)
+
+    # Two files in one call: the second cannot be written, the first already was.
+    Set-HubRoot $box
+    [void](Invoke-Config $box @('-Set', 'spaces.fx.name=Fixture Space', '-Hub'))
+    $hubFile = Join-Path $box.Hub 'hub.json'
+    $hubBefore = [System.IO.File]::ReadAllBytes($hubFile)
+    $localBefore = [System.IO.File]::ReadAllBytes($localFile)
+    $lockHubDir = (-not $lockOn) -and (-not $onWindows) -and (Get-Command chmod -ErrorAction SilentlyContinue) -and ((& id -u) -ne '0')
+    if ($lockOn -or $lockHubDir) {
+        if ($lockOn) { & $lockOn $hubFile } else { & chmod '555' $box.Hub }
+        try { $two = Invoke-Config $box @('-Set', '{"isDemoDismissed": false, "spaces.fx.name": "Changed"}') }
+        finally { if ($lockOn) { & $lockOff $hubFile } else { & chmod '755' $box.Hub } }
+        Assert-Equal 'a call that changes two files, the second refused: exits 2' 2 $two.ExitCode
+        Assert-True 'saying it could not write hub.json, and that config.local.json was already written' ($two.Output -match 'Could not write .*hub\.json .*; the file is as it was\.' -and $two.Output -match 'config\.local\.json was already written\.') $two.Output
+        Assert-True 'with the shared hint' ($two.Output -match 'Close the program that has it open, or check that its folder can be written, then run the same command again\.') $two.Output
+        Assert-True 'the refused file is byte-identical' (& $sameBytes $hubBefore ([System.IO.File]::ReadAllBytes($hubFile)))
+        Assert-True 'and the first one carries the change' (-not (& $sameBytes $localBefore ([System.IO.File]::ReadAllBytes($localFile))))
+    }
+    else { Write-Host '  SKIP  a two-file Config -Set whose second file is refused -- needs chflags, chattr as root, or POSIX permissions as a non-root user' -ForegroundColor DarkYellow }
+
+    # Log -Ack states its refusal the same way.
+    $ackScript = Join-Path $box.Pkg 'Scripts/Get-ToolkitLog.ps1'
+    $ackBefore = [System.IO.File]::ReadAllBytes($localFile)
+    if ($lockOn -or $lockHubDir) {
+        if ($lockOn) { & $lockOn $localFile } else { & chmod '555' $box.Pkg }
+        try {
+            $ackCmd = "& '" + ($ackScript -replace "'", "''") + "' -Ack; exit `$LASTEXITCODE"
+            $ackOut = & (Get-P20TestHost) -NoProfile -NonInteractive -EncodedCommand ([Convert]::ToBase64String([System.Text.Encoding]::Unicode.GetBytes($ackCmd))) 2>&1 | Out-String
+            $ackCode = $LASTEXITCODE
+        }
+        finally { if ($lockOn) { & $lockOff $localFile } else { & chmod '755' $box.Pkg } }
+        Assert-Equal 'Log -Ack with its file refused: exits 2' 2 $ackCode
+        Assert-True 'with the sentence and the hint' ($ackOut -match 'Could not write .*config\.local\.json .*; the file is as it was\.' -and $ackOut -match 'run the same command again\.') $ackOut
+        Assert-True 'and the file byte-identical' (& $sameBytes $ackBefore ([System.IO.File]::ReadAllBytes($localFile)))
+    }
+    else { Write-Host '  SKIP  Log -Ack with its file refused -- needs chflags, chattr as root, or POSIX permissions as a non-root user' -ForegroundColor DarkYellow }
+
+    if ($onWindows) {
+        # Held for the whole run: every attempt fails, so the refusal is the one deterministic outcome.
+        # The rows above wrote this file again (the hub root), so its bytes are read here, just before the hold.
+        $heldBefore = [System.IO.File]::ReadAllBytes($localFile)
+        $holder = New-Object System.IO.FileStream($localFile, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::Read)
+        try { $held = Invoke-Config $box @('-Set', 'isDemoDismissed=false') }
+        finally { $holder.Dispose() }
+        $afterHeld = [System.IO.File]::ReadAllBytes($localFile)
+        Assert-Equal 'a target held open with FileShare.Read for the whole run: exits 2' 2 $held.ExitCode
+        Assert-True 'with the stated sentence, the target byte-identical and no temp file left' ($held.Output -match 'the file is as it was\.' -and (& $sameBytes $heldBefore $afterHeld) -and (& $left).Count -eq 0) $held.Output
+        $again = Invoke-Config $box @('-Set', 'isDemoDismissed=false')
+        Assert-Equal 'once the hold is gone the write lands' 0 $again.ExitCode
+
+        # Held briefly by a second process: the writer waits and the write lands.
+        $briefTarget = Join-Path $callDir 'brief-held.json'
+        [System.IO.File]::WriteAllText($briefTarget, '{"v": 0}')
+        $held1 = Join-Path $callDir 'held.marker'
+        $go = Join-Path $callDir 'go.marker'
+        $holderScript = Join-Path $callDir 'hold.ps1'
+        [System.IO.File]::WriteAllText($holderScript, @'
+param($Target, $Held, $Go)
+$f = New-Object System.IO.FileStream($Target, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::Read)
+[System.IO.File]::WriteAllText($Held, 'held')
+while (-not (Test-Path -LiteralPath $Go)) { Start-Sleep -Milliseconds 10 }
+Start-Sleep -Milliseconds 250
+$f.Dispose()
+'@)
+        $hostPath = Get-P20TestHost
+        $holderArgs = @('-NoProfile', '-NonInteractive', '-File', ('"' + $holderScript + '"'), ('"' + $briefTarget + '"'), ('"' + $held1 + '"'), ('"' + $go + '"'))
+        $holderProc = Start-Process -FilePath $hostPath -ArgumentList $holderArgs -PassThru -WindowStyle Hidden
+        $briefText = ''
+        $briefMs = 0
+        $holderOpened = $false
+        try {
+            $wait = 0
+            while (-not (Test-Path -LiteralPath $held1) -and $wait -lt 200) { Start-Sleep -Milliseconds 50; $wait++ }
+            $holderOpened = (Test-Path -LiteralPath $held1)
+            if ($holderOpened) {
+                [System.IO.File]::WriteAllText($go, 'release')
+                $clock = [System.Diagnostics.Stopwatch]::StartNew()
+                try { Write-ConfigJson -Path $briefTarget -Value ([pscustomobject]@{ v = 3 }); $briefText = [System.IO.File]::ReadAllText($briefTarget) }
+                catch { $briefText = 'THREW: ' + $_.Exception.Message }
+                $briefMs = $clock.ElapsedMilliseconds
+            }
+        }
+        finally { if ($holderProc) { $null = $holderProc.WaitForExit(5000) } }
+        Assert-True 'the second process had the file open before the write began' $holderOpened
+        Assert-True 'and the write took at least 150 ms, so a retry happened' ($briefMs -ge 150) "$briefMs ms"
+        Assert-True 'a target held with FileShare.Read for about 250 ms by another process: the writer waits and the write lands' ($briefText -match '"v": 3') $briefText
+        Assert-True 'and leaves no temp file' (@(Get-ChildItem -LiteralPath $callDir -Filter '*.p20tmp' -Force).Count -eq 0)
+    }
+    else { Write-Host '  SKIP  a target held open with FileShare.Read -- a Windows sharing mode; runs on Windows PowerShell 5.1 and 7 there' -ForegroundColor DarkYellow }
+}
+catch { Assert-True 'the write-failure cases ran to the end without a terminating error' $false $_.Exception.Message }
+finally {
+    if ($lockOff -and $localFile) { try { & $lockOff $localFile } catch { $null = $_ } }
+    if ($lockOff -and $hubFile) { try { & $lockOff $hubFile } catch { $null = $_ } }
+    if (-not $onWindows -and (Get-Command chmod -ErrorAction SilentlyContinue)) { & chmod '755' $box.Hub }
+    if (-not $onWindows -and (Get-Command chmod -ErrorAction SilentlyContinue)) { & chmod '755' $box.Pkg }
+    if ($lockOff -and $callDir) { Get-ChildItem -LiteralPath $callDir -File -ErrorAction SilentlyContinue | ForEach-Object { try { & $lockOff $_.FullName } catch { $null = $_ } } }
+    Remove-Item $box.Root -Recurse -Force -ErrorAction SilentlyContinue
+}
+
 Write-Host "-- No row reached a tracker --" -ForegroundColor Cyan
 $reached = @(Get-P20TrackerStubCalls $script:trackerStubs)
 Assert-True 'no child of this suite called az or gh past its own stubs' ($reached.Count -eq 0) ($reached -join ' | ')

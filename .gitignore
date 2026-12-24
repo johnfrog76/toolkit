@@ -24,6 +24,8 @@ Desktop.ini
 
 # Scratch
 *.tmp
+# A config write that was cut short leaves its temp file beside the target
+*.p20tmp
 *~
 
 # Python bytecode

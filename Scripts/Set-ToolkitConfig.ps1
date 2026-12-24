@@ -1111,8 +1111,20 @@ if ($changes.Count -eq 0) {
 # comes out saying the new name where the old one stood. The keys a person
 # TYPES (`spaces.<slug>.status`, `activeOrg`) are the verb's vocabulary and
 # stay until stage 3 renames it.
-if ($touchLocal) { Write-ConfigJson -Path $localPath -Value $pendingLocal }
-if ($touchHub) { Write-ConfigJson -Path $hubPath -Value $pendingHub }
+# A write that cannot replace its file throws the stated sentence; it is a refusal, and the
+# file it names is as it was. The two files are written one after the other, so when the
+# second fails the first has already landed, and the refusal says so.
+$landedPaths = @()
+try {
+    if ($touchLocal) { Write-ConfigJson -Path $localPath -Value $pendingLocal; $landedPaths += $localPath }
+    if ($touchHub) { Write-ConfigJson -Path $hubPath -Value $pendingHub; $landedPaths += $hubPath }
+}
+catch {
+    $refusal = $_.Exception.Message
+    if ($landedPaths.Count -gt 0) { $refusal = "$refusal $($landedPaths -join ', ') was already written." }
+    Write-CliError -Message $refusal -Hint (Get-P20WriteRefusalHint)
+    exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
+}
 
 Write-Host ''
 foreach ($change in $changes) {
