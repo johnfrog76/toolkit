@@ -114,6 +114,24 @@ migration.
 | `**Outcome:** shipped` or `dropped` | the move verb, on a note archived WITHOUT a spec, and `dropped` on both files of a dropped spec (`consts.json` `stamps.outcome`, `design.outcomes`); a line already there is kept, and a move whose word differs from it is refused | a fact, read only on an Archived design: a deck design that shipped as written, or an idea that never made it. Any other word, or none, reads as plain Archived |
 | `## Journey` | the move verb, one dated line per move (L3, D-DL18) | nothing -- a record a person reads, never state |
 
+**A token's value is the rest of its own line.** `**Closed:**`, `**Outcome:**` and `> Docs:` are each read
+from what follows the token on the SAME line, trimmed (a trailing carriage return is not a value). A token
+with nothing after it, or only spaces and tabs, reads as no value: it never takes the next line's text, so a
+bare `**Outcome:**` above a line reading `shipped` is plain Archived, and an empty `> Docs:` above prose names
+no document. The first matching line counts, and the three differ in what matches: a `**Closed:**` or `**Outcome:**` line
+that is bare still matches, so it is the line read and a later one is ignored, while an empty `> Docs:` line
+does not match at all, so a later `> Docs:` line that names a path is found. A path is trimmed of any
+trailing white space, a non-breaking space included, in both readers. For `**Outcome:**` and `> Docs:` the move
+verb reads it the same way: a bare one already in a file (white space after it, a non-breaking space included, is
+bare; `>Docs:` and `>` tab `Docs:` are the Docs token too) counts as no line, so `MoveDesign` agrees with it, and
+writes the value ON THAT SAME LINE (`**Outcome:** shipped`, `> Docs: docs/x.md`) rather than adding a second one,
+keeping the file's line ending and leaving the text on the next line exactly as it was. A bare first
+`**Outcome:**` does not hide a later one that says another word: the move is refused, naming that later line.
+The date the move reads from a `**Closed:**` (a half-completed design) or `**Created:**` line is likewise only
+what follows it on its own line. Both readers hold it to the rows of `Tests/fixtures/design/states.json`, in both line endings.
+The agent keeps parsed rows on disk by blob sha under a versioned name (`DESIGN_ROWS`, `agent/ado/design.py`),
+raised whenever the parse changes so every file is read again.
+
 ### How the title is read
 
 A note's or a spec's title -- what the list, the drawer and the reading room show it as -- is read from
