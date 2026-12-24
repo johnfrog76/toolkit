@@ -665,6 +665,10 @@ to `main` therefore has the group of its own commit (`github.sha`): no run on `m
 place, and each merge gets a finished result. A pull request keeps one group per pull request and still cancels its
 run in progress, since only its newest head matters, and a scheduled run keeps its own group.
 
+A run cancelled because a newer run replaced it reports its `Verify` as skipped, not failed: the `verify` job runs
+on `!cancelled()`, so the checks list carries the replacement's answer alone. A job that fails, times out or is
+cancelled inside a run that was not itself cancelled still fails `Verify`.
+
 **The landing page's deploy.** `.github/workflows/pages.yml` is a second workflow, run on every push to
 `main` and from the Actions tab's button. One job builds the page (`npm ci`, then `npm run build:landing` in `web/`)
 with `contents: read`, and uploads `web/dist/landing`; a second deploys it with the GitHub Pages action,

@@ -286,8 +286,9 @@ Assert-True 'the contract job runs the markdown lint, after its own npm ci, when
     (($jContract -match "(?m)^\s+run: npm run lint:md\s*$") -and ($jContract -match "(?m)^\s+run: npm ci\s*$") -and ($jContract -match "needs\.changes\.outputs\.web != 'true' && steps\.npm\.outcome == 'success'"))
 
 # The one check that sums the run up: every job behind it, always run, each needed job held to success.
-Assert-True 'the verify job is named Verify, needs every Ubuntu job and ps51, and runs always, but not on the schedule' `
-    (($jVerify -match '(?m)^\s+name: Verify\s*$') -and ($jVerify -match '(?m)^\s+needs: \[changes, cli, agent, web, browser, contract, ps51\]\s*$') -and ($jVerify -match "(?m)^\s+if: \`$\{\{ always\(\) && github\.event_name != 'schedule' \}\}\s*$"))
+Assert-True 'the verify job is named Verify, needs every Ubuntu job and ps51, and runs whatever they ended as, but not on the schedule and not in a run that was itself cancelled' `
+    (($jVerify -match '(?m)^\s+name: Verify\s*$') -and ($jVerify -match '(?m)^\s+needs: \[changes, cli, agent, web, browser, contract, ps51\]\s*$') -and ($jVerify -match "(?m)^\s+if: \`$\{\{ !cancelled\(\) && github\.event_name != 'schedule' \}\}\s*$"))
+Assert-True 'the verify job never asks always(), which would run it in a run a newer one replaced, and fail it there' ($jVerify -notmatch 'always\(\)')
 Assert-True 'the verify job reads the filter''s answer and every job''s result' `
     (($jVerify -match 'needs\.changes\.result') -and (@('cli', 'agent', 'web', 'browser', 'contract' | Where-Object { ($jVerify -notmatch ("needs\.changes\.outputs\." + $_ + " \}\}")) -or ($jVerify -notmatch ("needs\." + $_ + "\.result")) }).Count -eq 0))
 Assert-True 'the verify job reads ps51''s result and holds it in the same loop as the Ubuntu jobs' `
