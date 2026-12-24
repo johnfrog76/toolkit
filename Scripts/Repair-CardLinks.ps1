@@ -171,7 +171,7 @@ function Get-P20ArchiveFolderFor {
     <#
         The archive/ that belongs with the folder a card is in: the folder itself
         when the card is already in an archive, else its sibling. The same hop
-        Get-NextLocalId makes.
+        New-P20CardId's callers make to find the folders an id must not collide with.
     #>
     param([Parameter(Mandatory = $true)][string]$CardDirectory)
     $archiveName = (Get-P20Consts).folders.archive
