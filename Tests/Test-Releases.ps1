@@ -1261,11 +1261,17 @@ try {
     # A tag is @(name, the commit it points at, 'light' or 'note'); want is each commit's first release.
     $firstRows = @(
         @{ name = 'a patch tagged after a later minor on a straight history'; commits = 'a', 'b', 'c'
-           tags = @(@('v1.7.0', 'a', 'light'), @('v1.8.0', 'b', 'light'), @('v1.7.1', 'c', 'light')); want = 'a=v1.7.0,b=v1.8.0,c=v1.7.1' },
+           tags = @(@('v1.7.0', 'a', 'light'), @('v1.8.0', 'b', 'light'), @('v1.7.1', 'c', 'light')); want = 'a=v1.7.0,b=v1.8.0,c=v1.7.1'
+           cards = @(@('b', 'v1.8.0'), @('a', 'b', 'v1.8.0'), @('b', 'c', 'v1.7.1')) },
         @{ name = 'the same history with the minor annotated and the patch lightweight'; commits = 'a', 'b', 'c'
            tags = @(@('v1.7.0', 'a', 'light'), @('v1.8.0', 'b', 'note'), @('v1.7.1', 'c', 'light')); want = 'a=v1.7.0,b=v1.8.0,c=v1.7.1' },
         @{ name = 'a patch cut on a branch from the earlier minor'; commits = 'a', 'b'; branch = @('a', 'p')
            tags = @(@('v1.7.0', 'a', 'light'), @('v1.8.0', 'b', 'light'), @('v1.7.1', 'p', 'light')); want = 'a=v1.7.0,b=v1.8.0,p=v1.7.1' },
+        @{ name = 'a maintenance branch longer than the line it left: neither tag reaches the other, the shared commit goes to the lower version'; commits = 'a', 'x'; branch = @('x', 'f1', 'f2', 'f3'); mainAfter = @('m1')
+           tags = @(@('v1.9.0', 'a', 'light'), @('v1.9.1', 'f3', 'light'), @('v2.0.0', 'm1', 'light')); want = 'a=v1.9.0,f1=v1.9.1,f2=v1.9.1,f3=v1.9.1,m1=v2.0.0,x=v1.9.1'
+           cards = @(@('x', 'v1.9.1'), @('x', 'f1', 'v1.9.1'), @('x', 'm1', 'v2.0.0')) },
+        @{ name = 'two branches off one commit, neither reaching the other, sharing it'; commits = 'a', 'x'; branch = @('x', 'f1'); mainAfter = @('m1')
+           tags = @(@('v1.1.0', 'm1', 'light'), @('v1.0.5', 'f1', 'light'), @('v1.0.0', 'a', 'light')); want = 'a=v1.0.0,f1=v1.0.5,m1=v1.1.0,x=v1.0.5' },
         @{ name = 'two tags on one commit: the lower version holds it'; commits = 'a', 'b'
            tags = @(@('v1.1.0', 'b', 'light'), @('v1.0.0', 'a', 'light'), @('v1.0.1', 'a', 'note')); want = 'a=v1.0.0,b=v1.1.0' },
         @{ name = 'tags on one commit, the higher version made first'; commits = 'a'
@@ -1281,8 +1287,10 @@ try {
         foreach ($cn in @($fr.commits)) { $fh[$cn] = Add-Commit $fc $cn }
         if ($fr.branch) {
             $null = Invoke-P20TestGit '-C' $fc 'checkout' '-q' '-b' 'maint' $fh[[string]$fr.branch[0]]
-            $fh[[string]$fr.branch[1]] = Add-Commit $fc ([string]$fr.branch[1])
+            foreach ($bn in @($fr.branch | Select-Object -Skip 1)) { $fh[[string]$bn] = Add-Commit $fc ([string]$bn) }
+            $null = Invoke-P20TestGit '-C' $fc 'checkout' '-q' 'main'
         }
+        foreach ($mn in @($fr.mainAfter)) { if ($mn) { $fh[[string]$mn] = Add-Commit $fc ([string]$mn) } }
         foreach ($tg in @($fr.tags)) {
             if ($tg[2] -ceq 'note') { $null = Invoke-P20TestGit '-C' $fc 'tag' '-a' '-m' $tg[0] $tg[0] $fh[$tg[1]] }
             else { $null = Invoke-P20TestGit '-C' $fc 'tag' $tg[0] $fh[$tg[1]] }
@@ -1296,6 +1304,18 @@ try {
             $fGot += ($cn + '=' + $(if ($hit) { [string]$fRead[$hit] } else { 'none' }))
         }
         Assert-True "first in: $($fr.name)" (($fGot -join ',') -ceq [string]$fr.want) "got $($fGot -join ',') want $($fr.want)"
+        # A card of several commits: the latest of its hashes' earliest releases, in the same order the map was
+        # built in -- so the release it names holds every one of its commits (a tag reaches a commit it names).
+        foreach ($cc in @($fr.cards | Where-Object { $_ })) {
+            $cNames = @($cc | Select-Object -First ($cc.Count - 1))
+            $cWant = [string]$cc[$cc.Count - 1]
+            $cPick = Get-P20CardRelease -Squash @() -Bullets @($cNames | ForEach-Object { $fh[$_] }) -Known $fKnown -FirstIn $fRead -Tags $fTags
+            Assert-True "first in: $($fr.name): a card holding $($cNames -join '+') reads $cWant" ([string]$cPick.tag -ceq $cWant) "got '$($cPick.tag)'"
+            $holds = @((Invoke-P20TestGit '-C' $fc 'rev-list' ('refs/tags/' + [string]$cPick.tag)).Out | ForEach-Object { "$_".Trim() })
+            $allHeld = $true
+            foreach ($cn in $cNames) { if (-not (@($holds | Where-Object { $_.StartsWith([string]$fh[$cn]) }).Count)) { $allHeld = $false } }
+            Assert-True "first in: $($fr.name): the release of $($cNames -join '+') holds every one of its commits" $allHeld "$($cPick.tag) lacks one"
+        }
         # The card's line: Get-P20CardRelease over the same read, the latest of its hashes' earliest releases.
         foreach ($cn in @($fh.Keys)) {
             $wantTag = [regex]::Match(",$($fr.want),", ",$cn=([^,]*),").Groups[1].Value
