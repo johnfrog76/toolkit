@@ -656,6 +656,14 @@ try {
     Assert-True 'and the reader reads what Route wrote' ((Get-P20CardAssigned -Content ([System.IO.File]::ReadAllText($cardLf))) -ceq 'me')
     $r = Invoke-Verb 'tkRoute K7M2 -Assign me'
     Assert-True 'again: nothing written, said once' ($r.Exit -eq '0' -and $r.Inner -match 'already says' -and [System.IO.File]::ReadAllText($cardLf) -ceq $want) $r.All
+    # A card kept under another name is routed like any other: the verb reads every card file.
+    $cardTxt = Join-Path $hub 'widgets/current/TaskT7QD-kept-as-text.txt'
+    [System.IO.File]::WriteAllText($cardTxt, "# Task T7QD: Kept as text`n`n---`n`n**Created:** 2026-10-17`n", $utf8)
+    foreach ($suffix in '.orig', '~') { [System.IO.File]::WriteAllText($cardTxt + $suffix, "# Task T7QD: Backup`n`n---`n`n**Created:** 2026-10-17`n", $utf8) }
+    $r = Invoke-Verb 'tkRoute T7QD -Assign me'
+    Assert-True 'a .txt card: -Assign me writes **Assigned:** me into it, exit 0' ($r.Exit -eq '0' -and (Get-P20CardAssigned -Content ([System.IO.File]::ReadAllText($cardTxt))) -ceq 'me') ($r.All + "`n" + [System.IO.File]::ReadAllText($cardTxt))
+    Assert-True 'with a .orig and a ~ copy beside it, Route did not touch either and did not refuse as ambiguous' ($r.Exit -eq '0' -and $r.All -notmatch '(?i)ambiguous|more than one' -and -not ([System.IO.File]::ReadAllText($cardTxt + '.orig') -match 'Assigned') -and -not ([System.IO.File]::ReadAllText($cardTxt + '~') -match 'Assigned')) $r.All
+    Remove-Item -LiteralPath $cardTxt, ($cardTxt + '.orig'), ($cardTxt + '~') -Force
     # A size is the model that works the card (#466): the **Agent:** line, with the
     # size's current id from the model map; the **Assigned:** line is left as it is.
     $r = Invoke-Verb 'tkRoute K7M2 -Assign SONNET -WhatIf'

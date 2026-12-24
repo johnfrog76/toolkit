@@ -296,9 +296,9 @@ function Get-P20SpaceOpenCards {
     foreach ($name in @([string]$c.folders.current, [string]$c.folders.backlog)) {
         $dir = Join-Path $SpaceDir $name
         if (-not (Test-Path -LiteralPath $dir)) { continue }
-        foreach ($f in @((Get-P20HubFiles -Folder $dir -Root (Get-P20HubLinkRoot) -Filter '*.md' -Quiet).Files)) {
+        foreach ($f in @((Get-P20HubFiles -Folder $dir -Root (Get-P20HubLinkRoot) -Quiet).Files)) {
+            if (-not (Test-P20CardFileName -Name $f.Name -Pattern $pattern)) { continue }
             $id = Get-P20CardId -Name $f.Name -Pattern $pattern
-            if (-not $id) { continue }
             $text = [System.IO.File]::ReadAllText($f.FullName)
             $created = ''
             $cm = [regex]::Match((Get-P20CardLineValue -Content $text -Stamp ([string]$c.stamps.created)).Value, '^\d{4}-\d{2}-\d{2}')
