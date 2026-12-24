@@ -639,7 +639,7 @@ rule -- the file's own line ending, no BOM -- for the one hub file it does edit,
 
 | Verb | Does to the file |
 | --- | --- |
-| `NewPrompt <id>` / `-Title` | creates it from the type's template, in `backlog/`; `-Now` in `current/`. For a card already in `current/` or `backlog/` it RETURNS that card and writes nothing. `-Design <name\|id>` adds the `> Design:` header line; `-From <record>` adds the `**From:**` footer line |
+| `NewPrompt <id>` / `-Title` | creates it from the type's template, in `backlog/`; `-Now` in `current/`. For a card already in `current/` or `backlog/` it RETURNS that card and writes nothing -- found by id, whatever the file's extension (a card kept as `.txt`, or with none, is a card); a backup copy, a dot file and a dated record are not. `-Design <name\|id>` adds the `> Design:` header line; `-From <record>` adds the `**From:**` footer line |
 | `ThreadHash` | adds commit bullets under `Commits:`; fills `[commit]` placeholders in PR replies with the newest commit it adds, or the `-Hash` named, and leaves them when it adds none. A card in `backlog/` is moved to `current/` first |
 | `NewPR` | writes `PR URL:`. A card in `backlog/` is moved to `current/` first |
 | `PublishPR` | writes `PR published: <url>` on the line under `PR URL:`, once -- a record, not state |
