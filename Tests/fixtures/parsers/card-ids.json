@@ -20,10 +20,23 @@
     ["K7M22-five-characters.prompt.md", null],
     ["goal-2027-improve-things.prompt.md", null],
     ["2026-05-14-PR141415.prompt.md", null],
-    ["README.md", null]
+    ["README.md", null],
+    ["9223372036854775807-largest-long.prompt.md", "9223372036854775807"],
+    ["9223372036854775808-one-past-the-long-range.prompt.md", null],
+    ["99999999999999999999-far-past-the-long-range.prompt.md", null],
+    ["\u0661\u0664\u0661-arabic-indic-digits.prompt.md", null],
+    ["\uff11\uff14\uff11-full-width-digits.prompt.md", null],
+    ["Task\uff11\uff14\uff11-full-width-digits-after-a-prefix.prompt.md", null],
+    ["Ta\u017fk139-long-s-in-the-prefix.prompt.md", null],
+    ["Tas\u212a139-kelvin-sign-in-the-prefix.prompt.md", null],
+    ["Sp\u0130ke-1-dotted-capital-i-in-the-prefix.prompt.md", null],
+    ["Sp\u0131ke-1-dotless-i-in-the-prefix.prompt.md", null],
+    ["TASK139-ascii-case-folds.prompt.md", "139"]
   ],
   "arguments": [
     ["141", true], ["39", true], ["k7m2", true], ["K7M2", true], [" Q4TN ", true],
-    ["upload", false], ["task", false], ["KKKK", false], ["K7M0", false], ["", false], ["141-recipe", false]
+    ["upload", false], ["task", false], ["KKKK", false], ["K7M0", false], ["", false], ["141-recipe", false],
+    ["9223372036854775807", true], ["9223372036854775808", true], ["99999999999999999999", true],
+    ["\u0661\u0664\u0661", false], ["\uff11\uff14\uff11", false]
   ]
 }
