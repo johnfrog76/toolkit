@@ -97,6 +97,14 @@ function Get-P20ToolkitSuiteRegistry {
                                                without git)
       - otherwise                           -> PASS if nothing failed, else FAIL
 #>
+# A whole suite process that dies inside the runtime says so in its detail, when
+# the shared classifier (Get-TestHost.ps1) is loaded alongside this file.
+function Get-P20SuiteCrashNote {
+    param([int]$ExitCode)
+    if (-not (Test-Path Function:\Get-P20RuntimeCrashMessage)) { return '' }
+    return (Get-P20RuntimeCrashMessage -ExitCode $ExitCode)
+}
+
 function Get-P20SuiteVerdict {
     param([string]$Output, [int]$ExitCode)
     # The score is a LINE of its own, and the LAST one. A suite whose assertions quote a
@@ -106,13 +114,17 @@ function Get-P20SuiteVerdict {
     $m = if ($all.Count -gt 0) { $all[$all.Count - 1] } else { [regex]::Match('', 'x') }
     if (-not $m.Success) {
         $why = if ($ExitCode -ne 0) { "no Results line -- the suite threw? (exit $ExitCode)" } else { 'no Results line -- the suite threw?' }
+        $crash = Get-P20SuiteCrashNote -ExitCode $ExitCode
+        if ($crash) { $why = "no Results line -- $crash" }
         return @{ Passed = 0; Failed = 1; Status = 'FAIL'; Detail = $why }
     }
     $passed = [int]$m.Groups[1].Value
     $failed = [int]$m.Groups[2].Value - $passed
     if ($ExitCode -ne 0) {
         if ($failed -lt 1) { $failed = 1 }
-        return @{ Passed = $passed; Failed = $failed; Status = 'FAIL'; Detail = "exit code $ExitCode" }
+        $crash = Get-P20SuiteCrashNote -ExitCode $ExitCode
+        $why = if ($crash) { "exit code $ExitCode -- $crash" } else { "exit code $ExitCode" }
+        return @{ Passed = $passed; Failed = $failed; Status = 'FAIL'; Detail = $why }
     }
     if (($passed + $failed) -eq 0) {
         return @{ Passed = 0; Failed = 0; Status = 'WARN'; Detail = 'Results: 0/0 -- a stated skip' }
