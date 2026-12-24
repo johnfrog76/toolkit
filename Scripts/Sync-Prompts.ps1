@@ -55,6 +55,12 @@ $promptsRoot = $global:P20Config.PromptsRoot
 # pass git's own output to the terminal as it arrives.
 . (Join-Path $PSScriptRoot 'Invoke-TrackerRead.ps1')
 
+# A writer that replaces a file leaves a temp beside it if it is killed between
+# the write and the rename. Staging with -A would commit that temp and push it
+# to every machine, so every staging call below carries this pathspec.
+. (Join-Path $PSScriptRoot 'Write-ConfigJson.ps1')
+$tempExclude = Get-P20ConfigTempPathspec
+
 # A card's links back into the package are relative paths, and a hub pulled onto
 # a second machine is a hub whose clone sits somewhere else -- so the pull is
 # exactly the moment those paths stop being right. Refreshing here is what makes
@@ -123,7 +129,7 @@ try {
     # Runs through the normal pre-commit hook (no --no-verify) so a runaway
     # dirty tree (missing .gitignore, or a corrupted-file blowup past the
     # staged-file guard) stops sync here instead of auto-committing silently.
-    $status = Invoke-P20TrackerRead 'git' @('status', '--porcelain')
+    $status = Invoke-P20TrackerRead 'git' @('status', '--porcelain', '--', '.', $tempExclude)
     if ($status.Code -ne 0) {
         Write-CliError -Message "git status failed in '$promptsRoot', so nothing was synced." -Hint "git said: $(@($status.Lines)[0])"
         exit 2  # stated refusal
@@ -135,7 +141,7 @@ try {
         # user most wants preserved when a runaway tree trips the guard.
         $preStaged = @((Invoke-P20TrackerRead 'git' @('diff', '--cached', '--name-only')).Out)
 
-        $add = Invoke-P20TrackerRead 'git' @('add', '-A')
+        $add = Invoke-P20TrackerRead 'git' @('add', '-A', '--', '.', $tempExclude)
         $commit = $null
         if ($add.Code -eq 0) { $commit = Invoke-P20TrackerRead 'git' @('commit', '-m', 'auto-commit before sync') }
         if ($add.Code -ne 0 -or $commit.Code -ne 0) {
@@ -228,7 +234,7 @@ try {
     }
     if ($relinked -gt 0) {
         Write-Host "  Refreshed package links in $relinked card(s)." -ForegroundColor DarkGray
-        $null = Invoke-P20TrackerRead 'git' @('add', '-A')
+        $null = Invoke-P20TrackerRead 'git' @('add', '-A', '--', '.', $tempExclude)
         $linkCommit = Invoke-P20TrackerRead 'git' @('commit', '-m', 'sync: refresh package links after a move')
         $commitOut = ($linkCommit.Lines -join "`n")
         # "nothing to commit" exits non-zero too: on a Windows hub with

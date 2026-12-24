@@ -863,7 +863,7 @@ if ($WhatIf) {
 # edit starts the temp as a copy of the file, so Write-CardText reads the file's
 # own line ending there; a create is -New (LF). A write that fails removes the
 # temp and leaves org.json as it was.
-$temp = "$orgPath.p20tmp"
+$temp = "$orgPath$(Get-P20ConfigTempSuffix)"
 $raced = $false
 try {
     if ($exists) {

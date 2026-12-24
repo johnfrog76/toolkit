@@ -918,6 +918,42 @@ finally {
     Remove-SyncSandbox $rs11.Base
 }
 
+# A writer killed between its write and its rename leaves a temp file beside its
+# target. Sync commits the real change and leaves the temps out of the commit.
+Write-Host "── A leftover writer temp file is not committed ───────" -ForegroundColor Cyan
+$hubJson13 = '{ "hub": 1, "storeSync": "git", "spaces": [ { "slug": "test", "name": "Test", "status": "local", "promptsFolder": "test" } ] }'
+$rs13 = New-RemoteSandbox -HubJson $hubJson13
+try {
+    $tempTop = Join-Path $rs13.Hub 'hub.json.1234.abcd.p20tmp'
+    $tempNested = Join-Path $rs13.Hub 'test/x.p20tmp'
+    $normal = Join-Path $rs13.Hub 'test/notes-p20tmp-draft.md'
+    [System.IO.File]::WriteAllText($tempTop, "{}`n")
+    [System.IO.File]::WriteAllText($tempNested, "x`n")
+    [System.IO.File]::WriteAllText($normal, "kept`n")
+    [System.IO.File]::WriteAllText((Join-Path $rs13.Hub 'test/current/Task4TMP-a-change.prompt.md'), "# Task 4TMP: A change`n")
+    $output = Invoke-SyncWrapperInModule -Sandbox $rs13 -LocalJson "{ `"promptsRoot`": `"$($rs13.Hub -replace '\\', '/')`" }"
+    Assert-Contains "Sync exits 0" $output 'SYNC-EXITCODE=0'
+    $tracked13 = @((Invoke-P20TestGit -C $rs13.Hub ls-files).Out)
+    $inCommit13 = @((Invoke-P20TestGit -C $rs13.Hub show --name-only --format= HEAD).Out)
+    Assert-True "the change was committed" (@($tracked13 | Where-Object { $_ -like '*Task4TMP-a-change*' }).Count -eq 1)
+    Assert-True "a file whose name only contains p20tmp is committed" (@($tracked13 | Where-Object { $_ -eq 'test/notes-p20tmp-draft.md' }).Count -eq 1)
+    Assert-True "no temp file is tracked" (@($tracked13 | Where-Object { $_ -like '*.p20tmp' }).Count -eq 0)
+    Assert-True "no temp file is in the commit" (@($inCommit13 | Where-Object { $_ -like '*.p20tmp' }).Count -eq 0)
+    Assert-Equal "nothing is left staged" 0 @((Invoke-P20TestGit -C $rs13.Hub diff --cached --name-only).Out).Count
+    Assert-True "the top-level temp is still on disk" (Test-Path -LiteralPath $tempTop)
+    Assert-True "the nested temp is still on disk" (Test-Path -LiteralPath $tempNested)
+
+    # Only temp files in the tree: nothing to commit, and not a failure.
+    $head13 = "$((Invoke-P20TestGit -C $rs13.Hub rev-parse HEAD).Out)".Trim()
+    $output = Invoke-SyncWrapperInModule -Sandbox $rs13 -LocalJson "{ `"promptsRoot`": `"$($rs13.Hub -replace '\\', '/')`" }"
+    Assert-Contains "a hub with only temp files left syncs, exit 0" $output 'SYNC-EXITCODE=0'
+    Assert-Equal "and makes no commit" $head13 "$((Invoke-P20TestGit -C $rs13.Hub rev-parse HEAD).Out)".Trim()
+}
+catch {
+    Assert-True "the cases ran to the end without a terminating error -- $($_.Exception.Message)" $false
+}
+finally { Remove-SyncSandbox $rs13.Base }
+
 Write-Host ""
 
 # ── Summary ──────────────────────────────────────────────────────────────────
