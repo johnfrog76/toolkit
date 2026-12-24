@@ -321,6 +321,13 @@ try {
     Assert-True 'and sends nothing: no create, no sub-issue, no body edit' (-not (@($r.Calls) -match '^gh issue (create|edit)|sub_issues')) ($r.Calls -join ' | ')
     Assert-True 'and exits 0' ($r.Text -match 'EXIT=0') $r.Text
 
+    # A parent past 32 bits is a number the card-id rule accepts: it binds and is used as written.
+    foreach ($bigParent in @('3000000000', '9223372036854775807')) {
+        $r = Invoke-Edit "tkNewItem -Title 'The read half' -Parent $bigParent -WhatIf"
+        Assert-True "NewItem -Parent $bigParent : no binding or cast error, exit 0" ($r.Text -match 'EXIT=0' -and $r.Text -notmatch 'Cannot convert|Cannot process argument|System\.Int32') $r.Text
+        Assert-True "NewItem -Parent $bigParent : the parent is read and the sub-issue call is written with the id as digits" (@($r.Calls) -contains "gh issue view $bigParent --repo acme/widgets --json number,title,url" -and $r.Text -match "issues/$bigParent/sub_issues -F sub_issue_id=") ($r.Calls -join ' | ')
+    }
+
     $r = Invoke-Edit "tkNewItem -Title 'The read half' -Parent 12"
     $calls = @($r.Calls)
     $creates = @($calls | Where-Object { $_ -match '^gh issue create' })
