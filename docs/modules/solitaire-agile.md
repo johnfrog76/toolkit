@@ -2727,7 +2727,7 @@ number, or an id of the card's own.
 it through ONE helper, and the helper does not ask about billing: `Join-P20CardsToIssues`
 (`Scripts/Resolve-CardName.ps1`) and `join_cards_to_issues` (`agent/core/parsers.py`), over the one id rule,
 `Get-P20CardIssueNumber` / `card_issue_number` -- an id of ASCII digits, written as the number is, that an
-issue of the read has, to the whole signed 64-bit range the card-id rule accepts (an id past 2147483647 joins like any other, and the join's keys are `[long]` in the CLI); a short id (`K7M2`) names no issue. Whether a not-billable card counts is a separate,
+issue of the read has, to the whole signed 64-bit range the card-id rule accepts (the helper reads an id past 2147483647 like any other, and its keys are `[long]` in the CLI; the readers around it still take an issue number as 32-bit, which is GitHub's own range); a short id (`K7M2`) names no issue. Whether a not-billable card counts is a separate,
 named step, the billing filter -- `Select-P20BillableCards` (`Scripts/Get-PromptFileStatus.ps1`, beside
 `Test-P20CardBillable`) and `billable_cards` (`agent/core/parsers.py`) -- which a reader calls, or does not,
 on purpose:
