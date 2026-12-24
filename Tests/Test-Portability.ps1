@@ -28,7 +28,8 @@ if ($Help) {
   Clause 1  No real email addresses in source
   Clause 2  config.default.json ships a template org, not a real one
   Clause 3  Hardcoded command prefix in runtime strings (ratchet; docs/CLI.md, "The prefix")
-  Clause 10 No `$script: read inside a global function body (ratchet 0)
+  Clause 10 No `$script: read inside a global function body, nor inside any function of a file
+            utilities.psm1 dot-sources (ratchet 0; a short allow-list that only shrinks, with a reason each)
   Clause 4  No absolute machine paths in shipped scripts
   Clause 5  No credentials in committed files; .gitignore excludes .env
   Clause 6  Nothing vendor-shaped is committed; AGENTS.md is the source
@@ -648,6 +649,89 @@ if ($scopeHits.Count -gt $ScopeReadBaseline) {
 }
 Assert-True "Clause 10: no `$script: read inside a global function body" ($scopeHits.Count -le $ScopeReadBaseline) $scopeDetail
 Assert-True "Clause 10: the scan saw the global functions it is guarding" ($scopeBodies.Count -ge 40) "saw $($scopeBodies.Count)"
+
+# ── Clause 10, widened: the same read in a function the module dot-sources ──────
+# A function a script file defines is reached the same way a global one is: from
+# a wrapper, so from a script the module launched, and there its `$script:` name
+# is that script's. The files are the ones utilities.psm1 dot-sources, read from
+# its own AST (a dot-source whose path ends in a .ps1 literal), not typed here.
+# Every function defined in them is walked -- a nested one included. A read that
+# only costs a re-read goes in the allow-list, which only shrinks, with its
+# reason; a line that is fine takes a `scope-ok:` comment.
+$dotNodes = $scopeAst.FindAll({ param($n) $n -is [System.Management.Automation.Language.CommandAst] -and $n.InvocationOperator -eq [System.Management.Automation.Language.TokenKind]::Dot }, $true)
+$dotFiles = @()
+foreach ($d in $dotNodes) {
+    $lits = @($d.FindAll({ param($n) $n -is [System.Management.Automation.Language.StringConstantExpressionAst] -and $n.Value -like '*.ps1' }, $true))
+    if ($lits.Count -eq 0) { continue }
+    $rel = $lits[$lits.Count - 1].Value
+    if ($rel -notlike '*/*') { $rel = "Scripts/$rel" }
+    $full = Join-Path $pkgRoot $rel
+    if ((Test-Path -LiteralPath $full) -and ($dotFiles -notcontains $full)) { $dotFiles += $full }
+}
+# file name -> variable name -> the reason it may stay
+$scopeReadAllow = @{
+    'Get-Consts.ps1' = @{ 'P20ConstsCache' = 'a cache of the parsed contract: an empty read costs one re-read of consts.json, and the answer is the same' }
+}
+# One file's walk: every function in it, each read of a script-scope name, minus
+# a `scope-ok:` line and an allow-listed name. Returns the hits and the function count.
+$scanScriptReads = {
+    param([string]$File, [string]$Shown)
+    $fl = Get-Content -LiteralPath $File -Encoding UTF8
+    $ft = $null; $fe = $null
+    $fa = [System.Management.Automation.Language.Parser]::ParseFile($File, [ref]$ft, [ref]$fe)
+    $fnodes = @($fa.FindAll({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] }, $true))
+    $found = @()
+    foreach ($fn in $fnodes) {
+        foreach ($v in $fn.Body.FindAll($isScriptRead, $true)) {
+            if ($fl[$v.Extent.StartLineNumber - 1] -match 'scope-ok:') { continue }
+            $leaf = Split-Path $File -Leaf
+            $vn = $v.VariablePath.UserPath -replace '^(?i)script:', ''
+            if ($scopeReadAllow.ContainsKey($leaf) -and $scopeReadAllow[$leaf].ContainsKey($vn)) { continue }
+            $found += "${Shown}:$($v.Extent.StartLineNumber) $($v.Extent.Text) in $($fn.Name)"
+        }
+    }
+    return @{ Hits = $found; Functions = $fnodes.Count }
+}
+$dotHits = @(); $dotFns = 0
+foreach ($f in $dotFiles) {
+    $r = & $scanScriptReads $f ($f.Substring($pkgRoot.ToString().Length).TrimStart('/', '\'))
+    $dotHits += $r.Hits; $dotFns += $r.Functions
+}
+# The shape that is the trap: a constant assigned at a script's top level and read
+# by a function of it. Run over a synthetic file, the walk must name file and line.
+$fixDir = Join-Path ([System.IO.Path]::GetTempPath()) "p20-scoperead-$([guid]::NewGuid().ToString('N').Substring(0, 8))"
+New-Item -ItemType Directory -Path $fixDir -Force | Out-Null
+try {
+    $fixFile = Join-Path $fixDir 'Write-Fixture.ps1'
+    [System.IO.File]::WriteAllText($fixFile, (@(
+        '$script:FixtureAttempts = 3',
+        '$script:FixtureWaitMs = 50',
+        'function Write-Fixture {',
+        '    for ($i = 0; $i -lt $script:FixtureAttempts; $i++) {',
+        '        Start-Sleep -Milliseconds $script:FixtureWaitMs',
+        '    }',
+        '}',
+        'function Write-FixtureOk {',
+        '    return $script:FixtureAttempts  # scope-ok: fixture',
+        '}') -join "`n"))
+    $fix = & $scanScriptReads $fixFile 'Write-Fixture.ps1'
+    Assert-True "Clause 10: the walk flags a constant read inside a function of a dot-sourced script, naming file and line" (($fix.Hits.Count -eq 2) -and ($fix.Hits[0] -like 'Write-Fixture.ps1:4 *FixtureAttempts*') -and ($fix.Hits[1] -like 'Write-Fixture.ps1:5 *FixtureWaitMs*')) ($fix.Hits -join '; ')
+}
+catch { Assert-True 'the cases ran to the end without a terminating error' $false $_.Exception.Message }
+finally { Remove-Item -LiteralPath $fixDir -Recurse -Force -ErrorAction SilentlyContinue }
+# The stronger rule, reported and not asserted: every function of every Scripts/*.ps1.
+$allHits = @(); $allFns = 0
+foreach ($f in (Get-ChildItem -LiteralPath (Join-Path $pkgRoot 'Scripts') -Filter '*.ps1' -File)) {
+    $r = & $scanScriptReads $f.FullName "Scripts/$($f.Name)"
+    $allHits += $r.Hits; $allFns += $r.Functions
+}
+Write-Host "  (info) every Scripts/*.ps1 function: $($allHits.Count) script-scope reads in $allFns functions of the folder; utilities.psm1's dot-sourced files: $($dotHits.Count)" -ForegroundColor DarkGray
+$dotDetail = "found $($dotHits.Count) in $dotFns functions of $($dotFiles.Count) dot-sourced files"
+if ($dotHits.Count -gt 0) {
+    $dotDetail = "$dotDetail -- a function reached from a launched script reads a `$script: name in that script's scope, which is `$null. Return a literal from the function body, or close over a container (AGENTS.md): " + (($dotHits | Select-Object -First 8) -join '; ')
+}
+Assert-True "Clause 10: no `$script: read inside a function of a file the module dot-sources" ($dotHits.Count -eq 0) $dotDetail
+Assert-True "Clause 10: the dot-source scan saw the files and functions it is guarding" ($dotFiles.Count -ge 10 -and $dotFns -ge 20) "saw $dotFns functions in $($dotFiles.Count) files"
 
 # -- Clauses 11 and 12: a suite cannot under-count in silence -----------
 Write-ClauseProgress 'Clauses 11 and 12'

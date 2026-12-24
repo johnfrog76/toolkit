@@ -477,6 +477,73 @@ try {
         Remove-Item -LiteralPath $nameBox -Recurse -Force -ErrorAction SilentlyContinue
     }
 
+    # A nav alias key that carries the prefix is refused as the verb is TYPED,
+    # in a fresh shell and from a script the module launched -- the shape every
+    # wrapper runs a script in, where a `$script:` read in a dot-sourced helper is
+    # that script's and comes back empty. A scratch copy of the package, its own
+    # log directory, and a file that must come out byte-identical (or still absent).
+    $typedBox = Join-Path ([System.IO.Path]::GetTempPath()) "p20-typed-$([guid]::NewGuid().ToString('N').Substring(0, 8))"
+    try {
+        New-Item -ItemType Directory -Path $typedBox -Force | Out-Null
+        foreach ($item in @('Prompt20Toolkit', 'Scripts', 'Config', 'utilities.psm1', 'config.default.json', 'consts.json')) {
+            Copy-Item -LiteralPath (Join-Path $pkgRoot $item) -Destination $typedBox -Recurse
+        }
+        $typedHub = Join-Path $typedBox 'hub'
+        $typedFolder = Join-Path $typedBox 'folder'
+        $typedLogs = Join-Path $typedBox 'logs'
+        foreach ($d in @($typedHub, $typedFolder, $typedLogs)) { New-Item -ItemType Directory -Path $d -Force | Out-Null }
+        $typedLocalPath = Join-Path $typedBox 'config.local.json'
+        $typedLocalText = '{ "promptsRoot": ' + (ConvertTo-Json $typedHub) + ' }'
+        $typedHead = "`$env:PSModulePath = '$typedBox'; `$env:P20_USAGE_LOG_DIR = '$typedLogs'; Remove-Item Env:TOOLKIT_QUIET_STARTUP -ErrorAction SilentlyContinue; " + $noTracker + "Import-Module '$typedBox/Prompt20Toolkit/Prompt20Toolkit.psd1' -Force 3>`$null; "
+        $typedVerb = "tkConfig -Set aliases.tkHome.path='$typedFolder' *>&1 | ForEach-Object { `"`$_`" }; 'exit=' + `$LASTEXITCODE"
+        $typedProbe = Join-Path $typedBox 'typed-probe.ps1'
+        [System.IO.File]::WriteAllText($typedProbe, $typedVerb)
+        $typedShapes = [ordered]@{
+            'a fresh shell'                   = $typedHead + $typedVerb
+            'a script the module launched'    = $typedHead + "& (Get-Module utilities) { & '$typedProbe' }"
+        }
+        $typedSentence = "'tkHome' carries the command prefix. A nav alias key is bare -- set aliases.Home.path instead; the prefix is added when the alias is registered."
+        foreach ($shape in $typedShapes.Keys) {
+            foreach ($state in @('absent', 'present')) {
+                [System.IO.File]::WriteAllText($typedLocalPath, $typedLocalText)
+                if ($state -eq 'absent') { Remove-Item -LiteralPath $typedLocalPath }
+                Get-ChildItem -LiteralPath $typedLogs -Filter 'usage.*.log' -ErrorAction SilentlyContinue | Remove-Item -Force
+                $beforeBytes = if (Test-Path -LiteralPath $typedLocalPath) { [System.IO.File]::ReadAllText($typedLocalPath) } else { '<absent>' }
+                $out = (& pwsh -NoProfile -Command $typedShapes[$shape] 2>&1 3>&1 | Out-String)
+                $label = "typed from $shape, config.local.json $state"
+                Assert-Contains "${label}: exit 2" $out 'exit=2'
+                Assert-Contains "${label}: states the refusal" $out $typedSentence
+                Assert-Equal "${label}: exactly one Error block" 1 ([regex]::Matches($out, '(?m)^\s*Error:').Count)
+                Assert-Contains "${label}: and a Hint" $out 'Hint:'
+                $afterBytes = if (Test-Path -LiteralPath $typedLocalPath) { [System.IO.File]::ReadAllText($typedLocalPath) } else { '<absent>' }
+                Assert-Equal "${label}: the file is not written" $beforeBytes $afterBytes
+                $logText = (Get-ChildItem -LiteralPath $typedLogs -Filter 'usage.*.log' -ErrorAction SilentlyContinue | ForEach-Object { Get-Content -LiteralPath $_.FullName -Raw -Encoding UTF8 }) -join ''
+                Assert-True "${label}: an ERR line carries the reason" ($logText -match "(?m)\tERR\t[^\t]*\t.*carries the command prefix") $logText
+            }
+        }
+
+        # The default prefix and the resolved one, asked from a launched script.
+        $prefixProbe = Join-Path $typedBox 'prefix-probe.ps1'
+        [System.IO.File]::WriteAllText($prefixProbe, "'DEFAULT=' + (Get-P20DefaultPrefix) + ' RESOLVED=' + (Resolve-P20ConfigPrefix -PackageRoot '$typedBox')")
+        $prefixOut = (& pwsh -NoProfile -Command ($typedHead + "& (Get-Module utilities) { & '$prefixProbe' }") 2>&1 3>&1 | Out-String)
+        Assert-Contains 'from a launched script the default prefix is the shipped one' $prefixOut 'DEFAULT=tk '
+        Assert-Contains 'and the resolved prefix is too' $prefixOut 'RESOLVED=tk'
+        $prefixPlain = (& pwsh -NoProfile -Command ($typedHead + "& '$prefixProbe'") 2>&1 3>&1 | Out-String)
+        Assert-Contains 'typed from a shell the default prefix is the shipped one' $prefixPlain 'DEFAULT=tk RESOLVED=tk'
+
+        # A file that ALREADY holds the prefixed key still loads: the alias is
+        # read as the bare name, with its one warning, and nothing throws.
+        [System.IO.File]::WriteAllText($typedLocalPath, ([ordered]@{ promptsRoot = $typedHub; aliases = [ordered]@{ tkHome = @{ path = $typedFolder; display = $true } } } | ConvertTo-Json -Depth 6))
+        $oldKey = (& pwsh -NoProfile -Command ("`$env:PSModulePath = '$typedBox'; `$env:P20_USAGE_LOG_DIR = '$typedLogs'; " + $noTracker + "Import-Module '$typedBox/Prompt20Toolkit/Prompt20Toolkit.psd1' -Force; 'imported=' + (Get-Module utilities).Name; 'alias=' + [bool](Get-Command tkHome -ErrorAction SilentlyContinue)") 2>&1 3>&1 | Out-String)
+        Assert-Contains 'a file already holding aliases.tkHome still imports' $oldKey 'imported=utilities'
+        Assert-Contains 'and is read as the bare name, with its warning' $oldKey 'tkHome -> Home'
+        Assert-Contains 'and the shortcut resolves' $oldKey 'alias=True'
+        Assert-True 'and nothing threw' ($oldKey -notmatch 'Exception|Cannot bind|is not recognized') $oldKey
+    }
+    finally {
+        Remove-Item -LiteralPath $typedBox -Recurse -Force -ErrorAction SilentlyContinue
+    }
+
     # A Space's checkout (spaceCheckouts.<slug>.path, #146): this machine's, so
     # config.local.json and never hub.json; keyed by a Space that exists; one
     # shape. And -List names the Space you are in, so the drawer has its field.

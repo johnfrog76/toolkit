@@ -813,7 +813,9 @@ Set one and it registers as `{prefix}Home`, listed like any other command. **The
 renders it, so changing `commandPrefix` moves the shortcuts with the verbs instead of leaving a
 frozen `tk` behind -- and `Register-PromptAlias -Prefix gt` yields `gtHome` from the same config. A
 `config.local.json` that still spells a key with the prefix keeps working: it is read as the bare
-name, once, with a warning naming the canonical spelling.
+name, once, with a warning naming the canonical spelling. `Config -Set aliases.tkHome.path=<path>` is
+refused -- exit 2, one `Error:` with a `Hint:`, nothing written -- typed at a prompt or from a script
+the module launched, where the prefix it compares against is read the same way.
 
 **A shipped name autoloads; a name of your own does not.** The autoload manifest is committed, so it
 exports only the names `config.default.json` declares -- which is why they ship with empty paths

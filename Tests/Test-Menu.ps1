@@ -926,7 +926,8 @@ Assert-True "The wrapper guard ships with the package" (Test-Path $guardPath)
 $guardText = Get-Content $guardPath -Raw
 Assert-True "The guard logs ERR on a failure" ($guardText -match 'Write-ToolkitLog -Type ERR')
 Assert-True "The guard states that failure through Write-CliError" ($guardText -match 'Write-CliError -Message')
-Assert-True "The guard declares the stated-refusal exit code" ($guardText -match '\$script:StatedRefusalExitCode = 2')
+Assert-True "The guard declares the stated-refusal exit code" ($guardText -match 'function Get-P20StatedRefusalExitCode \{ 2 \}')
+Assert-True "The guard reads the refusal code through that one function, never a script: name" (($guardText -notmatch '\$script:StatedRefusalExitCode') -and ($guardText -match '\(Get-P20StatedRefusalExitCode\)'))
 Assert-True "The guard prints nothing extra for a stated refusal" ($guardText -match 'StatedRefusalExitCode')
 
 $oldShape = @($moduleText -split "`n" | Where-Object { $_ -like '*Write-ToolkitLog -Type ERR -Source $inv.Name*' })
