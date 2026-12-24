@@ -108,7 +108,9 @@ def _join_case(case):
     files = {f"{m['folder']}/{m['file']}": eol.join(m["lines"]) for m in case["milestones"]}
     f = case["filter"]
     rows = backlog_rows(cards, files, case["today"], f["milestone"], f["tag"], f["type"])
-    joined = backlog_issues(rows, cards, case["issues"], files, JOIN["severities"], f["milestone"], f["tag"], f["type"])
+    joined = backlog_issues(
+        rows, cards, case["issues"], files, JOIN["severities"], f["milestone"], f["tag"], f["type"], JOIN["formerly"]
+    )
     return [{k: r[k] for k in JOIN_KEYS} for r in joined["rows"]], joined["issues"]
 
 

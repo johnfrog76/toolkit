@@ -1,13 +1,14 @@
 // The Issues tab's filters, as the search-and-filters frame takes them: AXES, as data
 // (shared/filterAxes.ts). The frame draws each as a radio group under its label and
 // works out the chips and the count. The order is the panel's: Status, Assignee,
-// Model, Type, Severity, Milestone. Model and Milestone are drawn only when the list
+// Model, Type, Priority, Milestone. Model and Milestone are drawn only when the list
 // carries one, as their rows always were.
 import type { FilterAxis } from "../../shared/filterAxes";
 import {
   ASSIGNEE_CHIPS,
   ISSUE_DEFAULTS,
   KIND_CHOICES,
+  SEV_AXIS_LABEL,
   SEV_CHOICES,
   STATE_CHIPS,
 } from "./issueAxes";
@@ -63,9 +64,9 @@ export function issueFilterAxes(
     },
     {
       key: "sev",
-      label: "Severity",
+      label: SEV_AXIS_LABEL,
       choices: [
-        { value: "all", label: "any sev" },
+        { value: "all", label: `any ${SEV_AXIS_LABEL.toLowerCase()}` },
         ...severities.map((s) => ({ value: s, label: s })),
       ],
       default: ISSUE_DEFAULTS.sev,

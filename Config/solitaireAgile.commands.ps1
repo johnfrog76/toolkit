@@ -53,7 +53,7 @@ function global:Get-P20Triage {
 }
 
 function global:Set-P20Route {
-    <# Route -- one issue's triage answers, each one gh write: size, assignee or seat, milestone, severity, deep-water; or who takes a card. #>
+    <# Route -- one issue's triage answers, each one gh write: size, assignee or seat, milestone, priority, deep-water; or who takes a card. #>
     [CmdletBinding()]
     param(
         [Parameter(Position = 0)]
@@ -62,7 +62,8 @@ function global:Set-P20Route {
         [string]$Assign,
         [string]$Seat,
         [string]$Milestone,
-        [string]$Severity,
+        [Alias('Severity')]
+        [string]$Priority,
         [switch]$DeepWater,
         [string]$Space,
         [switch]$WhatIf,

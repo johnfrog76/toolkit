@@ -319,7 +319,7 @@ joined by a comma and a space, one it already carries (in any case) not added tw
 them off, and the last one off leaves `Tags: (None)`; a card with no line gets one below `Priority:`.
 A call that changes no tag writes nothing. Read by the suggestion (a severity and a size, below), the
 board's Tag filter and the model's `tags`. `tokens.tags`, and the separator is `regex.tagSeparator`. A line
-written with semicolons (`Tags: enhancement; sev3`) -- as an Azure DevOps work item's tags arrive, and
+written with semicolons (`Tags: enhancement; p3`) -- as an Azure DevOps work item's tags arrive, and
 as `NewPrompt` and `StartWork` join a GitHub issue's labels -- reads as two tags, and a line
 with both separators reads every tag; `Tag` rewrites the line it changes with commas.
 
@@ -550,7 +550,7 @@ The standup's suggestion -- one derived next move ([Team Agile](../modules/solit
 | What | Read from | Rule |
 | --- | --- | --- |
 | its release | its release line -- the first `**Release:**` line, else the first `**Milestone:**` line -- else -- a card with none that is not an Azure DevOps card -- the first `**Sprint:**` line ([the rule](#milestone-and-sprint-two-lines)), and whether that title is its issue's GitHub milestone | the value WHOLE and trimmed -- `M2 -- 1.2.0, the standup sees the work`, `RecipesApp\Sprint 2` -- never the model's `sprint`, which keeps the last segment and cuts it to 20 characters for the board; a parenthesised placeholder (`(not linked)`, `(none)`) is none |
-| its severity and size | the `Tags:` line | split on commas or semicolons and trimmed; the first tag that is one of the triage ceremony's severities, and the first that is one of the repo's worker labels |
+| its severity and size | the `Tags:` line | split on commas or semicolons and trimmed; the first tag that is one of the triage ceremony's severities or its earlier spelling (`sev3` reads as `p3`, in any case; `triage.formerly`), said as the configured name, and the first that is one of the repo's worker labels |
 | who takes it | the `**Assigned:**` line | `me`, or a size; with none, its size |
 | its age | the `**Created:**` day | the oldest first; a card with none after every one with one |
 

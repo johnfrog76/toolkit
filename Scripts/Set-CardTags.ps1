@@ -5,7 +5,7 @@
     A card's tags are one line under `## Work Item Info`, directly below `Priority:`,
     as every template writes it:
 
-        Tags: docs, sev3, sonnet
+        Tags: docs, p3, sonnet
 
     `NewPrompt` writes it at birth -- the work item's tags, or the template's
     `Tags: (None)` -- and the suggestion and the board's tag filter read it (the
@@ -29,12 +29,12 @@
 .PARAMETER Card
     The card's ID, or its filename. An ID matches that id and no other.
 .PARAMETER Tags
-    The tags: one argument with commas (`docs,sev3`), or several.
+    The tags: one argument with commas (`docs,p3`), or several.
 .PARAMETER Remove
     Take the given tags off the card instead.
 .EXAMPLE
-    {cliPrefix}Tag K7M2 docs,sev3
-    {cliPrefix}Tag K7M2 sev3 -Remove
+    {cliPrefix}Tag K7M2 docs,p3
+    {cliPrefix}Tag K7M2 p3 -Remove
 #>
 [CmdletBinding()]
 param(
@@ -104,7 +104,7 @@ foreach ($t in @($Tags)) {
 }
 if ($given.Count -eq 0) {
     Write-CliError -Message "no tag given." `
-        -Hint "Pass one or more, with commas: '${p}Tag <id> docs,sev3'. '-Remove' takes them off."
+        -Hint "Pass one or more, with commas: '${p}Tag <id> docs,p3'. '-Remove' takes them off."
     exit 2  # stated refusal
 }
 

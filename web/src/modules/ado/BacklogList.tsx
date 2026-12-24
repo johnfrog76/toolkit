@@ -1082,8 +1082,13 @@ function GroupTable({
             <th scope="col" className={mergeClasses(styles.th, styles.type, styles.wide)}>
               Type
             </th>
-            <th scope="col" className={mergeClasses(styles.th, styles.sev)}>
-              Sev
+            <th
+              scope="col"
+              className={mergeClasses(styles.th, styles.sev)}
+              title="Priority"
+              abbr="Priority"
+            >
+              Pri
             </th>
             <th scope="col" className={mergeClasses(styles.th, styles.card)}>
               Card

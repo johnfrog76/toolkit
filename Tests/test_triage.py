@@ -60,11 +60,52 @@ def _golden(name: str) -> str:
     return (FIXTURES / name).read_bytes().decode("utf-8")
 
 
+class TheSeverityNames(unittest.TestCase):
+    """One table with the CLI (Tests/fixtures/rituals/severity-names.json): the shipped
+    priorities, each earlier spelling read as the configured name, in any case."""
+
+    NAMES = json.loads((FIXTURES / "severity-names.json").read_text(encoding="utf-8"))
+
+    def test_the_table_holds_the_shipped_row(self):
+        row = CEREMONIES["triage"]
+        self.assertEqual(self.NAMES["severities"], row["severities"])
+        self.assertEqual(self.NAMES["formerly"], row["formerly"])
+
+    def test_every_row_reads_as_the_configured_name(self):
+        from agent.core.parsers import configured_label
+
+        row = CEREMONIES["triage"]
+        for case in self.NAMES["cases"]:
+            with self.subTest(case["name"]):
+                own = "severities" in case
+                former = case.get("formerly") if own else row.get("formerly")
+                got = configured_label(case["labels"], case.get("severities", row["severities"]), former)
+                self.assertEqual(got, case["want"])
+
+    def test_the_suggestion_reads_a_tag_the_same_way(self):
+        from agent.solitaire import suggest
+
+        for case in (c for c in self.NAMES["cases"] if "severities" not in c):
+            with self.subTest(case["name"]):
+                self.assertEqual(
+                    suggest.severity_of(case["labels"], suggest.severities(), CEREMONIES["triage"].get("formerly")),
+                    case["want"],
+                )
+
+    def test_the_agent_reads_the_row_it_ships(self):
+        from agent.ado.accounting import severity_labels, triage_formerly
+
+        self.assertEqual(triage_formerly(), self.NAMES["formerly"])
+        self.assertEqual(severity_labels(["Bug", "SEV2", "sev4", "docs", "p1"]), ["Bug", "p2", "p4", "docs", "p1"])
+        # A severity carried in both spellings is served once, at its first place.
+        self.assertEqual(severity_labels(["sev2", "bug", "p2"]), ["p2", "bug"])
+
+
 class TheCeremonyIsData(unittest.TestCase):
     def test_ceremonies_json_declares_triage_with_its_three_questions(self):
         row = CEREMONIES["triage"]
         self.assertEqual(row["slots"], ["milestone", "severity", "size"])
-        self.assertEqual(row["severities"], ["sev1", "sev2", "sev3"])
+        self.assertEqual(row["severities"], ["p1", "p2", "p3", "p4"])
         self.assertEqual(row["deepWaterLabel"], "deep-water")
 
     def test_every_triage_label_has_its_colour_and_description_in_the_one_row(self):
@@ -348,7 +389,7 @@ class TheRoute(unittest.TestCase):
         self.assertEqual((body["ceremony"], body["space"]), ("triage", "toolkit"))
         self.assertEqual(body["tracker"], {"ok": True, "reason": ""})
         self.assertEqual(body["slots"], ["milestone", "severity", "size"])
-        self.assertEqual(body["severities"], ["sev1", "sev2", "sev3"])
+        self.assertEqual(body["severities"], ["p1", "p2", "p3", "p4"])
         self.assertEqual(body["deepWaterLabel"], "deep-water")
         self.assertEqual(
             body["sizes"],

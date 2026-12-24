@@ -149,7 +149,7 @@ export const BACKLOG_SORTS = [
   { value: "rank", label: "Rank" },
   { value: "opened", label: "Opened newest" },
   { value: "type", label: "Type" },
-  { value: "severity", label: "Severity" },
+  { value: "severity", label: "Priority" },
   { value: "title", label: "Title" },
 ] as const;
 

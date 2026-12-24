@@ -1058,7 +1058,7 @@ export function ActionDialog({
                         <Caption1 id={`${uid}-f19`}>{isGithub ? "Labels" : "Tags"}</Caption1>
                         <Input
                           aria-labelledby={`${uid}-f19`}
-                          placeholder={isGithub ? "e.g. bug; sev2" : "e.g. ux; a11y"}
+                          placeholder={isGithub ? "e.g. bug; p2" : "e.g. ux; a11y"}
                           value={niTags}
                           onChange={(_e, d) => setNiTags(d.value)}
                           disabled={submittingNi}

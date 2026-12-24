@@ -102,7 +102,9 @@ $Snippet
     Set-Content -Path $tmp -Value $body -Encoding UTF8
     try {
         & pwsh -NoProfile -File $tmp *> $null
-        return $LASTEXITCODE
+        $code = $LASTEXITCODE
+        $null = Write-P20RuntimeCrash -ExitCode $code
+        return $code
     }
     finally {
         Remove-Item $tmp -Force -ErrorAction SilentlyContinue
@@ -137,7 +139,10 @@ $Snippet
     try {
         # -Shell names the child's executable: 'powershell' is Windows PowerShell 5.1.
         $out = (& $Shell -NoProfile -File $tmp 2>&1 | ForEach-Object { "$_" }) -join "`n"
-        return [pscustomobject]@{ Output = $out; ExitCode = $LASTEXITCODE }
+        $code = $LASTEXITCODE
+        $crash = Write-P20RuntimeCrash -ExitCode $code
+        if ($crash) { $out = (@($out, $crash) | Where-Object { $_ }) -join "`n" }
+        return [pscustomobject]@{ Output = $out; ExitCode = $code }
     }
     finally {
         Remove-Item $tmp -Force -ErrorAction SilentlyContinue

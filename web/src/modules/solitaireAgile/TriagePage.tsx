@@ -258,7 +258,7 @@ const useStyles = makeStyles({
     lineHeight: tokens.lineHeightBase200,
     color: tokens.colorNeutralForeground3,
   },
-  // The questions on the card: Severity's stamps, then the release.
+  // The questions on the card: Priority's stamps, then the release.
   row: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: "8px" },
   releaseRow: { marginTop: "10px", flexWrap: "nowrap" },
   label: {
@@ -1071,7 +1071,7 @@ export function TriagePage() {
               >
                 <div className={styles.row} role="group" aria-labelledby="triage-severity">
                   <span className={styles.label} id="triage-severity">
-                    Severity
+                    Priority
                   </span>
                   {/* A pressed stamp sends its own label again: Route takes no
                       severity off, so pressing it clears nothing. */}
@@ -1080,7 +1080,7 @@ export function TriagePage() {
                       key={s}
                       pressed={issue.severity === s}
                       disabled={sending}
-                      onClick={() => answer({ severity: s }, `Severity ${s}.`)}
+                      onClick={() => answer({ severity: s }, `Priority ${s}.`)}
                     >
                       {s}
                     </StampToggle>
