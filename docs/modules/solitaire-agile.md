@@ -1908,9 +1908,13 @@ The agent reads only the union of the releases, which this order does not change
 and one `git rev-list --no-walk --ignore-missing` per hundred card hashes to learn which the clone has. The
 cost is a process per release and one `git log` for the ancestry (read once, and shared with the also rule below), and the lines read are the repository's commits once rather than once per
 release: over eleven release tags and about two hundred cards the verb answers in about one and a half
-seconds after the import, the range reads a quarter of a second of it. **The also rule adds one small `git rev-list <first> --not <release>` per PAIR of releases it has to compare**
-(a card's release that does not reach the release a commit first shipped in): the commits on that release's own side of where the
-two lines parted, a few however long the history, kept for the pair -- never a process per card or per commit. Where the clone has a checkpoint, the
+seconds after the import, the range reads a quarter of a second of it. **The also rule asks git only what the ancestry cannot say**: a commit whose first release the card's release does not reach.
+Those questions are grouped by pair of releases (the first release and the card's). A pair with up to four commits
+(`Get-P20HoldsPairThreshold`) costs one `git merge-base --is-ancestor` per commit; a larger pair costs one
+`git rev-list <first> --not <release>`, which lists what the first release has and the card's lacks -- **its output grows with
+how far apart the two lines are**: a few commits where a patch branch left a line lately, a whole line's worth where they
+parted long ago -- and the list is dropped as soon as the pair's commits are answered. So the processes are at most four
+per pair of releases asked about and never one per card, and what is kept is a yes or no per commit and release. Where the clone has a checkpoint, the
 same range read runs once more over the releases and the checkpoints together, one `rev-list` per tag; a
 clone with none pays nothing for it. Each release's notes add one
 `git show <tag>:CHANGELOG.md` per tag, and the release in progress up to nine, below: the

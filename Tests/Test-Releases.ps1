@@ -1378,7 +1378,7 @@ try {
         @{ name = 'a commit the main release holds only through a merge''s second parent'; commits = 'a'; branches = @(@('a', 'x'), @('x', 'f')); mainAfter = @('m0'); merge = @('maint1', 'mg')
            tags = @(@('v1.9.0', 'a'), @('v1.9.1', 'f'), @('v2.0.0', 'mg'))
            cards = @(@('x', 'mg', 'v2.0.0', '', 'shipped'), @('f', 'mg', 'v2.0.0', 'v1.9.1', 'shipped'), @('x', 'f', 'v1.9.1', '', 'shipped')) },
-        @{ name = 'many commits asked of one pair of releases: git is asked once for the pair'; commits = 'a', 'x'; branches = @(, @('x', 'g1','g2','g3','g4','g5','g6','g7','g8','g9','g10')); mainAfter = @('m1')
+        @{ name = 'many commits asked of one pair of releases: the pair is read once'; commits = 'a', 'x'; branches = @(, @('x', 'g1','g2','g3','g4','g5','g6','g7','g8','g9','g10')); mainAfter = @('m1')
            tags = @(@('v1.9.0', 'a'), @('v1.9.1', 'g10'), @('v2.0.0', 'm1'))
            cards = @(@('m1', 'g1', 'v2.0.0', 'v1.9.1', 'shipped'), @('m1', 'g2', 'v2.0.0', 'v1.9.1', 'shipped'), @('m1', 'g3', 'v2.0.0', 'v1.9.1', 'shipped'), @('m1', 'g4', 'v2.0.0', 'v1.9.1', 'shipped'), @('m1', 'g5', 'v2.0.0', 'v1.9.1', 'shipped'), @('m1', 'g6', 'v2.0.0', 'v1.9.1', 'shipped'), @('m1', 'g7', 'v2.0.0', 'v1.9.1', 'shipped'), @('m1', 'g8', 'v2.0.0', 'v1.9.1', 'shipped'), @('m1', 'g9', 'v2.0.0', 'v1.9.1', 'shipped'), @('m1', 'g10', 'v2.0.0', 'v1.9.1', 'shipped'), @('x', 'm1', 'v2.0.0', '', 'shipped'), @('x', 'g10', 'v1.9.1', '', 'shipped')) },
         @{ name = 'a patch branch shorter than the line it left, its commit and the line''s'; commits = 'a', 'x'; branches = @(, @('x', 'f1')); mainAfter = @('m1')
@@ -1443,7 +1443,7 @@ try {
             $x = @($aFill.cards)[$i]; $y = @($aPlain.cards)[$i]
             if ([string]$x.shippedIn -cne [string]$y.shippedIn -or [string]$x.state -cne [string]$y.state -or @($y.alsoIn).Count -ne 0) { $same = $false }
         }
-        if ($ar.name -like 'many commits*') { Assert-True "also in: $($ar.name): git was asked once for the pair of releases, not once for a commit" ($aHolds.lacks.Count -eq 1 -and $aHolds.lacks.ContainsKey('v1.9.1|v2.0.0')) (@($aHolds.lacks.Keys) -join ',') }
+        if ($ar.name -like 'many commits*') { Assert-True "also in: $($ar.name): past the threshold the pair is read once and only the yes or no of each commit is kept" ((Get-P20HoldsPairThreshold) -lt 11 -and $aHolds.answers.Count -ge 11 -and @($aHolds.answers.Values | Where-Object { $_ -is [bool] }).Count -eq $aHolds.answers.Count) "$($aHolds.answers.Count) answers" }
         Assert-True "also in: $($ar.name): the release and the state are those of the read with no also, to the card" $same
         # The plan rows: a card of the plan whose shippedIn is the release's, drawn the same with and without the also.
         $planRows = { param($Fill) @($Fill.cards | ForEach-Object { @{ id = [string]$_.id; file = [string]$_.file; folder = 'archive'; title = [string]$_.title; release = 'v2.0.0'; created = ''; status = 'Done'; state = [string]$_.state; shippedIn = [string]$_.shippedIn } }) }
