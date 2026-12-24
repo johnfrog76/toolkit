@@ -167,7 +167,7 @@ if ($File -and -not (Test-Path -LiteralPath $File)) {
             Write-P20UnknownRepositoryRefusal -Result $cardHit -Argument $File -Command 'NewPR'
             exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
         }
-        $cardMatches = @($cardHit.Match | Where-Object { $_.Name -like '*.prompt.md' })
+        $cardMatches = @(Select-P20CardFiles -Files $cardHit.Match -WorkItemTypes (Get-P20WorkItemTypes -Config $cfg))
         if ($cardMatches.Count -eq 1) { $File = $cardMatches[0].FullName }
         elseif ($cardMatches.Count -gt 1) {
             Write-CliError -Message "'$File' matches $($cardMatches.Count) cards in current/ and backlog/: $(Format-P20CardMatchList -Result $cardHit -Match $cardMatches)." `

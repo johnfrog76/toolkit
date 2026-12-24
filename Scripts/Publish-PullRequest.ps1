@@ -128,7 +128,7 @@ if ($Card) {
     }
     else {
         $hit = Resolve-P20CardArgument -Argument $Card -Folder $folders.Current -WorkItemTypes $types
-        $found = @($hit.Match | Where-Object { $_.Name -like '*.prompt.md' })
+        $found = @(Select-P20CardFiles -Files $hit.Match -WorkItemTypes $types)
         if ($hit.UnknownRepo) {
             Write-P20UnknownRepositoryRefusal -Result $hit -Argument $Card -Command 'PublishPR'
             exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"

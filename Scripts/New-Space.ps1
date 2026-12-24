@@ -562,9 +562,12 @@ if ($adopted) {
     # By the hub's link rule (Scripts/Resolve-HubLink.ps1), as the board counts: a
     # card, or a folder, that is a link leading out of the hub is named, not counted.
     if (-not (Test-Path Function:\Get-P20HubFiles)) { . (Join-Path $PSScriptRoot 'Resolve-HubLink.ps1') }
-    if (Test-Path -LiteralPath $blg) { $cardsBacklog = @((Get-P20HubFiles -Folder $blg -Root $hubRoot -Filter '*.md').Files).Count }
-    if (Test-Path -LiteralPath $cur) { $cardsCurrent = @((Get-P20HubFiles -Folder $cur -Root $hubRoot -Filter '*.md').Files).Count }
-    if (Test-Path -LiteralPath $arc) { $cardsArchive = @((Get-P20HubFiles -Folder $arc -Root $hubRoot -Filter '*.md').Files).Count }
+    # Counted by the one card-file rule (Scripts/Resolve-CardName.ps1), whatever a card's extension.
+    if (-not (Test-Path Function:\Select-P20CardFiles)) { . (Join-Path $PSScriptRoot 'Resolve-CardName.ps1') }
+    $countTypes = Get-P20WorkItemTypes -Config $global:P20Config
+    if (Test-Path -LiteralPath $blg) { $cardsBacklog = @(Select-P20CardFiles -Files (Get-P20HubFiles -Folder $blg -Root $hubRoot).Files -WorkItemTypes $countTypes -All).Count }
+    if (Test-Path -LiteralPath $cur) { $cardsCurrent = @(Select-P20CardFiles -Files (Get-P20HubFiles -Folder $cur -Root $hubRoot).Files -WorkItemTypes $countTypes -All).Count }
+    if (Test-Path -LiteralPath $arc) { $cardsArchive = @(Select-P20CardFiles -Files (Get-P20HubFiles -Folder $arc -Root $hubRoot).Files -WorkItemTypes $countTypes -All).Count }
 }
 $cards = $cardsCurrent + $cardsArchive + $cardsBacklog
 # backlog/ is said only when it holds a card, so a Space without one reads as it always did.

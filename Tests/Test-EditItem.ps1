@@ -253,6 +253,10 @@ try {
     Assert-True '-WhatIf exits 0' ($r.Text -match 'EXIT=0') $r.Text
     $r = Invoke-Edit 'tkNewItem -FromCard K7M2 -ReadOnly'
     Assert-True '-ReadOnly is the same dry run' ($r.Text -match 'DRY RUN' -and -not (@($r.Calls) -match '^gh issue create')) $r.Text
+    # A card kept as .txt is a card by the one rule, so -FromCard reads it.
+    $null = New-OfflineCard -Space 'widgets' -FileName 'Spike-W3X7-a-text-card.txt' -Heading 'Spike W3X7: A text card' -Summary 'Kept as a text file.'
+    $r = Invoke-Edit 'tkNewItem -FromCard W3X7 -WhatIf'
+    Assert-True '-FromCard on a .txt card prints its issue and creates none' ($r.Text -match 'DRY RUN' -and $r.Text -match 'Toolkit card: W3X7' -and -not (@($r.Calls) -match '^gh issue create') -and $r.Text -match 'EXIT=0') $r.Text
 
     $r = Invoke-Edit 'tkNewItem -FromCard K7M2'
     $creates = @($r.Calls | Where-Object { $_ -match '^gh issue create' })

@@ -432,7 +432,9 @@ function Repair-P20FolderLinks {
     if (-not (Test-Path -LiteralPath $Folder)) { return 0 }
     # The hub's link rule: a card that is a link leading out of the hub is named
     # and not rewritten.
-    foreach ($f in @((Get-P20HubFiles -Folder $Folder -Root (Get-P20HubLinkRoot) -Filter '*.prompt.md').Files)) {
+    # Every card by the one card-file rule, whatever its extension.
+    $folderTypes = Get-P20WorkItemTypes -Config $global:P20Config
+    foreach ($f in @(Select-P20CardFiles -Files (Get-P20HubFiles -Folder $Folder -Root (Get-P20HubLinkRoot)).Files -WorkItemTypes $folderTypes -All)) {
         if (Repair-P20CardLinks -Path $f.FullName -Rebuild:$Rebuild) { $changed++ }
     }
     return $changed

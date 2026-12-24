@@ -494,6 +494,26 @@ try {
     $r = Invoke-TypedClose "`$env:P20_TEST_AZ_FAIL = '1'`n${cfgPrefix}CloseItem 4242 -Comment 'Shipped'"
     Assert-True "typed CloseItem with az failing states the token refusal, naming the code az quoted, and exits 2" ($r.Text -match 'Error: Failed to get ADO access token: the sign-in was refused \(AADSTS70043\)\.' -and $r.Text -match "Hint:\s+Sign in again with 'az login" -and $r.Text -match 'EXIT=2') $r.Text
     Assert-True "typed CloseItem with az failing says it once and calls no REST" ((@([regex]::Matches($r.Text, '(?m)^Error: ')).Count) -eq 1 -and @($r.Calls | Where-Object { $_ -match '^REST ' }).Count -eq 0) (($r.Calls -join ' | ') + ' // ' + $r.Text)
+
+    # Run logs that carry a card's id, in archive/: not cards, and not a second work item. A card with
+    # no work item (a lettered id) is no candidate; a numbered one is the one CloseItem names.
+    $cgArc = Join-Path $typedHub 'board/archive'
+    New-Item -ItemType Directory -Path $cgArc -Force | Out-Null
+    foreach ($log in @('TaskCG9H-run1-009f8b85.txt', 'TaskCG9H-run2-14fea0ff.txt', 'Task4242-run1-009f8b85.txt', 'Task4242-run2-14fea0ff.txt')) {
+        [System.IO.File]::WriteAllText((Join-Path $cgArc $log), "main 009f8b85c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6 2026-12-22`n== tkTest: the agent half ==`n", (New-Object System.Text.UTF8Encoding($false)))
+    }
+    $cgCur = Join-Path $typedHub 'board/current'
+    [System.IO.File]::WriteAllText((Join-Path $cgCur 'TaskCG9H-release-v1-11-0.prompt.md'), "# Task CG9H: Release v1.11.0`n", (New-Object System.Text.UTF8Encoding($false)))
+    $r = Invoke-TypedClose "${cfgPrefix}CloseItem -Comment 'Shipped' -WhatIf"
+    Assert-True "typed CloseItem with no id: a lettered card beside run logs has no work item to close, exit 2" ($r.Text -match 'No card in current/ has a work item' -and $r.Text -match 'EXIT=2') $r.Text
+    [System.IO.File]::WriteAllText((Join-Path $cgCur 'Task4242-ship-the-widget.prompt.md'), "# Task 4242: Ship the widget`n", (New-Object System.Text.UTF8Encoding($false)))
+    $r = Invoke-TypedClose "${cfgPrefix}CloseItem -Comment 'Shipped' -WhatIf"
+    Assert-True "typed CloseItem with no id: the numbered card is the work item, run logs in archive/ change nothing" ($r.Text -match 'Auto-detected work item ID 4242' -and $r.Text -match 'EXIT=0') $r.Text
+    # A numbered card kept as .txt is the card the id is read from, when it is alone in current/.
+    Remove-Item -LiteralPath (Join-Path $cgCur 'Task4242-ship-the-widget.prompt.md'), (Join-Path $cgCur 'TaskCG9H-release-v1-11-0.prompt.md') -Force
+    [System.IO.File]::WriteAllText((Join-Path $cgCur 'Task4343-a-text-card.txt'), "# Task 4343: A text card`n", (New-Object System.Text.UTF8Encoding($false)))
+    $r = Invoke-TypedClose "${cfgPrefix}CloseItem -Comment 'Shipped' -WhatIf"
+    Assert-True "typed CloseItem with no id: a .txt card is read for its work item" ($r.Text -match 'Auto-detected work item ID 4343' -and $r.Text -match 'EXIT=0') $r.Text
 }
 catch {
     Assert-True "the typed cases ran to the end without a terminating error" $false $_.Exception.Message

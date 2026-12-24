@@ -225,9 +225,9 @@ try {
 
     # -- Refusal: a GitHub pull request ---------------------------------------------
     Set-ActiveSpace 'widgets'
-    $gh = New-ShippedCard -Space 'widgets' -FileName 'TaskG7HB-a-github-card.prompt.md' -Heading 'Task G7HB: A GitHub card' -PrUrl $ghPrUrl
+    $gh = New-ShippedCard -Space 'widgets' -FileName 'TaskG7HK-a-github-card.prompt.md' -Heading 'Task G7HK: A GitHub card' -PrUrl $ghPrUrl
     $ghBytes = Get-Bytes $gh
-    $r = Invoke-Publish "${cfgPrefix}PublishPR G7HB"
+    $r = Invoke-Publish "${cfgPrefix}PublishPR G7HK"
     Assert-True 'a GitHub pull request is refused (exit 2)' ($r.Text -match 'is a GitHub pull request' -and $r.Text -match 'EXIT=2') $r.Text
     Assert-True 'and the hint is gh pr ready <url>' ($r.Text.Contains("gh pr ready $ghPrUrl")) $r.Text
     Assert-True 'and nothing is called on either tracker' ((Get-RestCalls $r.Calls).Count -eq 0 -and -not (@($r.Calls) -match '^gh pr ')) ($r.Calls -join ' | ')
@@ -263,6 +263,35 @@ try {
         -Link 'https://dev.azure.com/acme-org/Acme%20Project/_workitems/edit/99999999999999999999'
     $r = Invoke-Publish "Set-Location '$outside'`n${cfgPrefix}NewPR -File '$longLink' -WhatIf"
     Assert-True 'NewPR with a 20-digit link: no cast error, the card id is the work item, exit 0' ($r.Text -match 'EXIT=0' -and $r.Text -notmatch 'Cannot convert|System\.' -and $r.Text -match 'Work Item: 4244\b') $r.Text
+
+    # -- Run logs that carry the card's id, in archive/ -----------------------------
+    # The shape a real hub holds: the card in current/, and in archive/ the text logs of the test
+    # runs made for it. NewPR and PublishPR resolve the card in current/, and a log is neither
+    # the card nor a second match.
+    Set-ActiveSpace 'board'
+    $logArc = Join-Path $hubDir 'board/archive'
+    New-Item -ItemType Directory -Path $logArc -Force | Out-Null
+    foreach ($log in @('TaskCG9H-run1-009f8b85.txt', 'TaskCG9H-run2-14fea0ff.txt')) {
+        [System.IO.File]::WriteAllText((Join-Path $logArc $log), "main 009f8b85c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6 2026-12-22`n== tkTest: the agent half ==`n", (New-Object System.Text.UTF8Encoding($false)))
+    }
+    $cg = New-NewPrCard -Space 'board' -FileName 'TaskCG9H-release-v1-11-0.prompt.md' -Heading 'Task CG9H: Release v1.11.0'
+    $r = Invoke-Publish "Set-Location '$outside'`n${cfgPrefix}NewPR CG9H -WhatIf"
+    Assert-True 'NewPR <id> beside run logs in archive/ resolves the card in current/: it reads the card''s own branch, and no id refusal' ($r.Text -match 'the branch is the card.s own: you/x' -and $r.Text -notmatch 'matches \d+ cards|No card with id') $r.Text
+    $cg = New-ShippedCard -Space 'board' -FileName 'TaskCG9H-release-v1-11-0.prompt.md' -Heading 'Task CG9H: Release v1.11.0' -PrUrl $adoPrUrl
+    $r = Invoke-Publish "${cfgPrefix}PublishPR CG9H -WhatIf"
+    Assert-True 'PublishPR <id> beside run logs in archive/ resolves the card in current/, exit 0' ($r.Text.Contains("PATCH $adoApi") -and $r.Text -match 'EXIT=0') $r.Text
+
+    # -- A card kept as .txt, or with no extension ---------------------------------
+    # A card is a file by the one card-file rule, whatever its extension: NewPR and PublishPR act on it.
+    $txt = New-NewPrCard -Space 'board' -FileName 'TaskK7M2-a-text-card.txt' -Heading 'Task K7M2: A text card'
+    $r = Invoke-Publish "Set-Location '$outside'`n${cfgPrefix}NewPR K7M2 -WhatIf"
+    Assert-True 'NewPR <id> resolves a .txt card' ($r.Text -match 'the branch is the card.s own: you/x' -and $r.Text -notmatch 'matches \d+ cards|No card with id') $r.Text
+    $noExt = New-NewPrCard -Space 'board' -FileName 'TaskM3PX-no-extension' -Heading 'Task M3PX: No extension'
+    $r = Invoke-Publish "Set-Location '$outside'`n${cfgPrefix}NewPR M3PX -WhatIf"
+    Assert-True 'NewPR <id> resolves a card with no extension' ($r.Text -match 'the branch is the card.s own: you/x' -and $r.Text -notmatch 'matches \d+ cards|No card with id') $r.Text
+    $txt = New-ShippedCard -Space 'board' -FileName 'TaskK7M2-a-text-card.txt' -Heading 'Task K7M2: A text card' -PrUrl $adoPrUrl
+    $r = Invoke-Publish "${cfgPrefix}PublishPR K7M2 -WhatIf"
+    Assert-True 'PublishPR <id> resolves a .txt card and prints its PATCH' ($r.Text.Contains("PATCH $adoApi") -and $r.Text -match 'EXIT=0') $r.Text
 
     # -- The help -----------------------------------------------------------------
     $r = Invoke-Publish "${cfgPrefix}PublishPR -Help"

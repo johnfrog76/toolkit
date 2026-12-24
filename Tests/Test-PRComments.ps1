@@ -459,14 +459,17 @@ if ($fm.Success) {
     Invoke-Expression $fm.Value
     $cardDir = Join-Path ([System.IO.Path]::GetTempPath()) ("cardmatch-" + [guid]::NewGuid().ToString('N'))
     New-Item -ItemType Directory -Path $cardDir -Force | Out-Null
-    foreach ($n in @('Task140-fix-39-bugs.prompt.md', '39-real.prompt.md', 'Feat-402-x.prompt.md')) {
+    # A card kept as .txt is a card (55), and a run log named for a card that is a .prompt.md (39) is not a second one.
+    foreach ($n in @('Task140-fix-39-bugs.prompt.md', '39-real.prompt.md', 'Feat-402-x.prompt.md', '55-a-text-card.txt', '39-run1-009f8b85.txt', '39-real.prompt.md.orig')) {
         [System.IO.File]::WriteAllText((Join-Path $cardDir $n), 'x')
     }
-    $files = @(Get-ChildItem -LiteralPath $cardDir -Filter '*.prompt.md' -File)
+    $files = @(Get-ChildItem -LiteralPath $cardDir -File)
     $hit39 = @(Find-P20CardForWorkItem -PromptFiles $files -WorkItemId '39' -Config $null)
     Assert-True "work item 39 picks 39-real, not Task140-fix-39-bugs" ($hit39.Count -eq 1 -and $hit39[0].Name -eq '39-real.prompt.md')
     $hit402 = @(Find-P20CardForWorkItem -PromptFiles $files -WorkItemId '402' -Config $null)
     Assert-True "work item 402 matches Feat-402-x" ($hit402.Count -eq 1 -and $hit402[0].Name -eq 'Feat-402-x.prompt.md')
+    $hit55 = @(Find-P20CardForWorkItem -PromptFiles $files -WorkItemId '55' -Config $null)
+    Assert-True "work item 55 finds its .txt card" ($hit55.Count -eq 1 -and $hit55[0].Name -eq '55-a-text-card.txt')
     Remove-Item -LiteralPath $cardDir -Recurse -Force -ErrorAction SilentlyContinue
 }
 
@@ -1259,6 +1262,9 @@ try {
     $legacy = "# Bug 1: legacy`n`n> Template: [Bug.template.md](../../templates/Bug.template.md)`n"
     [System.IO.File]::WriteAllText((Join-Path $allOrgHub 'alpha/archive/1-legacy.prompt.md'), $legacy)
     [System.IO.File]::WriteAllText((Join-Path $allOrgHub 'beta/archive/2-legacy.prompt.md'), ($legacy -replace 'Bug 1', 'Bug 2'))
+    # A card kept as .txt, or with no extension, is repaired by the one card-file rule too.
+    [System.IO.File]::WriteAllText((Join-Path $allOrgHub 'alpha/archive/3-legacy.txt'), ($legacy -replace 'Bug 1', 'Bug 3'))
+    [System.IO.File]::WriteAllText((Join-Path $allOrgHub 'beta/archive/TaskK7M2-legacy'), ($legacy -replace 'Bug 1', 'Task K7M2'))
     $pkg = Split-Path -Parent $PSScriptRoot
     $prefix = (Get-Content (Join-Path $pkg 'config.default.json') -Raw | ConvertFrom-Json).commandPrefix
     $cmd = "`$env:PSModulePath = '$pkg'; `$env:PROMPTS_ROOT = '$allOrgHub'; " +
@@ -1266,7 +1272,7 @@ try {
         "${prefix}Archive -Relink; 'EXIT=' + `$LASTEXITCODE"
     $out = (Invoke-P20TestHost -NonInteractive -Command $cmd | ForEach-Object { "$_" }) -join "`n"
     Assert-True "Archive -Relink as a verb exits 0" ($out -match 'EXIT=0') $out
-    foreach ($c in @('alpha/archive/1-legacy.prompt.md', 'beta/archive/2-legacy.prompt.md')) {
+    foreach ($c in @('alpha/archive/1-legacy.prompt.md', 'beta/archive/2-legacy.prompt.md', 'alpha/archive/3-legacy.txt', 'beta/archive/TaskK7M2-legacy')) {
         $cardDir = Split-Path (Join-Path $allOrgHub $c) -Parent
         $link = [regex]::Match([System.IO.File]::ReadAllText((Join-Path $allOrgHub $c)), '(?m)^> Template: \[[^\]]+\]\(([^)]*)\)').Groups[1].Value
         if ($script:sameDrive) {
@@ -1959,6 +1965,13 @@ try {
     $once = [System.IO.File]::ReadAllText($wCard)
     $r = Invoke-GhVerb "${cfgPrefix}GetPRComments 12"
     Assert-True 're-run: no new comments, and the card is byte-for-byte as it was' ($r.Text -match 'No new comments' -and [System.IO.File]::ReadAllText($wCard) -eq $once -and $r.Text -match 'EXIT=0') $r.Text
+
+    # -- 2b. The same card kept as .txt is found by its PR URL line, as any card is -------
+    $wTxt = Join-Path (Split-Path $wCard -Parent) '41-widget-export.txt'
+    Move-Item -LiteralPath $wCard -Destination $wTxt
+    $r = Invoke-GhVerb "${cfgPrefix}GetPRComments 12"
+    Assert-True 'a .txt card is the one whose PR URL names the pull request: no new comments, written as it was' ($r.Text -match 'No new comments' -and $r.Text -match 'EXIT=0' -and [System.IO.File]::ReadAllText($wTxt) -eq $once -and -not (Test-Path -LiteralPath $wCard)) $r.Text
+    Move-Item -LiteralPath $wTxt -Destination $wCard
 
     # -- 3. A reviewer answers in the thread: only that reply comes, as round 2 -----
     Set-GhFixture 'repos/acme/widgets/pulls/12/comments' ($reviewLines + '{"id":2412345800,"in_reply_to_id":2412345678,"path":"src/export.ts","line":40,"user":{"login":"reviewer-a","type":"User"},"body":"That fix is not enough.","created_at":"2026-10-02T09:00:00Z"}')

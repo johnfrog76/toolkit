@@ -320,6 +320,48 @@ function Test-P20CardFileName {
     return [bool](Get-P20CardId -Name $Name -Pattern $Pattern)
 }
 
+function Select-P20CardFiles {
+    <#
+        The files among -Files that are cards, by the one rule (Test-P20CardFileName):
+        no extension filter anywhere. Every verb that reads a folder of cards, and
+        used to ask for `*.prompt.md` or `*.md`, asks this instead, so a card kept
+        as .txt, or with no extension, is as much a card to Archive, NewPR, Land,
+        CloseItem, Cover and the rest as it is to the Backlog.
+
+        One id can name several files in a folder: a card and the text log of a test
+        run named for it. The tool's own cards are `.prompt.md`, so where an id is
+        carried by a `.prompt.md` file, only the `.prompt.md` files carry it; an id
+        no `.prompt.md` file carries keeps every file the rule accepts. Narrowed per
+        id, so a card in another format beside it is untouched. A folder that holds
+        `.prompt.md` cards reads exactly as it did.
+
+        -Exact is for a file the person named by its path: it is that file, so only
+        a backup copy or a picture is dropped, and nothing is narrowed.
+        -All keeps every file the rule accepts, narrowing nothing: a count.
+    #>
+    param(
+        [AllowNull()][AllowEmptyCollection()]$Files,
+        [hashtable]$WorkItemTypes,
+        [switch]$Exact,
+        [switch]$All
+    )
+    $list = @(@($Files) | Where-Object { $_ })
+    if ($Exact) { return @($list | Where-Object { -not (Test-P20NotCardFileName -Name $_.Name) }) }
+    $pattern = Get-P20CardIdPattern -WorkItemTypes $WorkItemTypes
+    $cards = @($list | Where-Object { Test-P20CardFileName -Name $_.Name -Pattern $pattern })
+    if ($All) { return $cards }
+    $ownIds = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
+    foreach ($c in $cards) {
+        if ($c.Name.EndsWith('.prompt.md', [System.StringComparison]::OrdinalIgnoreCase)) {
+            [void]$ownIds.Add([string](Get-P20CardId -Name $c.Name -Pattern $pattern))
+        }
+    }
+    return @($cards | Where-Object {
+            $_.Name.EndsWith('.prompt.md', [System.StringComparison]::OrdinalIgnoreCase) -or
+            -not $ownIds.Contains([string](Get-P20CardId -Name $_.Name -Pattern $pattern))
+        })
+}
+
 function Test-P20IsWorkItemId {
     # ASCII digits within the signed 64-bit range: the id of a card that has a
     # work item behind it, and a value every caller can cast to [long].
@@ -628,7 +670,10 @@ function Resolve-P20CardInFolders {
         round of the first, so it is added to Found and the caller's "matches N
         cards" refusal names them all.
 
-        -Filter keeps the files a verb treats as cards ('*.md' by default).
+        The files a verb treats as cards are the ones the card-file rule accepts
+        (Select-P20CardFiles), whatever their extension. -Filter, when given, is a
+        plain name filter instead and the rule is not applied: NewPrompt's exists
+        check, which keeps any file carrying the id.
     #>
     param(
         [Parameter(Mandatory = $true)][AllowEmptyString()][string]$Argument,
@@ -636,7 +681,7 @@ function Resolve-P20CardInFolders {
         [hashtable]$WorkItemTypes,
         [switch]$AllowPath,
         [string]$PromptsRoot = '',
-        [string]$Filter = '*.md',
+        [string]$Filter = '',
         [hashtable]$Space
     )
     $answer = @{ Resolved = $null; Found = @(); Folder = '' }
@@ -645,7 +690,8 @@ function Resolve-P20CardInFolders {
     foreach ($one in @(@($Folders) | Where-Object { $_ })) {
         $r = Resolve-P20CardArgument -Argument $Argument -Folder @($one) -WorkItemTypes $WorkItemTypes -AllowPath:$AllowPath -PromptsRoot $PromptsRoot -Space $Space
         if (-not $Space) { $Space = $r.Space }
-        $hits = @(@($r.Match) | Where-Object { $_.Name -like $Filter })
+        if ($Filter) { $hits = @(@($r.Match) | Where-Object { $_.Name -like $Filter }) }
+        else { $hits = @(Select-P20CardFiles -Files $r.Match -WorkItemTypes $WorkItemTypes -Exact:$r.IsPath) }
         if (-not $answer.Folder) {
             if (-not $answer.Resolved -or $hits.Count -gt 0) { $answer.Resolved = $r }
             if ($hits.Count -eq 0) { continue }

@@ -594,14 +594,14 @@ try {
         & $gitIn @('config', 'user.email', 'land@example.test')
         & $gitIn @('config', 'user.name', 'Land Test')
         & $gitIn @('config', 'commit.gpgsign', 'false')
-        $nameB = 'TaskB3QN-a-planned-card.prompt.md'
-        New-Card -Space 'widgets' -FileName $nameB -Heading 'Task B3QN: A planned card' -Folder 'backlog' | Out-Null
+        $nameB = 'TaskC3QN-a-planned-card.prompt.md'
+        New-Card -Space 'widgets' -FileName $nameB -Heading 'Task C3QN: A planned card' -Folder 'backlog' | Out-Null
         & $gitIn @('add', '-A')
         & $gitIn @('commit', '-q', '-m', 'the hub before Land')
         $unrelated = Join-Path $hubDir 'widgets/backlog/TaskC4RT-not-this-card.prompt.md'
         [System.IO.File]::WriteAllText($unrelated, "# Task C4RT: Not this card`n", $utf8)
         Set-ActiveSpace 'widgets' -StoreSync 'git'
-        $r = Invoke-Land 'tkLand B3QN -Pr 190'
+        $r = Invoke-Land 'tkLand C3QN -Pr 190'
         Assert-True 'a backlog card in a git hub lands: exit 0, committed' ($r.Text -match 'EXIT=0' -and $r.Text -match 'Committed\.') $r.Text
         $porcelain = @((Invoke-P20TestGit -C $hubDir status --porcelain --untracked-files=all).Lines)
         Assert-True 'and the hub is clean but for a card the verb never touched' (($porcelain -join '|') -ceq '?? widgets/backlog/TaskC4RT-not-this-card.prompt.md') ($porcelain -join ' | ')
@@ -640,6 +640,39 @@ try {
     $r = Invoke-Land 'tkLand 3000000001'
     Assert-True 'Land with a 20-digit link: no cast error, exit 0' ($r.Text -match 'EXIT=0' -and $r.Text -notmatch 'Cannot convert|System\.') $r.Text
     Assert-True 'Land with a 20-digit link closes the card''s own issue' ((@($r.Calls) -match '^gh issue close 3000000001 ').Count -eq 1 -and -not (@($r.Calls) -match '99999999999999999999')) ($r.Calls -join ' | ')
+
+    # -- Run logs that carry the card's id, in archive/ ---------------------------
+    # The shape a real hub holds: the card in current/, and in archive/ the text logs of the test
+    # runs made for it. Land lands the card in current/ and archives it under its own name, and a
+    # re-run finds the card where it went: a log is not a second card, and not a round.
+    Set-ActiveSpace 'widgets'
+    $cgName = 'TaskCG9H-release-v1-11-0.prompt.md'
+    $cgArc = Join-Path $hubDir 'widgets/archive'
+    New-Item -ItemType Directory -Path $cgArc -Force | Out-Null
+    $cgLogs = @('TaskCG9H-run1-009f8b85.txt', 'TaskCG9H-run2-14fea0ff.txt')
+    foreach ($log in $cgLogs) {
+        [System.IO.File]::WriteAllText((Join-Path $cgArc $log), "main 009f8b85c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6 2026-12-22`n== tkTest: the agent half ==`n", $utf8)
+    }
+    $logBytes = @($cgLogs | ForEach-Object { Get-Bytes64 (Join-Path $cgArc $_) })
+    New-Card -Space 'widgets' -FileName $cgName -Heading 'Task CG9H: Release v1.11.0' -PrUrl 'https://github.com/acme/widgets/pull/175' | Out-Null
+    $r = Invoke-Land 'tkLand CG9H'
+    Assert-True 'Land <id> beside run logs in archive/: exit 0, landed' ($r.Text -match 'EXIT=0' -and $r.Text -match 'Landed TaskCG9H') $r.Text
+    Assert-True 'the card is archived under its own name, no round suffix' ((Test-Path (Join-Path $cgArc $cgName)) -and -not (Test-Path (Join-Path $hubDir "widgets/current/$cgName"))) ((Get-FolderNames $cgArc) -join ', ')
+    Assert-True 'and the logs are untouched' ((@($cgLogs | ForEach-Object { Get-Bytes64 (Join-Path $cgArc $_) }) -join ',') -eq ($logBytes -join ',')) ((Get-FolderNames $cgArc) -join ', ')
+    $r = Invoke-Land 'tkLand CG9H'
+    Assert-True 'a re-run beside the logs finds the archived card: exit 0, nothing archived again' ($r.Text -match 'EXIT=0' -and $r.Text -notmatch 'matches \d+ cards' -and $r.Text -match '\[3/3\] Skipped: .*already in archive/') $r.Text
+
+    # -- A card kept as .txt: landed like any other -----------------------------------
+    # The card-file rule reads a card by its name and id, whatever its extension. A .txt card in current/
+    # has its merge recorded, its issue closed and itself archived, under its own name.
+    $txtName = 'TaskD4K7-a-text-card.txt'
+    New-Card -Space 'widgets' -FileName $txtName -Heading 'Task D4K7: A text card' -PrUrl 'https://github.com/acme/widgets/pull/175' | Out-Null
+    $r = Invoke-Land 'tkLand D4K7'
+    Assert-True 'Land <id> on a .txt card: exit 0, landed' ($r.Text -match 'EXIT=0' -and $r.Text -match 'Landed TaskD4K7') $r.Text
+    $txtArchived = Join-Path $hubDir "widgets/archive/$txtName"
+    Assert-True 'the card is archived under its own name, with the merge recorded and the Closed stamp' ((Test-Path $txtArchived) -and -not (Test-Path (Join-Path $hubDir "widgets/current/$txtName")) -and ([System.IO.File]::ReadAllText($txtArchived) -match '(?m)^- c84c6e3 #175 squash-merged to main 2026-10-30\r?$') -and ([System.IO.File]::ReadAllText($txtArchived) -match '(?m)^\*\*Closed:\*\*')) ((Get-FolderNames (Join-Path $hubDir 'widgets/archive')) -join ', ')
+    $r = Invoke-Land 'tkLand D4K7'
+    Assert-True 'a re-run finds the archived .txt card: exit 0, nothing archived again' ($r.Text -match 'EXIT=0' -and $r.Text -match '\[3/3\] Skipped: .*already in archive/') $r.Text
 
     # -- The help --------------------------------------------------------------
     $r = Invoke-Land 'tkLand -Help'

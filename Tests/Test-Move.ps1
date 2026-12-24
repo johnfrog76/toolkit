@@ -95,16 +95,16 @@ try {
     Assert-True 'a card in archive/ cannot be moved: it is Done' ($out -match 'ARCHIVED=2') $out
 
     Write-Host ""
-    Write-Host "-- A card kept as .txt cannot be moved to Done -------------" -ForegroundColor Cyan
+    Write-Host "-- A card kept as .txt is moved to Done by Archive, as any card ----" -ForegroundColor Cyan
     $keptDir = (Get-ChildItem $hub -Recurse -Directory | Where-Object { $_.Name -eq $consts.folders.current } | Select-Object -First 1).FullName
     $kept = Join-Path $keptDir 'TaskP4WN-kept.txt'
     $keptBody = "# Task P4WN: Kept`n`n---`n`n**Created:** 2026-10-17`n"
     [System.IO.File]::WriteAllText($kept, $keptBody, (New-Object System.Text.UTF8Encoding($false)))
     $out = Invoke-Verbs "${prefix}Move P4WN -To Done; 'KEPT=' + `$LASTEXITCODE"
-    Assert-True "'Move P4WN -To Done' on a .txt card is a stated refusal, exit 2" ($out -match 'KEPT=2' -and $out -match 'Archive moves only \.prompt\.md') $out
-    Assert-True 'with one Error: and one Hint:, and no raw error block' ([regex]::Matches($out, 'Error:').Count -eq 1 -and [regex]::Matches($out, 'Hint:').Count -eq 1 -and $out -notmatch 'Write-Error|At line:|Move-P20PromptToArchive only handles') $out
-    Assert-True 'and the card is untouched, still in current/' ((Test-Path -LiteralPath $kept) -and [System.IO.File]::ReadAllText($kept) -ceq $keptBody)
-    Remove-Item -LiteralPath $kept -Force
+    Assert-True "'Move P4WN -To Done' on a .txt card is Archive, exit 0" ($out -match 'KEPT=0' -and $out -notmatch 'Archive moves only') $out
+    $keptArchived = Join-Path (Join-Path (Split-Path $keptDir -Parent) $consts.folders.archive) 'TaskP4WN-kept.txt'
+    Assert-True 'and the card is in archive/ under its own name, stamped Closed, and gone from current/' ((Test-Path -LiteralPath $keptArchived) -and -not (Test-Path -LiteralPath $kept) -and [System.IO.File]::ReadAllText($keptArchived).Contains($consts.stamps.closed)) $out
+    Remove-Item -LiteralPath $keptArchived -Force -ErrorAction SilentlyContinue
 
     Write-Host ""
     Write-Host "-- A spike goes straight to review, with nothing committed ----" -ForegroundColor Cyan

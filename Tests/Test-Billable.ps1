@@ -187,6 +187,12 @@ try {
     $closedText = [System.IO.File]::ReadAllText($archived[0].FullName)
     Assert-True 'the line sits above Created, and Closed is still last' ($closedText -match ('(?s)' + [regex]::Escape($billable) + ' no\n' + [regex]::Escape($created) + '[^\n]*\n' + [regex]::Escape($consts.stamps.closed) + '[^\n]*\n?$')) $closedText.Substring([Math]::Max(0, $closedText.Length - 160))
 
+    # A card kept as .txt is a card by the one card-file rule, so a verb that finds a card by its id finds it.
+    $txtCard = Join-Path $spike[0].DirectoryName 'TaskE2T4-a-text-card.txt'
+    [System.IO.File]::WriteAllText($txtCard, "# Task E2T4: A text card`n`n---`n`n$created 2026-01-05`n", (New-Object System.Text.UTF8Encoding($false)))
+    $out = Invoke-Verbs "${prefix}Billable E2T4 -No; 'TXT-EXIT=' + `$LASTEXITCODE"
+    Assert-True "'Billable E2T4 -No' finds a .txt card and writes its line" ($out -match 'TXT-EXIT=0' -and [System.IO.File]::ReadAllText($txtCard) -match [regex]::Escape("$billable no")) $out
+
     Write-Host ""
     Write-Host "-- Daily, typed as a verb -----------------------------" -ForegroundColor Cyan
 
