@@ -271,7 +271,9 @@ config file, and a build that asked for the port would refuse.
   letter, then letters or digits (`tk`, `ab2`): it starts every verb, so it takes no `-` or `_`. An
   alias name is a letter, then letters, digits, `-` or `_`. `{prefix}Config -Set` refuses anything else,
   and names it. A file edited by hand is checked when it is read: a bad prefix falls back to the shipped
-  one and a bad alias is skipped, each with a warning.
+  one and a bad alias is skipped, each with a warning. An alias key written with the prefix (`tkHome`) is
+  read as the bare name; `-Set aliases.Home.path` renames it and `-Unset aliases.Home.path` removes the
+  field from whichever spelling holds it ([CLI](CLI.md), "Navigation shortcuts").
 - **`branchUser`** -- branch name prefix. Defaults to your OS username.
 - **`email`** -- who "me" is, for the ADO lookups that filter by a person:
   `MyPRs`, `Dashboard`, `MyWork`, and the agent's `/api/prs`, `/api/dashboard` and

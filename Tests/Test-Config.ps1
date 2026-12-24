@@ -571,6 +571,101 @@ try {
         Remove-Item -LiteralPath $typedBox -Recurse -Force -ErrorAction SilentlyContinue
     }
 
+    # A nav alias a file still spells with the prefix (tkWork) stays manageable
+    # through Config: a -Set of the bare name migrates it, an -Unset removes the
+    # field from whichever spelling holds it (and renames nothing). The verb is
+    # typed in a fresh shell on a scratch package, as the drawer's PUT runs it.
+    $migBox = Join-Path ([System.IO.Path]::GetTempPath()) "p20-migrate-$([guid]::NewGuid().ToString('N').Substring(0, 8))"
+    try {
+        New-Item -ItemType Directory -Path $migBox -Force | Out-Null
+        foreach ($item in @('Prompt20Toolkit', 'Scripts', 'Config', 'utilities.psm1', 'config.default.json', 'consts.json')) {
+            Copy-Item -LiteralPath (Join-Path $pkgRoot $item) -Destination $migBox -Recurse
+        }
+        $migHub = Join-Path $migBox 'hub'
+        $migFolder = Join-Path $migBox 'folder'
+        $migLogs = Join-Path $migBox 'logs'
+        foreach ($d in @($migHub, $migFolder, $migLogs)) { New-Item -ItemType Directory -Path $d -Force | Out-Null }
+        $migLocal = Join-Path $migBox 'config.local.json'
+        $migHead = "`$env:PSModulePath = '$migBox'; `$env:P20_USAGE_LOG_DIR = '$migLogs'; Remove-Item Env:TOOLKIT_QUIET_STARTUP -ErrorAction SilentlyContinue; " + $noTracker + "Import-Module '$migBox/Prompt20Toolkit/Prompt20Toolkit.psd1' -Force 3>`$null; "
+        $migRun = {
+            param($Prefix, $Aliases, [string]$Verb)
+            $doc = [ordered]@{ promptsRoot = $migHub }
+            if ($Prefix -ne 'tk') { $doc.commandPrefix = $Prefix }
+            $doc.aliases = $Aliases
+            [System.IO.File]::WriteAllText($migLocal, ($doc | ConvertTo-Json -Depth 6))
+            $out = (& $runTyped ($migHead + "${Prefix}Config $Verb *>&1 | ForEach-Object { `"`$_`" }; 'exit=' + `$LASTEXITCODE"))
+            $after = (Get-Content -LiteralPath $migLocal -Raw -Encoding UTF8 | ConvertFrom-Json)
+            return @{ Out = $out; Aliases = $after.aliases }
+        }
+        $names = { param($a) @($a.PSObject.Properties | ForEach-Object { $_.Name }) -join ',' }
+
+        # 1. legacy only, -Set bare: migrated, the line printed, the other fields carried
+        $r = & $migRun 'tk' ([ordered]@{ tkWork = [ordered]@{ path = '/old'; display = $false; description = 'kept' } }) "-Set aliases.Work.path='$migFolder'"
+        Assert-Contains 'migration 1: exit 0' $r.Out 'exit=0'
+        Assert-Contains 'migration 1: the line is printed' $r.Out 'Renamed aliases.tkWork to aliases.Work.'
+        Assert-Equal 'migration 1: only the bare key is left' 'Work' (& $names $r.Aliases)
+        Assert-Equal 'migration 1: the path is the new one' $migFolder $r.Aliases.Work.path
+        Assert-Equal 'migration 1: display is carried over' $false $r.Aliases.Work.display
+        Assert-Equal 'migration 1: description is carried over' 'kept' $r.Aliases.Work.description
+
+        # 2. both spellings, -Set bare: the bare fields win, the legacy goes
+        $r = & $migRun 'tk' ([ordered]@{ tkWork = [ordered]@{ path = '/old'; description = 'legacy'; display = $false }; Work = [ordered]@{ path = '/bare'; description = 'bare' } }) "-Set aliases.Work.path='$migFolder'"
+        Assert-Contains 'migration 2: the line is printed' $r.Out 'Renamed aliases.tkWork to aliases.Work.'
+        Assert-Equal 'migration 2: only the bare key is left' 'Work' (& $names $r.Aliases)
+        Assert-Equal 'migration 2: the bare description wins' 'bare' $r.Aliases.Work.description
+        Assert-Equal 'migration 2: the path set wins' $migFolder $r.Aliases.Work.path
+        Assert-Equal 'migration 2: a field only the legacy held is carried' $false $r.Aliases.Work.display
+
+        # 3. legacy with other fields, -Unset bare .path: the field goes, the rest stays under the legacy name
+        $r = & $migRun 'tk' ([ordered]@{ tkWork = [ordered]@{ path = '/old'; display = $false } }) "-Unset aliases.Work.path"
+        Assert-Contains 'unset 3: exit 0' $r.Out 'exit=0'
+        Assert-Equal 'unset 3: it stays under its legacy spelling, not renamed' 'tkWork' (& $names $r.Aliases)
+        Assert-Equal 'unset 3: the other field is kept' $false $r.Aliases.tkWork.display
+        Assert-True 'unset 3: the path is gone' (-not $r.Aliases.tkWork.PSObject.Properties['path']) ''
+        Assert-True 'unset 3: and no rename line is printed' ($r.Out -notmatch 'Renamed aliases') $r.Out
+
+        # 3b. both spellings hold a path: -Unset bare removes it from both
+        $r = & $migRun 'tk' ([ordered]@{ tkWork = [ordered]@{ path = '/old'; display = $false }; Work = [ordered]@{ path = '/bare'; description = 'd' } }) "-Unset aliases.Work.path"
+        Assert-True 'unset 3b: the path is gone from both spellings' ((-not $r.Aliases.tkWork.PSObject.Properties['path']) -and (-not $r.Aliases.Work.PSObject.Properties['path'])) ''
+        Assert-Equal 'unset 3b: their other fields stay' 'd' $r.Aliases.Work.description
+
+        # 4. -Unset of the prefixed spelling is allowed; -Set of it stays refused
+        $r = & $migRun 'tk' ([ordered]@{ tkWork = [ordered]@{ path = '/old'; display = $false } }) "-Unset aliases.tkWork.path"
+        Assert-Contains 'unset 4: the prefixed spelling is accepted' $r.Out 'exit=0'
+        Assert-True 'unset 4: its path is gone and its other field stays' ((-not $r.Aliases.tkWork.PSObject.Properties['path']) -and ($r.Aliases.tkWork.display -eq $false)) ''
+        $r = & $migRun 'tk' ([ordered]@{ tkWork = [ordered]@{ path = '/old' } }) "-Set aliases.tkWork.path='$migFolder'"
+        Assert-Contains 'set 4: -Set of the prefixed spelling is still refused' $r.Out 'exit=2'
+        Assert-Contains 'with the existing sentence' $r.Out "'tkWork' carries the command prefix. A nav alias key is bare -- set aliases.Work.path instead"
+        Assert-Equal 'and the file is as it was' '/old' $r.Aliases.tkWork.path
+
+        # 5. -Unset bare when only the legacy holds .path and it is its only field: the entry goes
+        $r = & $migRun 'tk' ([ordered]@{ tkWork = [ordered]@{ path = '/old' } }) "-Unset aliases.Work.path"
+        Assert-Equal 'unset 5: the legacy entry is removed entirely' '' (& $names $r.Aliases)
+
+        # 6. the drawer's clear: PUT /api/config sends the unset as one JSON array argument
+        $r = & $migRun 'tk' ([ordered]@{ tkWork = [ordered]@{ path = '/old' } }) "-Unset '[`"aliases.Work.path`"]'"
+        Assert-Contains 'drawer 6: the JSON-array form exits 0' $r.Out 'exit=0'
+        Assert-Equal 'drawer 6: and removes the legacy entry too' '' (& $names $r.Aliases)
+
+        # 7. a file nobody touches still imports with its warning, byte for byte
+        [System.IO.File]::WriteAllText($migLocal, ([ordered]@{ promptsRoot = $migHub; aliases = [ordered]@{ tkWork = [ordered]@{ path = $migFolder; display = $true } } } | ConvertTo-Json -Depth 6))
+        $migBytes = [System.IO.File]::ReadAllText($migLocal)
+        $r7 = (& $runTyped ("`$env:PSModulePath = '$migBox'; `$env:P20_USAGE_LOG_DIR = '$migLogs'; " + $noTracker + "Import-Module '$migBox/Prompt20Toolkit/Prompt20Toolkit.psd1' -Force; 'alias=' + [bool](Get-Command tkWork -ErrorAction SilentlyContinue)"))
+        Assert-Contains 'untouched 7: it imports and the shortcut resolves' $r7 'alias=True'
+        Assert-Contains 'untouched 7: with its warning' $r7 'tkWork -> Work'
+        Assert-Equal 'untouched 7: the file is unchanged on disk' $migBytes ([System.IO.File]::ReadAllText($migLocal))
+
+        # 8. row 1 under a configured prefix: p20Work, not tkWork
+        $r = & $migRun 'p20' ([ordered]@{ p20Work = [ordered]@{ path = '/old'; display = $false } }) "-Set aliases.Work.path='$migFolder'"
+        Assert-Contains 'p20 8: the line names the configured prefix' $r.Out 'Renamed aliases.p20Work to aliases.Work.'
+        Assert-Equal 'p20 8: only the bare key is left' 'Work' (& $names $r.Aliases)
+        Assert-Equal 'p20 8: display is carried over' $false $r.Aliases.Work.display
+    }
+    catch { Assert-True 'the migration rows ran to the end without a terminating error' $false $_.Exception.Message }
+    finally {
+        Remove-Item -LiteralPath $migBox -Recurse -Force -ErrorAction SilentlyContinue
+    }
+
     # A Space's checkout (spaceCheckouts.<slug>.path, #146): this machine's, so
     # config.local.json and never hub.json; keyed by a Space that exists; one
     # shape. And -List names the Space you are in, so the drawer has its field.

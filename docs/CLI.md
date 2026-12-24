@@ -815,7 +815,12 @@ frozen `tk` behind -- and `Register-PromptAlias -Prefix gt` yields `gtHome` from
 `config.local.json` that still spells a key with the prefix keeps working: it is read as the bare
 name, once, with a warning naming the canonical spelling. `Config -Set aliases.tkHome.path=<path>` is
 refused -- exit 2, one `Error:` with a `Hint:`, nothing written -- typed at a prompt or from a script
-the module launched, where the prefix it compares against is read the same way.
+the module launched, where the prefix it compares against is read the same way. Such a key stays
+manageable by its bare name: `Config -Set aliases.Home.path=<path>` renames it (the other fields come
+along, the bare entry's own fields win, and `Renamed aliases.tkHome to aliases.Home.` is printed), and
+`Config -Unset aliases.Home.path` removes the field from whichever spelling holds it, a legacy entry
+left with no fields going with it. `-Unset aliases.tkHome.path` is accepted too; a `-Set` of the
+prefixed spelling is not.
 
 **A shipped name autoloads; a name of your own does not.** The autoload manifest is committed, so it
 exports only the names `config.default.json` declares -- which is why they ship with empty paths
