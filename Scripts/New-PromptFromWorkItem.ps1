@@ -923,7 +923,7 @@ if ($WorkItemId) {
         $existingFolder = Resolve-TargetFolder $relFolder
         if (Test-Path -LiteralPath $existingFolder) { $existingByPath[$existingFolder] = $relFolder }
     }
-    $existingWalk = Resolve-P20CardInFolders -Argument $script:TypedId -Folders @($existingByPath.Keys) -WorkItemTypes $script:WorkItemTypes -PromptsRoot $promptsRoot -Filter '*.prompt.md'
+    $existingWalk = Resolve-P20CardInFolders -Argument $script:TypedId -Folders @($existingByPath.Keys) -WorkItemTypes $script:WorkItemTypes -PromptsRoot $promptsRoot -Filter '*'
     $existingRead = $existingWalk.Resolved
     $existingCards = @(@($existingWalk.Found) | Sort-Object Name)
     $existingIn = $OutputFolder

@@ -1031,7 +1031,7 @@ function Get-P20StandupCards {
         # By the hub's link rule (Scripts/Resolve-HubLink.ps1), as the board lists: a card, or its
         # folder, that is a link leading out of the hub is not a row. Quiet: this feeds
         # Standup -AsJson, and Status is the verb that names such a link.
-        foreach ($f in @((Get-P20HubFiles -Folder $dir -Root (Get-P20HubLinkRoot) -Quiet).Files | Where-Object { $_.Name -notlike '.*' })) {
+        foreach ($f in @((Get-P20HubFiles -Folder $dir -Root (Get-P20HubLinkRoot) -Quiet).Files | Where-Object { Test-P20CardFileName -Name $_.Name -Pattern $Pattern })) {
             $id = Get-P20CardId -Name $f.Name -Pattern $Pattern
             if (-not $id) { continue }
             $content = [System.IO.File]::ReadAllText($f.FullName)
