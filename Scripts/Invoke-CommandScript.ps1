@@ -132,12 +132,16 @@ function Write-WrapperRefusal {
 # has stated a refusal. The table is inside the function: a global function in the
 # module cannot read a $script: name from a module-launched script (AGENTS.md).
 #
-#   if (-not (Resolve-P20NumberArguments $PSBoundParameters 'CloseItem' $MyInvocation.InvocationName)) { return }
+#   $inv = Resolve-InvokedCommand $MyInvocation.InvocationName 'CloseItem'
+#   if (-not (Resolve-P20NumberArguments $PSBoundParameters 'CloseItem' $inv.Name)) { return }
+#
+# -Name is the prefixed name the wrapper already resolved, so the log and a
+# non-interactive caller read the verb as every other wrapper refusal names it.
 function Resolve-P20NumberArguments {
     param(
         [Parameter(Mandatory)][System.Collections.IDictionary]$Bound,
         [Parameter(Mandatory)][string]$Verb,
-        [string]$InvocationName
+        [string]$Name
     )
     $item = 'an item number'
     $pr = 'a pull request number'
@@ -155,7 +159,7 @@ function Resolve-P20NumberArguments {
             @{ Param = 'ThreadId'; Label = '<ThreadId>'; Positional = $true; Type = [long]; Noun = 'a thread id'; Bound = ''; Example = '12' },
             @{ Param = 'Comment'; Label = '-Comment'; Positional = $false; Type = [int]; Noun = 'a comment number'; Bound = ' of 1 or more'; Example = '2' })
         'LogPeerReview' = @(
-            @{ Param = 'PullRequestId'; Label = '<PrId>'; Positional = $true; Type = [int]; Noun = $pr; Bound = ''; Example = '6789' })
+            @{ Param = 'PullRequestId'; Label = '<PullRequestId>'; Positional = $true; Type = [int]; Noun = $pr; Bound = ''; Example = '6789' })
         'Land'          = @(
             @{ Param = 'Pr'; Label = '-Pr'; Positional = $false; Type = [int]; Noun = $pr; Bound = ''; Example = '123' })
         'Log'           = @(
@@ -168,8 +172,7 @@ function Resolve-P20NumberArguments {
             @{ Param = 'Priority'; Label = '-Priority'; Positional = $false; Type = [int]; Noun = 'a priority'; Bound = ''; Example = '2' },
             @{ Param = 'Points'; Label = '-Points'; Positional = $false; Type = [int]; Noun = 'a number of points'; Bound = ' of 0 or more'; Example = '3' })
     }
-    $name = $Verb
-    if ($InvocationName -and $InvocationName -ne $Verb -and $InvocationName.EndsWith($Verb)) { $name = $InvocationName }
+    $name = if ($Name) { $Name } else { $Verb }
     foreach ($row in @($table[$Verb])) {
         if (@($Bound.Keys) -notcontains $row.Param) { continue }
         $given = [string]$Bound[$row.Param]

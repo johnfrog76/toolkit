@@ -1196,7 +1196,7 @@ $numberRows = @(
     @{ Id = 'ReplyPR PrId'; Param = 'PullRequestId';        Call = 'ReplyPR {0} 5';                  Noun = 'a pull request number'; Label = '<PrId>';     Bound = ''; Type = 'Int32' }
     @{ Id = 'ReplyPR ThreadId'; Param = 'ThreadId';    Call = 'ReplyPR 5 {0}';                  Noun = 'a thread id';           Label = '<ThreadId>'; Bound = ''; Type = 'Int64' }
     @{ Id = 'ReplyPR Comment'; Param = 'Comment';     Call = 'ReplyPR 5 6 -Comment {0}';       Noun = 'a comment number';      Label = '-Comment';   Bound = ' of 1 or more'; Type = 'Int32' }
-    @{ Id = 'LogPeerReview PrId'; Param = 'PullRequestId';  Call = 'Write-P20PeerReviewLog {0}';            Noun = 'a pull request number'; Label = '<PrId>';     Bound = ''; Type = 'Int32'; Growth = $true }
+    @{ Id = 'LogPeerReview PrId'; Param = 'PullRequestId';  Call = 'Write-P20PeerReviewLog {0}';            Noun = 'a pull request number'; Label = '<PullRequestId>'; Bound = ''; Type = 'Int32'; Growth = $true }
     @{ Id = 'Land Pr'; Param = 'Pr';             Call = 'Land K7M2 -Pr {0}';              Noun = 'a pull request number'; Label = '-Pr';        Bound = ''; Type = 'Int32' }
     @{ Id = 'Log Days'; Param = 'Days';            Call = 'Log -Days {0}';                  Noun = 'a number of days';      Label = '-Days';      Bound = ''; Type = 'Int32' }
     @{ Id = 'Log Count'; Param = 'Count';           Call = 'Log -Count {0}';                 Noun = 'a number of lines';     Label = '-Count';     Bound = ''; Type = 'Int32' }
@@ -1215,115 +1215,124 @@ $numberHead = @"
 & `$m { . '$((Join-Path $pkgRoot 'Config/growth.commands.ps1') -replace "'", "''")' }
 "@
 
-$badValues = @('abc', '99999999999999999999')
-$refuseBody = $numberHead
-foreach ($row in $numberRows) {
-    foreach ($bad in $badValues) {
-        $call = $(if ($row.Growth) { '' } else { $cfgPrefix }) + ($row.Call -f $bad)
-        $refuseBody += "`nWrite-Host 'ROW|$($row.Id)|$bad'`n`$global:LASTEXITCODE = 0`n$call`nWrite-Host ('RC=' + `$LASTEXITCODE)`nWrite-Host 'END'"
+$numShells = @('pwsh')
+if (Get-Command powershell.exe -ErrorAction SilentlyContinue) { $numShells += 'powershell' }
+$refuseByShell = @{}
+foreach ($sh in $numShells) {
+    $badValues = @('abc', '99999999999999999999')
+    $refuseBody = $numberHead
+    foreach ($row in $numberRows) {
+        foreach ($bad in $badValues) {
+            $call = $(if ($row.Growth) { '' } else { $cfgPrefix }) + ($row.Call -f $bad)
+            $refuseBody += "`nWrite-Host 'ROW|$($row.Id)|$bad'`n`$global:LASTEXITCODE = 0`n$call`nWrite-Host ('RC=' + `$LASTEXITCODE)`nWrite-Host 'END'"
+        }
     }
-}
-$refuseRun = Invoke-ChildRun $refuseBody
-$refuseBlocks = @{}
-foreach ($m in [regex]::Matches($refuseRun.Output, '(?s)ROW\|([^|]+)\|(\S+)\r?\n(.*?)\r?\nEND')) {
-    $refuseBlocks["$($m.Groups[1].Value)|$($m.Groups[2].Value)"] = $m.Groups[3].Value
-}
-foreach ($row in $numberRows) {
-    foreach ($bad in $badValues) {
-        $text = [string]$refuseBlocks["$($row.Id)|$bad"]
-        $errors = @([regex]::Matches($text, '(?m)^Error: '))
-        $hintLine = "Hint:  $($row.Label) takes a whole number$($row.Bound) -- for example "
-        Assert-True "$($row.Id) '$bad': one Error: line names the value and the noun" ($errors.Count -eq 1 -and $text.Contains("Error: '$bad' is not $($row.Noun).")) $text
-        Assert-True "$($row.Id) '$bad': one Hint: line says what the parameter takes" (@([regex]::Matches($text, '(?m)^Hint: ')).Count -eq 1 -and $text.Contains($hintLine)) $text
-        Assert-True "$($row.Id) '$bad': exits 2, and prints no raw binding error" ($text -match 'RC=2' -and $text -notmatch 'Cannot process argument|Cannot convert|exit code') $text
-        Assert-True "$($row.Id) '$bad': the hint never names the type's maximum" ($text -notmatch '2147483647|9223372036854775807|2,147') $text
+    $refuseRun = Invoke-ChildRun $refuseBody -Shell $sh
+    $refuseBlocks = @{}
+    $refuseByShell[$sh] = $refuseBlocks
+    foreach ($m in [regex]::Matches($refuseRun.Output, '(?s)ROW\|([^|]+)\|(\S+)\r?\n(.*?)\r?\nEND')) {
+        $refuseBlocks["$($m.Groups[1].Value)|$($m.Groups[2].Value)"] = $m.Groups[3].Value
     }
-}
-$refuseLog = Invoke-ChildRun "$numberHead`n${cfgPrefix}Log -Days abc`n${cfgPrefix}Log -Errors -Count 3"
-Assert-True "a refusal is logged as ERR with the stated sentence" ($refuseLog.Output -match "ERR\s+${cfgPrefix}Log\s+'abc' is not a number of days\.") $refuseLog.Output
+    foreach ($row in $numberRows) {
+        foreach ($bad in $badValues) {
+            $text = [string]$refuseBlocks["$($row.Id)|$bad"]
+            $errors = @([regex]::Matches($text, '(?m)^Error: '))
+            $hintLine = "Hint:  $($row.Label) takes a whole number$($row.Bound) -- for example "
+            Assert-True "[$sh] $($row.Id) '$bad': one Error: line names the value and the noun" ($errors.Count -eq 1 -and $text.Contains("Error: '$bad' is not $($row.Noun).")) $text
+            Assert-True "[$sh] $($row.Id) '$bad': one Hint: line says what the parameter takes" (@([regex]::Matches($text, '(?m)^Hint: ')).Count -eq 1 -and $text.Contains($hintLine)) $text
+            Assert-True "[$sh] $($row.Id) '$bad': exits 2, and prints no raw binding error" ($text -match 'RC=2' -and $text -notmatch 'Cannot process argument|Cannot convert|exit code') $text
+            Assert-True "[$sh] $($row.Id) '$bad': the hint never names the type's maximum" ($text -notmatch '2147483647|9223372036854775807|2,147') $text
+        }
+    }
+    $refuseLog = Invoke-ChildRun "$numberHead`n${cfgPrefix}Log -Days abc`nClose-P20WorkItem abc`n${cfgPrefix}Log -Errors -Count 3" -Shell $sh
+    Assert-True "[$sh] a refusal is logged as ERR with the stated sentence" ($refuseLog.Output -match "ERR\s+${cfgPrefix}Log\s+'abc' is not a number of days\.") $refuseLog.Output
+    Assert-True "[$sh] a refusal reached by function name logs the prefixed verb" ($refuseLog.Output -match "ERR\s+${cfgPrefix}CloseItem\s+'abc' is not an item number\.") $refuseLog.Output
 
-# A non-interactive caller (the bridge) is handed the sentence as a failure.
-$bridgedNumbers = Invoke-ChildRun "$numberHead`n${cfgPrefix}GetPRComments abc`nexit 0" -Environment @{ TOOLKIT_QUIET_STARTUP = '1' }
-Assert-True "a non-interactive caller sees a mistyped number as a failure" ($bridgedNumbers.ExitCode -ne 0)
-Assert-True "and is handed the stated sentence, not the .NET one" ($bridgedNumbers.Output -match "'abc' is not a pull request number" -and $bridgedNumbers.Output -notmatch 'Cannot process argument transformation')
+    # A non-interactive caller (the bridge) is handed the sentence as a failure.
+    $bridgedNumbers = Invoke-ChildRun "$numberHead`n${cfgPrefix}GetPRComments abc`nexit 0" -Environment @{ TOOLKIT_QUIET_STARTUP = '1' } -Shell $sh
+    Assert-True "[$sh] a non-interactive caller sees a mistyped number as a failure" ($bridgedNumbers.ExitCode -ne 0)
+    Assert-True "[$sh] and is handed the stated sentence, not the .NET one" ($bridgedNumbers.Output -match "'abc' is not a pull request number" -and $bridgedNumbers.Output -notmatch 'Cannot process argument transformation')
 
-Write-Host ""
-Write-Host "── What bound before binds the same ───────────────────" -ForegroundColor Cyan
+    Write-Host ""
+    Write-Host "── What bound before binds the same ───────────────────" -ForegroundColor Cyan
 
-# Each value converts as a typed [int] or [long] parameter converted it, which is the
-# reference run in the same child; the wrapper's own run is stubbed at the guard so
-# what the script would be handed is echoed: parameter, type and value. -5 is a number that
-# bound and is still the script's to judge.
-$goodValues = @(' 5 ', '0x10', '+5', '3.5', '-5')
+    # Each value converts as a typed [int] or [long] parameter converted it, which is the
+    # reference run in the same child; the wrapper's own run is stubbed at the guard so
+    # what the script would be handed is echoed: parameter, type and value. -5 is a number that
+    # bound and is still the script's to judge.
+    $goodValues = @(' 5 ', '0x10', '+5', '3.5', '-5')
 $stub = @'
 & $m { function script:Invoke-ToolkitScript { param($Path, $Parameters, $Name, $Prefix, $Detail, [switch]$NoSuccessLog)
     foreach ($k in @($Parameters.Keys)) { Write-Host ('ECHO|' + $k + '|' + $Parameters[$k].GetType().Name + '|' + $Parameters[$k]) } } }
 function Get-Reference { param([string]$Type, [string]$Value)
     if ($Type -eq 'Int64') { & { param([long]$V) $V } $Value } else { & { param([int]$V) $V } $Value } }
 '@
-$bindBody = "$tier1Env`n`$env:ANTHROPIC_API_KEY = 'unused-stubbed'`n$numberHead`n$stub"
-foreach ($row in $numberRows) {
-    if ($row.Id -eq 'Agent Port') { continue }
-    foreach ($good in $goodValues) {
-        $call = $(if ($row.Growth) { '' } else { $cfgPrefix }) + ($row.Call -f ("'" + $good + "'"))
-        $bindBody += "`nWrite-Host 'ROW|$($row.Id)|$good'`n$call`nWrite-Host 'END'"
-        $bindBody += "`nWrite-Host ('REF|$($row.Id)|$good|' + (Get-Reference '$($row.Type)' '$good'))"
+    $bindBody = "$tier1Env`n`$env:ANTHROPIC_API_KEY = 'unused-stubbed'`n$numberHead`n$stub"
+    foreach ($row in $numberRows) {
+        if ($row.Id -eq 'Agent Port') { continue }
+        foreach ($good in $goodValues) {
+            $call = $(if ($row.Growth) { '' } else { $cfgPrefix }) + ($row.Call -f ("'" + $good + "'"))
+            $bindBody += "`nWrite-Host 'ROW|$($row.Id)|$good'`n$call`nWrite-Host 'END'"
+            $bindBody += "`nWrite-Host ('REF|$($row.Id)|$good|' + (Get-Reference '$($row.Type)' '$good'))"
+        }
     }
-}
-$bindRun = Invoke-ChildRun $bindBody
-$bindRefs = @{}
-foreach ($m in [regex]::Matches($bindRun.Output, '(?m)^REF\|([^|]+)\|([^|]*)\|(.*)\r?$')) { $bindRefs["$($m.Groups[1].Value)|$($m.Groups[2].Value)"] = $m.Groups[3].Value }
-$bindBlocks = @{}
-foreach ($m in [regex]::Matches($bindRun.Output, '(?s)ROW\|([^|]+)\|([^\r\n]*)\r?\n(.*?)\r?\nEND')) { $bindBlocks["$($m.Groups[1].Value)|$($m.Groups[2].Value)"] = $m.Groups[3].Value }
-foreach ($row in $numberRows) {
-    if ($row.Id -eq 'Agent Port') { continue }
-    foreach ($good in $goodValues) {
-        $key = "$($row.Id)|$good"
-        $want = "$($bindRefs[$key])"
-        $text = [string]$bindBlocks[$key]
-        # The parameter's own name is the one echoed whose value is the number.
-        $echoes = @([regex]::Matches($text, "(?m)^ECHO\|$($row.Param)\|$($row.Type)\|(.*?)\r?$") | ForEach-Object { $_.Groups[1].Value })
-        Assert-True "$($row.Id) '$good' reaches the script as $($row.Type) $want, as it bound before" ($want -ne '' -and $echoes -contains $want) "reference [$want]; echoed [$($echoes -join ',')]; $text"
+    $bindRun = Invoke-ChildRun $bindBody -Shell $sh
+    $bindRefs = @{}
+    foreach ($m in [regex]::Matches($bindRun.Output, '(?m)^REF\|([^|]+)\|([^|]*)\|(.*)\r?$')) { $bindRefs["$($m.Groups[1].Value)|$($m.Groups[2].Value)"] = $m.Groups[3].Value }
+    $bindBlocks = @{}
+    foreach ($m in [regex]::Matches($bindRun.Output, '(?s)ROW\|([^|]+)\|([^\r\n]*)\r?\n(.*?)\r?\nEND')) { $bindBlocks["$($m.Groups[1].Value)|$($m.Groups[2].Value)"] = $m.Groups[3].Value }
+    foreach ($row in $numberRows) {
+        if ($row.Id -eq 'Agent Port') { continue }
+        foreach ($good in $goodValues) {
+            $key = "$($row.Id)|$good"
+            $want = "$($bindRefs[$key])"
+            $text = [string]$bindBlocks[$key]
+            # The parameter's own name is the one echoed whose value is the number.
+            $echoes = @([regex]::Matches($text, "(?m)^ECHO\|$($row.Param)\|$($row.Type)\|(.*?)\r?$") | ForEach-Object { $_.Groups[1].Value })
+            Assert-True "[$sh] $($row.Id) '$good' reaches the script as $($row.Type) $want, as it bound before" ($want -ne '' -and $echoes -contains $want) "reference [$want]; echoed [$($echoes -join ',')]; $text"
+        }
     }
-}
-# Agent -Port has no guard to stub (it starts the script itself), so the helper is asked directly.
-$portBody = "$numberHead`n"
-foreach ($good in $goodValues) {
-    $portBody += "`n`$h = @{ Port = '$good' }; `$ok = & `$m { param(`$h) Resolve-P20NumberArguments `$h 'Agent' }  `$h`nWrite-Host ('PORT|$good|' + `$ok + '|' + `$h['Port'].GetType().Name + '|' + `$h['Port'])"
-}
-$portRun = Invoke-ChildRun $portBody
-foreach ($good in $goodValues) {
-    $want = [string]([int]$good)
-    Assert-True "Agent Port '$good' converts as an [int] parameter did ($want)" ($portRun.Output -match [regex]::Escape("PORT|$good|True|Int32|$want")) $portRun.Output
+    # Agent -Port has no guard to stub (it starts the script itself), so the helper is asked directly.
+    $portBody = "$numberHead`n"
+    foreach ($good in $goodValues) {
+        $portBody += "`n`$h = @{ Port = '$good' }; `$ok = & `$m { param(`$h) Resolve-P20NumberArguments `$h 'Agent' }  `$h`nWrite-Host ('PORT|$good|' + `$ok + '|' + `$h['Port'].GetType().Name + '|' + `$h['Port'])"
+    }
+    $portRun = Invoke-ChildRun $portBody -Shell $sh
+    foreach ($good in $goodValues) {
+        $want = [string]([int]$good)
+        Assert-True "[$sh] Agent Port '$good' converts as an [int] parameter did ($want)" ($portRun.Output -match [regex]::Escape("PORT|$good|True|Int32|$want")) $portRun.Output
+    }
 }
 
 Write-Host ""
-Write-Host "── The bounds are the script's own ────────────────────" -ForegroundColor Cyan
+foreach ($sh in $numShells) {
+    Write-Host "── The bounds are the script's own ────────────────────" -ForegroundColor Cyan
 
-# A bound is worded in the hint only where the script already refuses it, and the
-# script's refusal stays the script's: 0 and 1 below are not the wrapper's to turn away.
-$boundBody = "$tier1Env`n$numberHead"
-$boundCases = @(
-    @{ Id = 'EditItem 0';     Call = 'EditItem 0';                    Want = 'Error: Which work item\? An id is required\.' }
-    @{ Id = 'Comment 0';      Call = 'ReplyPR 5 6 -Comment 0 -Reply x'; Want = 'Error: -Comment 0 is not a comment number\.' }
-    @{ Id = 'Priority 9';     Call = 'NewItem -Title x -Priority 9';  Want = 'Error: -Priority must be between 1 and 4' }
-    @{ Id = 'Points -1';      Call = 'NewItem -Title x -Points -1';   Want = 'Error: -Points must be a positive number' }
-)
-foreach ($case in $boundCases) {
-    $boundBody += "`nWrite-Host 'ROW|$($case.Id)|-'`n$cfgPrefix$($case.Call)`nWrite-Host ('RC=' + `$LASTEXITCODE)`nWrite-Host 'END'"
-}
-$boundRun = Invoke-ChildRun $boundBody
-$boundBlocks = @{}
-foreach ($m in [regex]::Matches($boundRun.Output, '(?s)ROW\|([^|]+)\|-\r?\n(.*?)\r?\nEND')) { $boundBlocks[$m.Groups[1].Value] = $m.Groups[2].Value }
-foreach ($case in $boundCases) {
-    $text = [string]$boundBlocks[$case.Id]
-    Assert-True "$($case.Id): the script's own refusal still answers, once, with exit 2" ($text -match $case.Want -and @([regex]::Matches($text, '(?m)^Error: ')).Count -eq 1 -and $text -match 'RC=2') $text
-}
-foreach ($row in @($numberRows | Where-Object { $_.Bound })) {
-    Assert-True "$($row.Id): the hint words the bound the script refuses ($($row.Bound.Trim()))" ($refuseBlocks["$($row.Id)|abc"].Contains("takes a whole number$($row.Bound) --")) $refuseBlocks["$($row.Id)|abc"]
-}
-foreach ($row in @($numberRows | Where-Object { -not $_.Bound })) {
-    Assert-True "$($row.Id): nothing refuses a number below 1 today, so the hint states no bound" (-not ([regex]::Match($refuseBlocks["$($row.Id)|abc"], '(?m)^Hint: .*$').Value.Contains(' of '))) $refuseBlocks["$($row.Id)|abc"]
+    # A bound is worded in the hint only where the script already refuses it, and the
+    # script's refusal stays the script's: 0 and 1 below are not the wrapper's to turn away.
+    $boundBody = "$tier1Env`n$numberHead"
+    $boundCases = @(
+        @{ Id = 'EditItem 0';     Call = 'EditItem 0';                    Want = 'Error: Which work item\? An id is required\.' }
+        @{ Id = 'Comment 0';      Call = 'ReplyPR 5 6 -Comment 0 -Reply x'; Want = 'Error: -Comment 0 is not a comment number\.' }
+        @{ Id = 'Priority 9';     Call = 'NewItem -Title x -Priority 9';  Want = 'Error: -Priority must be between 1 and 4' }
+        @{ Id = 'Points -1';      Call = 'NewItem -Title x -Points -1';   Want = 'Error: -Points must be a positive number' }
+    )
+    foreach ($case in $boundCases) {
+        $boundBody += "`nWrite-Host 'ROW|$($case.Id)|-'`n$cfgPrefix$($case.Call)`nWrite-Host ('RC=' + `$LASTEXITCODE)`nWrite-Host 'END'"
+    }
+    $boundRun = Invoke-ChildRun $boundBody -Shell $sh
+    $boundBlocks = @{}
+    foreach ($m in [regex]::Matches($boundRun.Output, '(?s)ROW\|([^|]+)\|-\r?\n(.*?)\r?\nEND')) { $boundBlocks[$m.Groups[1].Value] = $m.Groups[2].Value }
+    foreach ($case in $boundCases) {
+        $text = [string]$boundBlocks[$case.Id]
+        Assert-True "[$sh] $($case.Id): the script's own refusal still answers, once, with exit 2" ($text -match $case.Want -and @([regex]::Matches($text, '(?m)^Error: ')).Count -eq 1 -and $text -match 'RC=2') $text
+    }
+    foreach ($row in @($numberRows | Where-Object { $_.Bound })) {
+        Assert-True "[$sh] $($row.Id): the hint words the bound the script refuses ($($row.Bound.Trim()))" ($refuseByShell[$sh]["$($row.Id)|abc"].Contains("takes a whole number$($row.Bound) --")) $refuseByShell[$sh]["$($row.Id)|abc"]
+    }
+    foreach ($row in @($numberRows | Where-Object { -not $_.Bound })) {
+        Assert-True "[$sh] $($row.Id): nothing refuses a number below 1 today, so the hint states no bound" (-not ([regex]::Match($refuseByShell[$sh]["$($row.Id)|abc"], '(?m)^Hint: .*$').Value.Contains(' of '))) $refuseByShell[$sh]["$($row.Id)|abc"]
+    }
 }
 
 Write-Host ""

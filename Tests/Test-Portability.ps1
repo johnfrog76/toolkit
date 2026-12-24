@@ -2683,19 +2683,32 @@ Assert-True "Clause 25: the sweep names the line and the name" (($listLine.Count
 # int, long, int32, int64, a uint, double, decimal, single, short or byte fails,
 # by file and line. A helper that is no command's target is exempt.
 Write-ClauseProgress 'Clause 26'
+function Test-P20NumberTypeName {
+    # A number, an array of numbers, or a Nullable of one, in any spelling of the name.
+    param($TypeName)
+    $numeric = '^(system\.)?(int|long|int16|int32|int64|uint16|uint32|uint64|uint|ulong|ushort|short|byte|sbyte|double|single|float|decimal|bigint|numerics\.biginteger|intptr|uintptr|nint|nuint)$'
+    if ($TypeName -is [System.Management.Automation.Language.ArrayTypeName]) { return (Test-P20NumberTypeName $TypeName.ElementType) }
+    if ($TypeName -is [System.Management.Automation.Language.GenericTypeName]) {
+        foreach ($arg in $TypeName.GenericArguments) { if (Test-P20NumberTypeName $arg) { return $true } }
+        return $false
+    }
+    return ($TypeName.Name -match $numeric)
+}
 function Get-P20TypedNumberParameters {
     param([string]$Text, [string[]]$Targets)
     $parsed = [System.Management.Automation.Language.Parser]::ParseInput($Text, [ref]$null, [ref]$null)
-    $numeric = '^(system\.)?(int|long|int16|int32|int64|uint16|uint32|uint64|uint|ulong|ushort|short|byte|sbyte|double|single|float|decimal)$'
     $hits = @()
     foreach ($fn in $parsed.FindAll({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] }, $true)) {
         $fnName = $fn.Name -replace '^(global|script):', ''
         if ($Targets -notcontains $fnName) { continue }
-        $params = if ($fn.Body.ParamBlock) { $fn.Body.ParamBlock.Parameters } else { @() }
+        # Parameters come from a param() block or from the function's own line: function X([int]$n) { }
+        $params = @()
+        if ($fn.Body.ParamBlock) { $params += $fn.Body.ParamBlock.Parameters }
+        if ($fn.Parameters) { $params += $fn.Parameters }
         foreach ($prm in $params) {
             foreach ($attr in $prm.Attributes) {
-                if ($attr -is [System.Management.Automation.Language.TypeConstraintAst] -and $attr.TypeName.Name -match $numeric) {
-                    $hits += [PSCustomObject]@{ Line = $prm.Extent.StartLineNumber; Function = $fnName; Parameter = $prm.Name.VariablePath.UserPath; Type = $attr.TypeName.Name }
+                if ($attr -is [System.Management.Automation.Language.TypeConstraintAst] -and (Test-P20NumberTypeName $attr.TypeName)) {
+                    $hits += [PSCustomObject]@{ Line = $prm.Extent.StartLineNumber; Function = $fnName; Parameter = $prm.Name.VariablePath.UserPath; Type = $attr.TypeName.Extent.Text }
                 }
             }
         }
@@ -2726,6 +2739,14 @@ $numCases = @(
     @{ Hit = $true;  Why = 'an [int] parameter on a target'; Body = "function global:Do-P20Thing {`n param([int]`$Days)`n}" }
     @{ Hit = $true;  Why = 'a [long] parameter on a target, positional'; Body = "function global:Do-P20Thing {`n param([Parameter(Position = 0)][long]`$Id)`n}" }
     @{ Hit = $true;  Why = 'a [double] parameter on a target'; Body = "function global:Do-P20Thing {`n param([double]`$Ratio = 1)`n}" }
+    @{ Hit = $true;  Why = 'an [int[]] parameter on a target'; Body = "function global:Do-P20Thing {`n param([int[]]`$Days)`n}" }
+    @{ Hit = $true;  Why = 'a [Nullable[int]] parameter on a target'; Body = "function global:Do-P20Thing {`n param([Nullable[int]]`$Days)`n}" }
+    @{ Hit = $true;  Why = 'a [System.Int32] parameter on a target'; Body = "function global:Do-P20Thing {`n param([System.Int32]`$Days)`n}" }
+    @{ Hit = $true;  Why = 'a [bigint] parameter on a target'; Body = "function global:Do-P20Thing {`n param([bigint]`$Days)`n}" }
+    @{ Hit = $true;  Why = 'a [decimal] parameter on a target'; Body = "function global:Do-P20Thing {`n param([decimal]`$Days)`n}" }
+    @{ Hit = $true;  Why = 'a number written on the function line'; Body = "function global:Do-P20Thing([int]`$Days) {`n}" }
+    @{ Hit = $false; Why = 'a [string[]] parameter on a target'; Body = "function global:Do-P20Thing {`n param([string[]]`$Days)`n}" }
+    @{ Hit = $false; Why = 'a string written on the function line'; Body = "function global:Do-P20Thing([string]`$Days) {`n}" }
     @{ Hit = $false; Why = 'a [string] parameter on a target'; Body = "function global:Do-P20Thing {`n param([string]`$Days)`n}" }
     @{ Hit = $false; Why = 'a [switch] parameter on a target'; Body = "function global:Do-P20Thing {`n param([switch]`$Help)`n}" }
     @{ Hit = $false; Why = 'an [int] parameter on a helper that is no command target'; Body = "function global:Get-P20Helper {`n param([int]`$Days)`n}" }

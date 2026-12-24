@@ -1201,12 +1201,12 @@ listings than its count is stale.
 
 `Test-Portability`'s Clause 26 holds the typed-number rule ([CLI](CLI.md#errors), "A number a person types"). It reads
 `utilities.psm1` and `Config/*.commands.ps1` as an AST and fails, naming the file and line, on a parameter typed `int`,
-`long`, a `uint`, `double`, `decimal` or any other number on a command wrapper: a `function global:` that is the target of a
+`long`, a `uint`, `double`, `decimal` or any other number -- an array of numbers, a `Nullable` of one, a full name such as `System.Int32`, and a parameter written on the function line as well as in a `param()` block -- on a command wrapper: a `function global:` that is the target of a
 row of the command table in `utilities.psm1`, or of a module's `Config/*.commands.psd1` `Commands` table. Such a parameter fails
 at binding, where a function cannot state a refusal; the wrapper takes a `[string]` and `Resolve-P20NumberArguments` checks
 it. An internal helper, a local variable and a `[string]` parameter are not hits.
-`Test-ExitCodes` proves the verbs typed in a fresh shell: each of the fifteen numbers a person types refuses `abc` and a value
+`Test-ExitCodes` proves the verbs typed in a fresh shell, once in `pwsh` and once more in `powershell` (Windows PowerShell 5.1) wherever `powershell.exe` exists, each row naming its shell: each of the fifteen numbers a person types refuses `abc` and a value
 past the type's range with one `Error:` line naming the noun, one `Hint:`, exit 2 and a logged `ERR`; `' 5 '`, `0x10`, `+5`,
 `3.5` and `-5` reach the script as the same typed value a typed parameter gave, through a stub at the guard; the bounds are
-worded only where the script refuses; and a non-interactive caller is handed the sentence. `Tests/test_bridge_refusals.py`
+worded only where the script refuses; a refusal reached by function name logs the prefixed verb, and a non-interactive caller is handed the sentence. `Tests/test_bridge_refusals.py`
 asserts the same sentence through `POST /api/cmd/{name}`.

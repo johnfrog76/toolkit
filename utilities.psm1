@@ -1811,9 +1811,9 @@ function global:Close-P20WorkItem {
         [switch]$WhatIf,
         [switch]$Help
     )
-    if (-not (Resolve-P20NumberArguments $PSBoundParameters 'CloseItem' $MyInvocation.InvocationName)) { return }
     $inv = Resolve-InvokedCommand $MyInvocation.InvocationName 'CloseItem'
     Write-P20DeprecationHint $MyInvocation.InvocationName
+    if (-not (Resolve-P20NumberArguments $PSBoundParameters 'CloseItem' $inv.Name)) { return }
     # -Help falls through to the script, which carries the fuller help -- and it is
     # checked before the tier gate so usage is readable on a machine without ADO.
     if (-not $Help -and -not (Test-AdoAvailable $inv.Name)) { return }
@@ -1837,9 +1837,9 @@ function global:Edit-P20WorkItem {
         [switch]$WhatIf,
         [switch]$Help
     )
-    if (-not (Resolve-P20NumberArguments $PSBoundParameters 'EditItem' $MyInvocation.InvocationName)) { return }
     $inv = Resolve-InvokedCommand $MyInvocation.InvocationName 'EditItem'
     Write-P20DeprecationHint $MyInvocation.InvocationName
+    if (-not (Resolve-P20NumberArguments $PSBoundParameters 'EditItem' $inv.Name)) { return }
     if (-not $Help -and -not (Test-AdoAvailable $inv.Name)) { return }
     Invoke-ToolkitScript -Path "$toolkitRoot\Scripts\Edit-WorkItem.ps1" -Parameters $PSBoundParameters `
         -Name $inv.Name -Prefix $inv.Prefix
@@ -1877,8 +1877,8 @@ function global:Invoke-P20PRReview {
         [switch]$DryRun,
         [switch]$Help
     )
-    if (-not (Resolve-P20NumberArguments $PSBoundParameters 'AddPRReview' $MyInvocation.InvocationName)) { return }
     $inv = Resolve-InvokedCommand $MyInvocation.InvocationName 'AddPRReview'
+    if (-not (Resolve-P20NumberArguments $PSBoundParameters 'AddPRReview' $inv.Name)) { return }
     if ($Help) { Show-CommandHelp 'AddPRReview'; return }
     if (-not (Test-AdoAvailable $inv.Name)) { return }
     # Optional by design (docs/CLI.md, "AI review (optional)"): no key, no command -- and say so rather than
@@ -1971,8 +1971,8 @@ function global:Get-P20PRComments {
         [string]$OutputFile,
         [switch]$Help
     )
-    if (-not (Resolve-P20NumberArguments $PSBoundParameters 'GetPRComments' $MyInvocation.InvocationName)) { return }
     $inv = Resolve-InvokedCommand $MyInvocation.InvocationName 'GetPRComments'
+    if (-not (Resolve-P20NumberArguments $PSBoundParameters 'GetPRComments' $inv.Name)) { return }
     # -Help answers before the tier is asked: help is not an ADO call.
     if ($Help) { & "$toolkitRoot\Scripts\Get-PRComments.ps1" -Help; return }
     if (-not (Test-AdoAvailable $inv.Name)) { return }
@@ -1993,8 +1993,8 @@ function global:Send-P20PRReply {
         [string]$Project,
         [switch]$Help
     )
-    if (-not (Resolve-P20NumberArguments $PSBoundParameters 'ReplyPR' $MyInvocation.InvocationName)) { return }
     $inv = Resolve-InvokedCommand $MyInvocation.InvocationName 'ReplyPR'
+    if (-not (Resolve-P20NumberArguments $PSBoundParameters 'ReplyPR' $inv.Name)) { return }
     if ($Help) { & "$toolkitRoot\Scripts\Send-PRReply.ps1" -Help; return }
     if (-not (Test-AdoAvailable $inv.Name)) { return }
     # Through the one guard like every other verb: logged as a CMD line, and a
@@ -2070,10 +2070,10 @@ function global:Get-P20ToolkitLog {
         [switch]$Help,
         [string]$Count
     )
-    if (-not (Resolve-P20NumberArguments $PSBoundParameters 'Log' $MyInvocation.InvocationName)) { return }
     # No success line: a CMD line for every read would be a new entry in the
     # very log being read, and -Clear would leave one behind in the fresh file.
     $inv = Resolve-InvokedCommand $MyInvocation.InvocationName 'Log'
+    if (-not (Resolve-P20NumberArguments $PSBoundParameters 'Log' $inv.Name)) { return }
     Invoke-ToolkitScript -Path "$toolkitRoot\Scripts\Get-ToolkitLog.ps1" -Parameters $PSBoundParameters `
         -Name $inv.Name -Prefix $inv.Prefix -NoSuccessLog
 }
@@ -2356,9 +2356,9 @@ function global:Invoke-P20Land {
         [switch]$WhatIf,
         [switch]$Help
     )
-    if (-not (Resolve-P20NumberArguments $PSBoundParameters 'Land' $MyInvocation.InvocationName)) { return }
     # The script logs its own CMD line (with what it wrote).
     $inv = Resolve-InvokedCommand $MyInvocation.InvocationName 'Land'
+    if (-not (Resolve-P20NumberArguments $PSBoundParameters 'Land' $inv.Name)) { return }
     Invoke-ToolkitScript -Path "$toolkitRoot\Scripts\Land-Card.ps1" -Parameters $PSBoundParameters `
         -Name $inv.Name -Prefix $inv.Prefix -NoSuccessLog
 }
@@ -2419,7 +2419,8 @@ function global:Start-P20Agent {
         [string]$Port,
         [switch]$Help
     )
-    if (-not (Resolve-P20NumberArguments $PSBoundParameters 'Agent' $MyInvocation.InvocationName)) { return }
+    $inv = Resolve-InvokedCommand $MyInvocation.InvocationName 'Agent'
+    if (-not (Resolve-P20NumberArguments $PSBoundParameters 'Agent' $inv.Name)) { return }
     if ($Help) { Show-CommandHelp 'Agent'; return }
     # Forwarded, not wrapped in a try/catch that re-reports. This script owns
     # its own failures: it calls Write-CliError, logs ERR and exits non-zero,
@@ -2490,9 +2491,9 @@ function global:New-P20AdoItem {
         [switch]$WhatIf,
         [switch]$Help
     )
-    if (-not (Resolve-P20NumberArguments $PSBoundParameters 'NewItem' $MyInvocation.InvocationName)) { return }
     $inv = Resolve-InvokedCommand $MyInvocation.InvocationName 'NewItem'
     Write-P20DeprecationHint $MyInvocation.InvocationName
+    if (-not (Resolve-P20NumberArguments $PSBoundParameters 'NewItem' $inv.Name)) { return }
     if ($Help) { & "$toolkitRoot\Scripts\New-AdoItem.ps1" -Help; return }
     # -FromCard on a Space with no tracker, or an Azure DevOps one, is the
     # script's to refuse in its own sentence ("no tracker to publish card K7M2
