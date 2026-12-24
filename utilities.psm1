@@ -1803,7 +1803,7 @@ function global:Close-P20WorkItem {
     [CmdletBinding()]
     param(
         [Parameter(Position = 0)]
-        [int]$Id,
+        [long]$Id,
         [string]$Comment,
         # No ValidateSet here either: the script passes unknown reasons through so
         # the project's process template decides. See Scripts/Close-WorkItem.ps1.
@@ -1824,7 +1824,7 @@ function global:Edit-P20WorkItem {
     [CmdletBinding()]
     param(
         [Parameter(Position = 0)]
-        [int]$Id,
+        [long]$Id,
         [string]$Title,
         [string]$Description,
         [string]$Sprint,

@@ -613,6 +613,34 @@ try {
         Write-Host '  SKIP  git is not on PATH: the backlog card in a git hub' -ForegroundColor Yellow
     }
 
+    # -- An id past 32 bits: handled, never a cast error --------------------------
+    Set-ActiveSpace 'widgets'
+    foreach ($bigId in @('3000000000', '9223372036854775807')) {
+        $nameBig = "$bigId-a-card-with-a-large-id.prompt.md"
+        New-Card -Space 'widgets' -FileName $nameBig -Heading "Bug ${bigId}: A card with a large id" `
+            -PrUrl 'https://github.com/acme/widgets/pull/177' | Out-Null
+        foreach ($mode in @('-WhatIf', '')) {
+            $r = Invoke-Land "tkLand $bigId $mode"
+            Assert-True "Land $bigId $mode : no cast error, exit 0" ($r.Text -match 'EXIT=0' -and $r.Text -notmatch 'Cannot convert|System\.Int32') $r.Text
+        }
+        Assert-True "Land $bigId closes the issue by the id as written" (@($r.Calls) -contains "gh issue view $bigId --repo acme/widgets --json state" -and (@($r.Calls) -match "^gh issue close $bigId ").Count -eq 1) ($r.Calls -join ' | ')
+        Assert-True "Land $bigId archives the card" (Test-Path (Join-Path $hubDir "widgets/archive/$nameBig")) ((Get-FolderNames (Join-Path $hubDir 'widgets/archive')) -join ', ')
+    }
+
+    # The link's own number past 32 bits is the issue, as written.
+    New-Card -Space 'widgets' -FileName 'Task4301-a-card-with-a-large-link.prompt.md' -Heading 'Task 4301: A card with a large link' `
+        -PrUrl 'https://github.com/acme/widgets/pull/179' -Link 'https://github.com/acme/widgets/issues/3000000002' | Out-Null
+    $r = Invoke-Land 'tkLand 4301'
+    Assert-True 'Land with a link ending 3000000002: no cast error, exit 0, the issue closed by the link''s number' ($r.Text -match 'EXIT=0' -and $r.Text -notmatch 'Cannot convert|System\.Int32' -and (@($r.Calls) -match '^gh issue close 3000000002 ').Count -eq 1) ($r.Text + ' | ' + ($r.Calls -join ' | '))
+
+    # A link whose number is past the rule's range names no issue: the card's own id is used, as for a link with no number.
+    $nameLong = 'Task3000000001-a-card-with-a-long-link.prompt.md'
+    New-Card -Space 'widgets' -FileName $nameLong -Heading 'Task 3000000001: A card with a long link' `
+        -PrUrl 'https://github.com/acme/widgets/pull/178' -Link 'https://github.com/acme/widgets/issues/99999999999999999999' | Out-Null
+    $r = Invoke-Land 'tkLand 3000000001'
+    Assert-True 'Land with a 20-digit link: no cast error, exit 0' ($r.Text -match 'EXIT=0' -and $r.Text -notmatch 'Cannot convert|System\.') $r.Text
+    Assert-True 'Land with a 20-digit link closes the card''s own issue' ((@($r.Calls) -match '^gh issue close 3000000001 ').Count -eq 1 -and -not (@($r.Calls) -match '99999999999999999999')) ($r.Calls -join ' | ')
+
     # -- The help --------------------------------------------------------------
     $r = Invoke-Land 'tkLand -Help'
     Assert-True '-Help names -Pr, -Comment and -WhatIf' ($r.Text -match '-Pr <n>' -and $r.Text -match '-Comment' -and $r.Text -match '-WhatIf') $r.Text

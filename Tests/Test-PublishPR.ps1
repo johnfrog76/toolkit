@@ -20,6 +20,9 @@
         with no PR URL: line, a pull request Azure DevOps says is already ready,
         a GitHub pull request (the hint is `gh pr ready <url>`), and an id that is
         not a card.
+      - NewPR -WhatIf with a work item id past 32 bits (the card's name, a link's
+        number, and a link number past the rule's range) names the work item as
+        written and never stops on a cast.
 #>
 $ErrorActionPreference = 'Stop'
 $pkgRoot = Split-Path $PSScriptRoot -Parent
@@ -70,6 +73,16 @@ function New-ShippedCard {
     if ($PrUrl) { $prBlock = "PR URL: $PrUrl`n`n" }
     $text = "# $Heading`n`n## Branch`nyou/x`n`n## Git`nCommits:`n- a41c2e9 the change`n`n$prBlock## Work Item Info`nPriority: 2`n`n---`n`n**Created:** 2026-10-01`n"
     if ($Crlf) { $text = $text -replace "`n", "`r`n" }
+    $path = Join-Path $hubDir "$Space/current/$FileName"
+    [System.IO.File]::WriteAllText($path, $text, (New-Object System.Text.UTF8Encoding($false)))
+    return $path
+}
+
+# A card NewPR can read with no repository to stand in: a Branch section, a Described
+# Changes section, and an ADO Link line.
+function New-NewPrCard {
+    param([string]$Space, [string]$FileName, [string]$Heading, [string]$Link = '(not linked)')
+    $text = "# $Heading`n`n## Branch`nyou/x`n`n## Described Changes`n- the change`n`n---`n`n**ADO Link:** $Link`n**Created:** 2026-10-01`n"
     $path = Join-Path $hubDir "$Space/current/$FileName"
     [System.IO.File]::WriteAllText($path, $text, (New-Object System.Text.UTF8Encoding($false)))
     return $path
@@ -226,6 +239,30 @@ try {
     $r = Invoke-Publish "${cfgPrefix}PublishPR Q7AX"
     Assert-True "an Azure DevOps address on a GitHub Space is refused" ($r.Text -match "not on this Space's tracker" -and $r.Text -match 'EXIT=2') $r.Text
     Assert-True 'and no token is asked for and no REST call made' ((Get-TokenCalls $r.Calls).Count -eq 0 -and (Get-RestCalls $r.Calls).Count -eq 0) ($r.Calls -join ' | ')
+
+    # -- NewPR -WhatIf: a work item id past 32 bits, from the card name and from the link
+    # A card with no repository to stand in is named by path; the work item it says is
+    # printed before -WhatIf stops, so the dry run shows what would be sent.
+    $outside = Join-Path $root 'outside'
+    New-Item -ItemType Directory -Path $outside -Force | Out-Null
+    $bigIds = @('3000000000', '9223372036854775807')
+    foreach ($bigId in $bigIds) {
+        $byName = New-NewPrCard -Space 'board' -FileName "Task$bigId-by-its-name.prompt.md" -Heading "Task ${bigId}: By its name"
+        $r = Invoke-Publish "Set-Location '$outside'`n${cfgPrefix}NewPR -File '$byName' -WhatIf"
+        Assert-True "NewPR $bigId from the card's name: no cast error, exit 0" ($r.Text -match 'EXIT=0' -and $r.Text -notmatch 'Cannot convert|System\.Int32') $r.Text
+        Assert-True "NewPR $bigId from the card's name: the work item is named as written" ($r.Text -match "Work Item: $bigId\b") $r.Text
+
+        $byLink = New-NewPrCard -Space 'board' -FileName "Task4243-by-its-link-$bigId.prompt.md" -Heading "Task 4243: By its link" `
+            -Link "https://dev.azure.com/acme-org/Acme%20Project/_workitems/edit/$bigId"
+        $r = Invoke-Publish "Set-Location '$outside'`n${cfgPrefix}NewPR -File '$byLink' -WhatIf"
+        Assert-True "NewPR with a link ending $bigId : no cast error, exit 0" ($r.Text -match 'EXIT=0' -and $r.Text -notmatch 'Cannot convert|System\.Int32') $r.Text
+        Assert-True "NewPR with a link ending $bigId : the work item is the link's, as written" ($r.Text -match "Work Item: $bigId\b") $r.Text
+    }
+    # A link whose number is past the rule's range names no work item: the card's own id is used, as for a link with no number.
+    $longLink = New-NewPrCard -Space 'board' -FileName 'Task4244-a-long-link.prompt.md' -Heading 'Task 4244: A long link' `
+        -Link 'https://dev.azure.com/acme-org/Acme%20Project/_workitems/edit/99999999999999999999'
+    $r = Invoke-Publish "Set-Location '$outside'`n${cfgPrefix}NewPR -File '$longLink' -WhatIf"
+    Assert-True 'NewPR with a 20-digit link: no cast error, the card id is the work item, exit 0' ($r.Text -match 'EXIT=0' -and $r.Text -notmatch 'Cannot convert|System\.' -and $r.Text -match 'Work Item: 4244\b') $r.Text
 
     # -- The help -----------------------------------------------------------------
     $r = Invoke-Publish "${cfgPrefix}PublishPR -Help"
