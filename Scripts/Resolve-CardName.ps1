@@ -188,8 +188,8 @@ function Get-P20BackupSuffixes {
 
 function Get-P20PrimaryCardKind {
     <#
-        The kind a verb writes when it creates a card, and the tie-break winner when
-        a card is kept in two kinds: consts.json cardFiles.primaryKind (`.prompt.md`).
+        The kind a verb writes when it creates a card: consts.json cardFiles.primaryKind
+        (`.prompt.md`).
     #>
     if ($script:P20PrimaryCardKind) { return $script:P20PrimaryCardKind }
     $kind = '.prompt.md'

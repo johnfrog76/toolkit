@@ -44,6 +44,10 @@
     ["Task139-x.prompt.md", true],
     ["Task139-x.prompt.md~", false],
     [".141-x.prompt.md", false],
-    ["no-id-here.prompt.md", false]
+    ["no-id-here.prompt.md", false],
+    ["141-release-notes.md", true],
+    ["141-x.notes.prompt.md", true],
+    ["141-.md", true],
+    [".md", false]
   ]
 }

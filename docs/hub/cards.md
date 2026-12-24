@@ -85,7 +85,7 @@ A Space with one repository behaves as before, and `<repo>#<n>` there has to nam
 
 **A card file is one rule too.** For the Backlog, Releases and the standup alike (the CLI and the agent), a card file is
 a file in a Space's folder whose name does not start with `.`, ends, ignoring case, in a **card kind**
-(`consts.json` `cardFiles.kinds`: `.prompt.md`, the primary kind -- what a verb writes, and the one that wins a tie -- and `.md`),
+(`consts.json` `cardFiles.kinds`: `.prompt.md`, the primary kind -- the kind a verb writes -- and `.md`),
 is no backup copy, picture or note, and carries an id by the rule above. **A file of any other kind is not a card:** a `.txt`
 file or one with no extension, a PDF, a script, a saved test log named for the card (`TaskCG9H-run1-009f8b85.txt`) all carry
 the id and none is read. **A note is never a card:** a name that ends, ignoring case, in one of `cardFiles.notSuffixes` (`.notes.md`)
@@ -104,8 +104,8 @@ as a card. A picture named for a card stays where it is when the card is archive
 order files in `releases/` and `milestones/` are not cards and stay `.md`.
 
 The verbs that act on a card you name read every card file by the same rule: `Plan`, `Route`, `StartWork`, `Tag`,
-`Move`, `ThreadHash` (given the card) and the card-image verb's round check find a card kept as `.md`, as the Backlog does (`Move -To Done` still refuses such a card, because `Archive` moves only `.prompt.md`), and `Plan`'s order reads (ranked, unranked, stale) list it. A verb that writes a new card still writes
-`.md`. The pull-request and closing verbs (`NewPR`, `PublishPR`, `GetPRComments`, `ReplyPR`, `CloseItem`, `Land`,
+`Move`, `ThreadHash` (given the card) and the card-image verb's round check find a card kept as `.md`, as the Backlog does (`Move -To Done` still refuses such a card, because `Archive` moves only `.prompt.md`), and `Plan`'s order reads (ranked, unranked, stale) list it. A verb that writes a new card writes
+`.prompt.md`. The pull-request and closing verbs (`NewPR`, `PublishPR`, `GetPRComments`, `ReplyPR`, `CloseItem`, `Land`,
 `Archive`), and `ThreadHash` finding a card from the branch, still read `.prompt.md` cards only.
 
 ## Inside the file

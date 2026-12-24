@@ -500,6 +500,30 @@ finally { Remove-PromptSandbox $sandbox }
 
 $sandbox = New-PromptSandbox
 try {
+    # Returning an existing .md card leaves it, and a non-card file carrying the same id, byte for byte.
+    $current = Join-Path $sandbox 'current'
+    Add-Card $sandbox 'current' 'Task144-kept.md'
+    Add-Card $sandbox 'current' 'Task144-run1-009f8b85.txt'
+    Add-Card $sandbox 'current' 'Task144-a-note.notes.md'
+    $mdPath = Join-Path $current 'Task144-kept.md'
+    $logPath = Join-Path $current 'Task144-run1-009f8b85.txt'
+    $notePath = Join-Path $current 'Task144-a-note.notes.md'
+    $mdBefore = [System.IO.File]::ReadAllBytes($mdPath)
+    $logBefore = [System.IO.File]::ReadAllBytes($logPath)
+    $noteBefore = [System.IO.File]::ReadAllBytes($notePath)
+    $again = Invoke-NewPromptNoTracker $sandbox @('144')
+    Assert-True 'a .md card beside a .txt log and a .notes.md note is returned' ($again.ExitCode -eq 0 -and $again.Output -match 'Card 144 is already in' -and $again.Output -match 'Task144-kept\.md') $again.Output
+    Assert-Equal 'and nothing was written' 3 @(Get-ChildItem -LiteralPath $current -Force).Count
+    Assert-True 'and the card, the log and the note are each byte for byte what they were' ([System.Linq.Enumerable]::SequenceEqual($mdBefore, [System.IO.File]::ReadAllBytes($mdPath)) -and [System.Linq.Enumerable]::SequenceEqual($logBefore, [System.IO.File]::ReadAllBytes($logPath)) -and [System.Linq.Enumerable]::SequenceEqual($noteBefore, [System.IO.File]::ReadAllBytes($notePath)))
+    Assert-Equal 'and no tracker was asked' 0 $again.Calls.Count
+}
+catch {
+    Assert-True 'the cases ran to the end without a terminating error' $false $_.Exception.Message
+}
+finally { Remove-PromptSandbox $sandbox }
+
+$sandbox = New-PromptSandbox
+try {
     # A .txt file, a bare name and a .notes.md note carrying the id are no card: a new one is written.
     $current = Join-Path $sandbox 'current'
     Add-Card $sandbox 'current' 'Task142-saved-log.txt'
