@@ -458,6 +458,10 @@ try {
         'archive/151-never-stamped.prompt.md'        = "# Bug 151: Never stamped`n"
         'archive/2026-05-14-PR141415.prompt.md'      = "# PR comments`n`n**Closed:** 2026-10-01`n"
         'archive/160-off-the-clock.prompt.md'        = "# Bug 160: Off the clock`n`n**Billable:** no`n**Closed:** 2026-10-01`n"
+        # A backup copy beside a card carries its id and is not a second card.
+        'current/Task139-write-the-docs.prompt.md.orig' = "# Task 139: Write the docs`n`n- a41c2e9 first`n"
+        'current/K7M2-wire-the-board.prompt.md~'     = "# Task K7M2: Wire the board`n"
+        'archive/198-fix-the-export.prompt.md.bak'   = "# Bug 198: Fix the export`n`n**Closed:** 2026-10-01`n"
     }
     foreach ($k in $readerFiles.Keys) { [System.IO.File]::WriteAllText((Join-Path $readerDir $k), $readerFiles[$k], $utf8r) }
     $pattern = Get-P20CardIdPattern -WorkItemTypes (Get-P20WorkItemTypes -Config $null)
@@ -473,7 +477,7 @@ try {
             'Task139-write-the-docs.prompt.md|current|In Progress||Write the docs|139',
             'US-144-read-the-board.prompt.md|current|Code Review||Read the board|144'
         ) | Sort-Object) -join "`n"
-    Assert-True 'Get-P20StandupCards: state by the status rule, the Closed day, the title, the id; a file with no id is not a card' ($seen -ceq $want) ("`n--- got ---`n$seen`n--- want ---`n$want")
+    Assert-True 'Get-P20StandupCards: state by the status rule, the Closed day, the title, the id; a file with no id is not a card, nor a backup copy of one' ($seen -ceq $want) ("`n--- got ---`n$seen`n--- want ---`n$want")
     Assert-True 'a card in backlog/ beside them is not read: planned is not in play (agent: read_cards, the same)' (@($rows | Where-Object { $_.id -eq '9QHT' -or $_.folder -eq 'backlog' }).Count -eq 0) $seen
     $none = @(Get-P20StandupCards -CurrentDir (Join-Path $readerDir 'nope') -ArchiveDir (Join-Path $readerDir 'nada') -Pattern $pattern)
     Assert-True 'a Space with no folders is no cards' ($none.Count -eq 0)

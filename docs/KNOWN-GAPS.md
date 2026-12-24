@@ -139,20 +139,6 @@ tracker read the list is joined to does not carry an issue's type.
 **Issue:** [#301](https://github.com/johnfrog76/toolkit/issues/301), with [#1015](https://github.com/johnfrog76/toolkit/issues/1015) for
 the Backlog list's release picker and the releases it offers
 
-### A shipped release's carried-in cards are read by version, not by date
-
-**What you see:** A shipped release's groups on Team Agile's Releases tab, and in `Releases`, take the
-release before it by version, not by the date it was tagged. Where a patch is tagged after a later release
--- `v1.7.0`, then `v1.8.0`, then a maintenance `v1.7.1` -- a card still open with the line `v1.7.1` shows
-under `v1.8.0` as `Carried from v1.7.1`, although `v1.8.0` was cut before `v1.7.1` existed. The release in
-progress is not affected.
-
-**Where you meet it:** [Team Agile](modules/solitaire-agile.md#releases-what-shipped-read-from-git), "Releases:
-what shipped, read from git"; [Releases](hub/milestones.md#a-plan-a-release-named-for-its-tag), "A plan: a release
-named for its tag"
-
-**Issue:** [#1144](https://github.com/johnfrog76/toolkit/issues/1144)
-
 ### A stray tag in the same major version passes the plans below it
 
 **What you see:** Team Agile's Releases tab reads a plan as passed when a release tag of its own major version is

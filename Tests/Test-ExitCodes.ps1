@@ -983,6 +983,78 @@ exit 2
     finally { Remove-Item $multiLog -Recurse -Force -ErrorAction SilentlyContinue }
     $multiBridged = Invoke-Guard $multiProbe -Environment @{ TOOLKIT_QUIET_STARTUP = '1' }
     Assert-True 'a multi-line stated refusal is re-raised for a non-interactive caller with its first line' ($multiBridged.ExitCode -ne 0 -and $multiBridged.Output -match 'the card is not in current/') $multiBridged.Output
+
+    # The wrapper's own writer follows the same rule: it prints the whole message,
+    # and the log and the re-raise carry the first line only.
+    $wrapProbe = @"
+`$m = Get-Module | Where-Object { `$_.Path -eq '$modPath' } | Select-Object -First 1
+`$msg = if (`$env:WRAP_SINGLE) { 'the wrapper refused.' } else { "the wrapper refused.`nThe cause, on a line of its own." }
+try { & `$m { param(`$t) Write-WrapperRefusal -Name 'zzWrap' -Message `$t -Hint 'zzHelp shows usage.' } `$msg } catch { Write-Host "RAISED=[`$(`$_.Exception.Message)]" }
+Write-Host "LASTEXITCODE=`$LASTEXITCODE"
+"@
+    foreach ($variant in @('multi', 'single')) {
+        $wrapLog = Join-Path ([System.IO.Path]::GetTempPath()) "wrap-log-$([guid]::NewGuid())"
+        New-Item -ItemType Directory -Path $wrapLog -Force | Out-Null
+        try {
+            $wenv = @{ P20_USAGE_LOG_DIR = $wrapLog; TOOLKIT_QUIET_STARTUP = '1' }
+            if ($variant -eq 'single') { $wenv.WRAP_SINGLE = '1' }
+            $wrapped = Invoke-ChildRun $wrapProbe -Environment $wenv
+            $logText = ''
+            foreach ($f in @(Get-ChildItem -Path $wrapLog -Filter 'usage.*.log' -ErrorAction SilentlyContinue)) { $logText += [System.IO.File]::ReadAllText($f.FullName) }
+            $errLines = @($logText -split "`n" | Where-Object { $_.Trim() })
+            Assert-True "a $variant-line wrapper refusal exits 2" ($wrapped.Output -match 'LASTEXITCODE=2') $wrapped.Output
+            Assert-True "a $variant-line wrapper refusal's usage-log entry is one line carrying the sentence" ($errLines.Count -eq 1 -and $errLines[0] -match "`tERR`t" -and $errLines[0] -match "`tzzWrap`tthe wrapper refused\.\s*$") $logText
+            Assert-True "a $variant-line wrapper refusal is re-raised with the sentence alone" ($wrapped.Output -match '(?m)^RAISED=\[the wrapper refused\.\]\s*$') $wrapped.Output
+            if ($variant -eq 'multi') {
+                Assert-True 'a multi-line wrapper refusal prints one Error: label with the cause indented under it' ((@([regex]::Matches($wrapped.Output, '(?m)^Error: ')).Count) -eq 1 -and $wrapped.Output -match '(?m)^Error: the wrapper refused\.\r?\n {7}The cause, on a line of its own\.') $wrapped.Output
+                Assert-True 'a multi-line wrapper refusal keeps the cause out of the log and the re-raise' ($logText -notmatch 'The cause' -and $wrapped.Output -notmatch 'RAISED=\[[^\]]*The cause') $logText
+            }
+            else {
+                Assert-True 'a single-line wrapper refusal prints as before' ($wrapped.Output -match '(?m)^Error: the wrapper refused\.\s*$' -and $wrapped.Output -match '(?m)^Hint:\s+zzHelp shows usage\.') $wrapped.Output
+            }
+        }
+        finally { Remove-Item $wrapLog -Recurse -Force -ErrorAction SilentlyContinue }
+    }
+
+    # A message whose first line is empty or blank has no sentence of its own: the
+    # wrapper's writer states what the guard states for a script (the same fallback),
+    # and the log and the re-raise carry that one sentence.
+    $blankProbe = Join-Path $script:probeDir 'stated-blank.ps1'
+    Set-Content -Path $blankProbe -Encoding UTF8 -Value @'
+Write-CliError -Message "`nthe cause only."
+exit 2
+'@
+    $blankWrap = @"
+`$m = Get-Module | Where-Object { `$_.Path -eq '$modPath' } | Select-Object -First 1
+`$msg = "`$env:WRAP_FIRST`nthe cause only."
+try { & `$m { param(`$t) Write-WrapperRefusal -Name 'zzProbe' -Message `$t } `$msg } catch { Write-Host "RAISED=[`$(`$_.Exception.Message)]" }
+Write-Host "LASTEXITCODE=`$LASTEXITCODE"
+"@
+    foreach ($first in @('', '  ')) {
+        $label = if ($first) { 'whitespace-only' } else { 'empty' }
+        $blankLog = Join-Path ([System.IO.Path]::GetTempPath()) "blank-log-$([guid]::NewGuid())"
+        New-Item -ItemType Directory -Path $blankLog -Force | Out-Null
+        try {
+            $benv = @{ P20_USAGE_LOG_DIR = $blankLog; TOOLKIT_QUIET_STARTUP = '1'; WRAP_FIRST = $first }
+            $bw = Invoke-ChildRun $blankWrap -Environment $benv
+            $wLog = ''
+            foreach ($f in @(Get-ChildItem -Path $blankLog -Filter 'usage.*.log' -ErrorAction SilentlyContinue)) { $wLog += [System.IO.File]::ReadAllText($f.FullName) }
+            $wLines = @($wLog -split "`n" | Where-Object { $_.Trim() })
+            Assert-True "a wrapper refusal with an $label first line exits 2 with one Error: block" ($bw.Output -match 'LASTEXITCODE=2' -and (@([regex]::Matches($bw.Output, '(?m)^Error: ')).Count) -eq 1) $bw.Output
+            # The script path, for the same first line, is the reference.
+            Remove-Item (Join-Path $blankLog '*') -Force -ErrorAction SilentlyContinue
+            Set-Content -Path $blankProbe -Encoding UTF8 -Value "Write-CliError -Message `"$first``nthe cause only.`"`nexit 2"
+            $bs = Invoke-Guard $blankProbe -Environment @{ P20_USAGE_LOG_DIR = $blankLog; TOOLKIT_QUIET_STARTUP = '1' }
+            $sLog = ''
+            foreach ($f in @(Get-ChildItem -Path $blankLog -Filter 'usage.*.log' -ErrorAction SilentlyContinue)) { $sLog += [System.IO.File]::ReadAllText($f.FullName) }
+            $sLines = @($sLog -split "`n" | Where-Object { $_.Trim() })
+            $detail = { param($l) ($l -split "`t")[-1].Trim() }
+            Assert-True "an $label first line: one ERR line in the log, same sentence as a script's refusal" ($wLines.Count -eq 1 -and $sLines.Count -eq 1 -and (& $detail $wLines[0]) -ceq (& $detail $sLines[0]) -and (& $detail $wLines[0]) -ne 'the cause only.') "wrapper: $wLog`nscript: $sLog"
+            $raised = [regex]::Match($bw.Output, '(?m)^RAISED=\[(.*)\]\s*$').Groups[1].Value
+            Assert-True "an $label first line: the re-raise carries the logged sentence" ($raised.Trim() -ceq (& $detail $wLines[0])) $bw.Output
+        }
+        finally { Remove-Item $blankLog -Recurse -Force -ErrorAction SilentlyContinue }
+    }
 }
 catch {
     Assert-True "the multi-line hint cases ran to the end without a terminating error -- $($_.Exception.Message)" $false

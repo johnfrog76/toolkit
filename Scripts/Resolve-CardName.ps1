@@ -255,7 +255,7 @@ function Test-P20CardFileName {
         Is this file name a card? Any name that does not start with a dot and
         carries a card id by Get-P20CardId. The extension does not decide: a
         card kept as .txt, or with none, is as much a card as an .md one. A
-        backup copy (Test-P20BackupFileName) is never a card. The one rule behind the cards Releases and the Backlog read;
+        backup copy (Test-P20BackupFileName) is never a card. The one rule behind the cards Releases, the Backlog and the standup read;
         its agent twin is is_card_file in agent/core/parsers.py, held to it by
         Tests/fixtures/parsers/card-files.json.
     #>
