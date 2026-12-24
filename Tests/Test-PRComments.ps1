@@ -737,11 +737,18 @@ foreach ($eol in @("`n", "`r`n")) {
         Assert-True "[$eolName] state of Comment 1 is still open, of Comment 2 posted" ((Get-P20CardReplyState -Path $tmp -ThreadId 77 -Comment 1).State -eq 'open' -and (Get-P20CardReplyState -Path $tmp -ThreadId 77 -Comment 2).State -eq 'posted')
         Assert-True "[$eolName] Test-P20CardComment: ok" ((Test-P20CardComment -Path $tmp -ThreadId 77 -Comment 2).Result -eq 'ok')
         Assert-True "[$eolName] Test-P20CardComment: unknown number" ((Test-P20CardComment -Path $tmp -ThreadId 77 -Comment 9).Result -eq 'missing')
+        Assert-True "[$eolName] Test-P20CardComment: a block with a Reply: line says so" ((Test-P20CardComment -Path $tmp -ThreadId 77 -Comment 1).HasReply)
+        $noReply = $got -replace "(?m)^Reply: R2\r?\n", ''
+        [System.IO.File]::WriteAllText($tmp, $noReply, (New-Object System.Text.UTF8Encoding($false)))
+        Assert-True "[$eolName] Test-P20CardComment: a block with no Reply: line says so, and the writer finds no slot" ((-not (Test-P20CardComment -Path $tmp -ThreadId 77 -Comment 2).HasReply) -and (-not (Set-P20CardReply -Path $tmp -ThreadId 77 -Reply 'x' -Comment 2)) -and ([System.IO.File]::ReadAllText($tmp) -ceq $noReply))
+        [System.IO.File]::WriteAllText($tmp, $got, (New-Object System.Text.UTF8Encoding($false)))
         $other = Test-P20CardComment -Path $tmp -ThreadId 77 -Comment 3
         Assert-True "[$eolName] Test-P20CardComment: another thread's block names that thread" ($other.Result -eq 'otherThread' -and $other.Thread -eq '88')
     }
     finally { Remove-Item $tmp -Force -ErrorAction SilentlyContinue }
 }
+Assert-True "ReplyPR names the comment when -Comment names a posted block" `
+    ((Get-Content (Join-Path $pkgRoot 'Scripts/Send-PRReply.ps1') -Raw) -match 'Comment \$Comment \(thread \$CardThread\)')
 Assert-True "ReplyPR refuses a posted thread before it posts, naming the day, exit 2" `
     ((Get-Content (Join-Path $pkgRoot 'Scripts/Send-PRReply.ps1') -Raw) -match 'was already posted on \$\(\$state\.PostedDate\)')
 

@@ -113,13 +113,17 @@ function Test-P20CardComment {
         [Parameter(Mandatory = $true)][long]$ThreadId,
         [Parameter(Mandatory = $true)][int]$Comment
     )
-    $none = [pscustomobject]@{ Result = 'missing'; Thread = '' }
+    $none = [pscustomobject]@{ Result = 'missing'; Thread = ''; HasReply = $false }
     if (-not (Test-Path -LiteralPath $Path)) { return $none }
     $text = [System.IO.File]::ReadAllText($Path) -replace "`r`n", "`n"
-    foreach ($line in ($text -split "`n")) {
-        if ($line -match '^###\s+Comment\s+(\d+)\s+\(Thread\s+(\d+)\)\s*$' -and [int]$Matches[1] -eq $Comment) {
-            if ([long]$Matches[2] -eq $ThreadId) { return [pscustomobject]@{ Result = 'ok'; Thread = [string]$ThreadId } }
-            return [pscustomobject]@{ Result = 'otherThread'; Thread = $Matches[2] }
+    $all = @($text -split "`n")
+    for ($i = 0; $i -lt $all.Count; $i++) {
+        if ($all[$i] -match '^###\s+Comment\s+(\d+)\s+\(Thread\s+(\d+)\)\s*$' -and [int]$Matches[1] -eq $Comment) {
+            $thread = $Matches[2]
+            if ([long]$thread -ne $ThreadId) { return [pscustomobject]@{ Result = 'otherThread'; Thread = $thread; HasReply = $false } }
+            $has = $false
+            for ($j = $i + 1; $j -lt $all.Count -and $all[$j] -notmatch '^(###\s|---\s*$|## )'; $j++) { if ($all[$j] -match '^Reply:') { $has = $true; break } }
+            return [pscustomobject]@{ Result = 'ok'; Thread = [string]$ThreadId; HasReply = $has }
         }
     }
     return $none

@@ -114,7 +114,11 @@ PARAMETERS:
                            (Thread N) GetPRComments wrote on the card.
     -Comment <int>         The card's comment number (### Comment N (Thread T)) the
                            reply belongs to, when a thread appears in more than one
-                           round. Left off, the first unposted block of the thread.
+                           round. Needs the card, and refuses a number the card
+                           lacks or one of another thread. Left off, a thread's
+                           unposted block is the one whose drafted Reply: matches
+                           the reply, else the first with an empty Reply:, else
+                           the first unposted.
     -Reply <string>        Reply text -- supports markdown. Left off, the reply is the
                            one drafted in the thread's Reply: slot on the card.
     -Status <string>       Set thread status: $($replyStatuses -join ', ').
@@ -156,6 +160,11 @@ $org = $cfg.Org
 . (Join-Path $PSScriptRoot 'Resolve-Tracker.ps1')
 $trackerKind = Resolve-P20Tracker -OrgUrl $org
 
+$commentGiven = $PSBoundParameters.ContainsKey('Comment')
+if ($commentGiven -and $Comment -lt 1) {
+    Write-CliError -Message "-Comment $Comment is not a comment number." -Hint "Nothing was posted. Use the N of '### Comment N (Thread T)' on the card (1 or more), or leave -Comment off."
+    exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
+}
 $userSpecifiedProject = $PSBoundParameters.ContainsKey('Project')
 $userSpecifiedRepo = $PSBoundParameters.ContainsKey('Repository')
 if ($trackerKind -ne 'github' -and (-not $Project -or -not $Repository)) {
@@ -244,21 +253,36 @@ $gateOnCard = {
     param([long]$CardThread)
     . (Join-Path $PSScriptRoot 'Set-CardReply.ps1')
     $state = $null
+    $cardPath = $null
+    $checkFailed = $null
     try {
         $cardPath = & $findCard
-        if ($cardPath -and $Comment -gt 0) {
+        if ($cardPath -and $commentGiven) {
             $named = Test-P20CardComment -Path $cardPath -ThreadId $CardThread -Comment $Comment
             if ($named.Result -ne 'ok') {
                 $why = if ($named.Result -eq 'otherThread') { "Comment $Comment on the card belongs to thread $($named.Thread), not thread $CardThread." } else { "The card has no Comment $Comment." }
-                Write-CliError -Message "-Comment $Comment does not name a comment of thread ${CardThread}: $why" -Hint "Nothing was posted. The comment numbers are the N of '### Comment N (Thread T)' on the card."
-                exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
+                $checkFailed = @{ Message = "-Comment $Comment does not name a comment of thread ${CardThread}: $why"; Hint = "Nothing was posted. The comment numbers are the N of '### Comment N (Thread T)' on the card." }
+            }
+            elseif (-not $named.HasReply) {
+                $checkFailed = @{ Message = "Comment $Comment (thread $CardThread) has no Reply: line on the card to record the reply into."; Hint = "Nothing was posted. Add an empty Reply: line under its heading, or re-run $(Get-CliPrefix)GetPRComments to rewrite the block." }
             }
         }
-        if ($cardPath) { $state = Get-P20CardReplyState -Path $cardPath -ThreadId $CardThread -Comment $Comment }
+        if (-not $checkFailed -and $cardPath) { $state = Get-P20CardReplyState -Path $cardPath -ThreadId $CardThread -Comment $Comment }
     }
-    catch { $state = $null }
+    catch {
+        $state = $null
+        if ($commentGiven) { $checkFailed = @{ Message = "-Comment $Comment could not be checked against the card: $($_.Exception.Message)"; Hint = "Nothing was posted. Check the card's '### Comment N (Thread T)' headings." } }
+    }
+    if (-not $checkFailed -and $commentGiven -and -not $cardPath) {
+        $checkFailed = @{ Message = "No card was found to check -Comment $Comment against."; Hint = "Nothing was posted. $(Get-CliPrefix)GetPRComments $PullRequestId writes the card's comment blocks; run it, then post again." }
+    }
+    if ($checkFailed) {
+        Write-CliError -Message $checkFailed.Message -Hint $checkFailed.Hint
+        exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
+    }
     if ($state -and $state.State -eq 'posted') {
-        Write-CliError -Message "Thread $CardThread was already posted on $($state.PostedDate)." -Hint "Nothing was posted. The card's $((Get-P20Consts).tokens.posted) line records it; clear that line on the card to post again."
+        $who = if ($commentGiven) { "Comment $Comment (thread $CardThread)" } else { "Thread $CardThread" }
+        Write-CliError -Message "$who was already posted on $($state.PostedDate)." -Hint "Nothing was posted. The card's $((Get-P20Consts).tokens.posted) line records it; clear that line on the card to post again."
         exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
     }
     if ($Reply) { return $Reply }
