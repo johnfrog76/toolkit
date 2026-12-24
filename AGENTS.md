@@ -382,7 +382,8 @@ Each step already done is skipped, so it is safe to re-run.
   tree: `Get-CliPrefix` sidesteps it by reading the exported `$global:P20Config` first, and
   `Get-P20SurfaceStates` carries three constants in a function rather than in three variables.
   **There are ZERO `$script:` reads inside a global function**,
-  and `Test-Portability`'s Clause 8 holds it there by AST walk (a grep cannot tell the module body,
+  and `Test-Portability`'s Clause 10 holds it there by AST walk, over every `function global:` body and
+  every function of each file the module dot-sources (a grep cannot tell the module body,
   where the read is correct, from a function body, where it is the trap). Every module variable a
   global function reads -- `Config`, `Commands`, `CommandMap`, `AdoCommands`, `DeprecatedAliases`,
   `ShownDeprecationHints`, `SkipNavAliases`, `ModuleCommandsLoaded` -- is a key of
@@ -395,7 +396,7 @@ Each step already done is skipped, so it is safe to re-run.
   closure and the module stops importing. A closure may hold the table; a function that calls
   helpers reads it through the accessor. `tkTestToolkit -Environment` runs all six in both call
   shapes with every name shadowed. A new global function that needs module state adds a key to the
-  container and reads it through `Get-P20ModuleState` -- not a `$script:` read, because Clause 8 will
+  container and reads it through `Get-P20ModuleState` -- not a `$script:` read, because Clause 10 will
   refuse it, and not a closure of its own if it calls anything private. **A module's command file is
   the same shape**: its wrappers are `function global:` bodies, so the package root is
   `(Get-P20ModuleState).PackageRoot` read inside the function, never a free `$repoRoot` the loader
