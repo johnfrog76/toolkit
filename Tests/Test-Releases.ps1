@@ -388,6 +388,23 @@ foreach ($sg in @($tl.shippedGroups.cases)) {
         Assert-True "shipped groups ($($sg.name)): $($t.tag) plannedLine" ([string]$sgGot[[string]$t.tag].plannedLine -ceq [string]$want.plannedLine) ([string]$sgGot[[string]$t.tag].plannedLine)
     }
 }
+# Which tags were cut before a shipped release, by time and not by version: the shared table's
+# second key (a patch after a later minor; tags at one moment and a tag with no date fall back
+# to version order). Tests/test_ritual_releases.py asserts the same table from the agent's half.
+foreach ($sg in @($tl.shippedGroupsByTime.cases)) {
+    $sgTags = @(ConvertFrom-P20TagRefs -Lines @($sg.refs))
+    $sgFiles = @{}
+    if ($sg.PSObject.Properties['files']) { foreach ($f in @($sg.files.PSObject.Properties)) { $sgFiles[$f.Name] = [string]$f.Value } }
+    $sgGot = Invoke-P20ShippedGroups -Cards @($sg.cards) -Tags $sgTags -Files $sgFiles
+    foreach ($t in $sgTags) {
+        $want = $sg.expect.([string]$t.tag)
+        foreach ($key in @('plannedShipped', 'carried', 'unplanned')) {
+            $got = & $asJson @($sgGot[[string]$t.tag][$key])
+            Assert-True "shipped groups by time ($($sg.name)): $($t.tag) $key" ($got -ceq (& $asJson @($want.$key))) $got
+        }
+        Assert-True "shipped groups by time ($($sg.name)): $($t.tag) plannedLine" ([string]$sgGot[[string]$t.tag].plannedLine -ceq [string]$want.plannedLine) ([string]$sgGot[[string]$t.tag].plannedLine)
+    }
+}
 # Every card a release shipped is in one of its two shipped groups, once.
 $sg = @($tl.shippedGroups.cases)[0]
 $sgGot = Invoke-P20ShippedGroups -Cards @($sg.cards) -Tags @(ConvertFrom-P20TagRefs -Lines @($sg.refs))
@@ -796,6 +813,7 @@ $behind = Join-Path $scratch 'behind'
 $nobranch = Join-Path $scratch 'nobranch'
 $dated = Join-Path $scratch 'dated'
 $planned = Join-Path $scratch 'planned'
+$patched = Join-Path $scratch 'patched'
 $wrapped = Join-Path $scratch 'wrapped'
 $walks = Join-Path $scratch 'walks'
 $utf8 = New-Object System.Text.UTF8Encoding($false)
@@ -875,7 +893,7 @@ function Invoke-Verb {
     if ($On) { $features = '{ "solitaireAgile": true }' }
     $local = "{ `"promptsRoot`": `"$($hub -replace '\\', '/')`", `"activeSpace`": `"widgets`", `"quietStart`": true, `"features`": $features, " +
     "`"spaceCheckouts`": { `"widgets`": { `"path`": `"$($clone -replace '\\', '/')`" }, `"plain`": { `"path`": `"$($plain -replace '\\', '/')`" }, `"trunk`": { `"path`": `"$($trunk -replace '\\', '/')`" }, " +
-    "`"mastered`": { `"path`": `"$($mastered -replace '\\', '/')`" }, `"behind`": { `"path`": `"$($behind -replace '\\', '/')`" }, `"nobranch`": { `"path`": `"$($nobranch -replace '\\', '/')`" }, `"planned`": { `"path`": `"$($planned -replace '\\', '/')`" }, `"wrapped`": { `"path`": `"$($wrapped -replace '\\', '/')`" }, `"walks`": { `"path`": `"$($walks -replace '\\', '/')`" } } }"
+    "`"mastered`": { `"path`": `"$($mastered -replace '\\', '/')`" }, `"behind`": { `"path`": `"$($behind -replace '\\', '/')`" }, `"nobranch`": { `"path`": `"$($nobranch -replace '\\', '/')`" }, `"planned`": { `"path`": `"$($planned -replace '\\', '/')`" }, `"patched`": { `"path`": `"$($patched -replace '\\', '/')`" }, `"wrapped`": { `"path`": `"$($wrapped -replace '\\', '/')`" }, `"walks`": { `"path`": `"$($walks -replace '\\', '/')`" } } }"
     [System.IO.File]::WriteAllText((Join-Path $pkg 'config.local.json'), $local, $utf8)
     $q = { param($p) $p -replace "'", "''" }
     $body = @"
@@ -910,6 +928,9 @@ function ConvertFrom-RunJson($Run) {
     try { return ($Run.Inner.Substring($start) | ConvertFrom-Json) } catch { return $null }
 }
 
+# A clone is built with fixed commit days through this variable; the value the shell held
+# before is put back at the end, whether or not the suite finishes.
+$priorCommitterDate = $env:GIT_COMMITTER_DATE
 try {
     Write-Host "-- typed in a fresh shell ------------------------------------" -ForegroundColor Cyan
     New-Item -ItemType Directory -Path $pkg, $logDir, $hub -Force | Out-Null
@@ -926,6 +947,7 @@ try {
     { "slug": "behind", "name": "Behind", "status": "active", "promptsFolder": "behind", "org": "https://github.com/acme/behind" },
     { "slug": "nobranch", "name": "No branch", "status": "active", "promptsFolder": "nobranch", "org": "https://github.com/acme/nobranch" },
     { "slug": "planned", "name": "Planned", "status": "active", "promptsFolder": "planned", "org": "https://github.com/acme/planned" },
+    { "slug": "patched", "name": "Patched", "status": "active", "promptsFolder": "patched", "org": "https://github.com/acme/patched" },
     { "slug": "wrapped", "name": "Wrapped", "status": "active", "promptsFolder": "wrapped", "org": "https://github.com/acme/wrapped" },
     { "slug": "walks", "name": "Walks", "status": "active", "promptsFolder": "walks", "org": "https://github.com/acme/walks" },
     { "slug": "gadgets", "name": "Gadgets", "status": "active", "promptsFolder": "gadgets", "org": "https://github.com/acme/gadgets" },
@@ -1020,7 +1042,7 @@ try {
     $env:GIT_COMMITTER_DATE = '2026-12-01T12:00:00Z'
     $null = Add-Commit $dated 'd3' @{ 'CHANGELOG.md' = "## [1.2.0] - 2026-12-05`n" }
     $null = Invoke-P20TestGit '-C' $dated 'tag' '-a' 'v1.2.0' '-m' 'Release 1.2.0'
-    Remove-Item Env:\GIT_COMMITTER_DATE
+    $env:GIT_COMMITTER_DATE = $priorCommitterDate
     $dRead = (Read-P20TagRefs -Root $dated -Windows).tags
     $dEnds = @($dRead | Sort-Object { $_.version } | ForEach-Object { "$($_.tag)=$($_.annotated)/$($_.windowEnd)" }) -join ' '
     Assert-True 'a clone read: a lightweight tag with a dated heading ends at its day, one with no changelog at its commit, an annotated tag keeps its own time' ($dEnds -ceq 'v1.0.0=False/ v1.1.0=False/2026-11-22T23:59:59Z v1.2.0=True/') $dEnds
@@ -1037,7 +1059,7 @@ try {
     $env:GIT_COMMITTER_DATE = '2026-11-20T12:00:00Z'
     $q2 = Add-Commit $planned 'q2'
     $null = Invoke-P20TestGit '-C' $planned 'tag' 'v1.1.0'
-    Remove-Item Env:\GIT_COMMITTER_DATE
+    $env:GIT_COMMITTER_DATE = $priorCommitterDate
     # A checkpoint of the later plan: v1.3.0-rc.1 goes in v1.3.0's box, not the
     # release in progress's, though it is above every release tag.
     $null = Invoke-P20TestGit '-C' $planned 'tag' 'v1.3.0-rc.1'
@@ -1058,6 +1080,24 @@ try {
     New-PlanCard 'planned' 'backlog' 'Task310-later.prompt.md' 'Task 310: A later plan' 'v1.3.0'
     New-PlanCard 'planned' 'backlog' 'Task311-m2.prompt.md' 'Task 311: Not a plan' 'M2'
     New-PlanCard 'planned' 'current' 'Task312-old-plan.prompt.md' 'Task 312: A plan passed over' 'v0.9.0'
+    # A patch cut after a later minor: v1.7.0, v1.8.0, then v1.7.1, each at its own commit's
+    # day. A card still open on the v1.7.1 line was planned for v1.8.0, which was cut before
+    # v1.7.1 existed, so it is never "Carried from v1.7.1" there.
+    New-Clone -Path $patched -Origin 'https://github.com/acme/patched.git'
+    $env:GIT_COMMITTER_DATE = '2026-09-01T12:00:00Z'
+    $null = Add-Commit $patched 'p1'
+    $null = Invoke-P20TestGit '-C' $patched 'tag' 'v1.7.0'
+    $env:GIT_COMMITTER_DATE = '2026-10-01T12:00:00Z'
+    $p2 = Add-Commit $patched 'p2'
+    $null = Invoke-P20TestGit '-C' $patched 'tag' 'v1.8.0'
+    # The patch is cut on a maintenance branch from v1.7.0, as a patch after a later minor is.
+    $null = Invoke-P20TestGit '-C' $patched 'checkout' '-q' '-b' 'maint' 'v1.7.0'
+    $env:GIT_COMMITTER_DATE = '2026-10-15T12:00:00Z'
+    $null = Add-Commit $patched 'p3'
+    $null = Invoke-P20TestGit '-C' $patched 'tag' 'v1.7.1'
+    $env:GIT_COMMITTER_DATE = $priorCommitterDate
+    New-PlanCard 'patched' 'current' 'Task71-open-on-the-patch.prompt.md' 'Task 71: Open on the patch plan' 'v1.7.1'
+    New-PlanCard 'patched' 'archive' 'Task73-shipped-in-the-minor.prompt.md' 'Task 73: Shipped in the minor' 'v1.8.0' -Lines @("- $p2 in v1.8.0")
     # A plan named only by its file, in a clone with no tag: it is next, and no card names it.
     New-OrderFile 'plain' 'releases' 'v0-1-0.md' "# v0.1.0`n`n**Theme:** (not set)`n**Created:** 2026-10-01`n`n## Order`n`n- 999`n"
     New-PlanCard 'plain' 'backlog' 'Task202-later.prompt.md' 'Task 202: Two plans out' 'v0.2.0'
@@ -1376,6 +1416,19 @@ return ''
     Assert-True 'a shipped release by what was planned, typed: v1.1.0''s planned and shipped (one carried into it from v1.0.0), its planned and carried forward in the carried order, none unplanned' ($r.Exit -eq '0' -and $g110 -ceq 'plannedShipped=307,309<Carried from v1.0.0> carried=312<Carried from v0.9.0>,306<Carried from v1.0.0>,305 unplanned=' -and [string]$tagOf['v1.1.0'].plannedLine -ceq '') $g110
     $g100 = & $groupsOf $tagOf['v1.0.0']
     Assert-True 'a shipped release by what was planned, typed: v1.0.0, the first release, shipped nothing it planned, and carried forward a card that shipped in v1.1.0 with its Shipped in' ($g100 -ceq 'plannedShipped= carried=312,306,309[Shipped in v1.1.0] unplanned=') $g100
+    # The same, for a patch tagged after a later minor, typed: v1.8.0 was cut before v1.7.1
+    # existed, so a card open on the v1.7.1 line is planned for v1.8.0 and carried forward,
+    # with no "Carried from v1.7.1"; the patch, cut last, builds on v1.7.0 and carries the open card of its own line forward.
+    $rp = Invoke-Verb 'tkReleases -Space patched -AsJson'
+    $jp = ConvertFrom-RunJson $rp
+    $pTag = @{}
+    foreach ($t in @(if ($jp) { $jp.tags } else { @() })) { $pTag[[string]$t.tag] = $t }
+    $pg = (@('v1.7.0', 'v1.7.1', 'v1.8.0') | ForEach-Object { "$_ " + (& $groupsOf $pTag[$_]) }) -join ' | '
+    Assert-True 'a patch tagged after a later minor, typed: the minor''s carried card is not marked Carried from the patch, and the patch carries its own open card forward' ($rp.Exit -eq '0' -and $pg -ceq 'v1.7.0 plannedShipped= carried= unplanned= | v1.7.1 plannedShipped= carried=71 unplanned= | v1.8.0 plannedShipped=73 carried=71 unplanned=') $pg
+    $rp = Invoke-Verb 'tkReleases -Space patched'
+    # The release in progress still carries the card in (its own rule, unchanged); the shipped releases below it do not.
+    $shippedText = [regex]::Match([string]$rp.Inner, '(?s)\nv1\.8\.0  .*').Value
+    Assert-True 'a patch tagged after a later minor, the text: the shipped releases carry no Carried from line' ($rp.Exit -eq '0' -and $shippedText -match 'Planned and carried forward' -and $shippedText -notmatch 'Carried from') $rp.Inner
     $ms = @(@('v1.0.0', 'v1.1.0') | ForEach-Object { $t = $tagOf[$_]; "$_=" + (@($t.milestones | ForEach-Object { "$($_.title)/$($_.reached)/$($_.line)/$($_.reachedLine)" }) -join ',') + "|$($t.milestonesLine)" })
     $fixtureMs = @(@($fixture.reads.timeline.tags | Where-Object { $_.tag -ceq 'v1.9.0' })[0].milestones)[0]
     $verbMs = @($tagOf['v1.1.0'].milestones)[0]
@@ -1499,6 +1552,7 @@ catch {
     Assert-True 'the suite ran to the end without a terminating error' $false "$($_.Exception.Message) at $($_.InvocationInfo.PositionMessage)"
 }
 finally {
+    if ($null -eq $priorCommitterDate) { Remove-Item Env:\GIT_COMMITTER_DATE -ErrorAction SilentlyContinue } else { $env:GIT_COMMITTER_DATE = $priorCommitterDate }
     if (Test-Path -LiteralPath $scratch) { Remove-Item -LiteralPath $scratch -Recurse -Force -ErrorAction SilentlyContinue }
 }
 
