@@ -1028,14 +1028,18 @@ if ($changes.Count -eq 0) {
 # TYPES (`spaces.<slug>.status`, `activeOrg`) are the verb's vocabulary and
 # stay until stage 3 renames it.
 # A write that cannot replace its file throws the stated sentence; it is a refusal, and the
-# file it names is as it was.
+# file it names is as it was. The two files are written one after the other, so when the
+# second fails the first has already landed, and the refusal says so.
+$landedPaths = @()
 try {
-    if ($touchLocal) { Write-ConfigJson -Path $localPath -Value $pendingLocal }
-    if ($touchHub) { Write-ConfigJson -Path $hubPath -Value $pendingHub }
+    if ($touchLocal) { Write-ConfigJson -Path $localPath -Value $pendingLocal; $landedPaths += $localPath }
+    if ($touchHub) { Write-ConfigJson -Path $hubPath -Value $pendingHub; $landedPaths += $hubPath }
 }
 catch {
-    Write-CliError -Message $_.Exception.Message -Hint 'Close whatever has the file open, check that its folder can be written, then run the command again.'
-    exit 2
+    $refusal = $_.Exception.Message
+    if ($landedPaths.Count -gt 0) { $refusal = "$refusal $($landedPaths -join ', ') was written before it." }
+    Write-CliError -Message $refusal -Hint 'Close whatever has the file open, check that its folder can be written, then run the command again.'
+    exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
 }
 
 Write-Host ''

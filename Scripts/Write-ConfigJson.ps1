@@ -43,8 +43,6 @@ if (-not (Test-Path Function:\Write-CardText)) {
     . (Join-Path $PSScriptRoot 'Write-CardText.ps1')
 }
 
-$script:P20ConfigIndent = '  '
-
 function ConvertTo-P20ConfigJson {
     <#
         One JSON text for a config object, the same on 5.1 and 7.
@@ -61,8 +59,9 @@ function ConvertTo-P20ConfigJson {
         [int]$Depth = 0
     )
 
-    $pad = $script:P20ConfigIndent * $Depth
-    $padInner = $script:P20ConfigIndent * ($Depth + 1)
+    $indent = '  '
+    $pad = $indent * $Depth
+    $padInner = $indent * ($Depth + 1)
 
     if ($null -eq $Value) { return 'null' }
     if ($Value -is [bool]) {
@@ -134,11 +133,17 @@ function ConvertTo-P20JsonString {
     return $sb.ToString()
 }
 
-# How hard a replacement tries before it gives up. A reader that has the target open for a
-# moment (the agent reads the configuration on every request) makes Windows refuse the
-# replacement for the length of that read; a few short waits outlast it.
-$script:P20ConfigReplaceAttempts = 5
-$script:P20ConfigReplaceWaitMs = 100
+function Get-P20ConfigReplacePolicy {
+    <#
+        How hard a replacement tries before it gives up: the waits, in milliseconds, between
+        attempts, so one more attempt than there are waits. A reader that has the target open for
+        a moment (the agent reads the configuration on every request) makes Windows refuse the
+        replacement for the length of that read; a few short, growing waits outlast it. A
+        function and not a script variable: a script that dot-sources this file and a child
+        script that calls the writer do not share script scope.
+    #>
+    return @{ WaitsMs = @(50, 100, 200, 400) }
+}
 
 function Get-P20WriteFailureSentence {
     <#
@@ -198,11 +203,12 @@ function Write-ConfigJson {
 
     $text = (ConvertTo-P20ConfigJson $Value) + "`n"
     $temp = New-P20ConfigTempPath -Path $Path
-    $existed = Test-Path -LiteralPath $Path -PathType Leaf
+    $waits = @((Get-P20ConfigReplacePolicy).WaitsMs)
     $failure = $null
+    $written = $false
     try {
         Write-CardText -Path $temp -Content $text -New
-        for ($attempt = 1; $attempt -le $script:P20ConfigReplaceAttempts; $attempt++) {
+        for ($attempt = 0; $attempt -le $waits.Count; $attempt++) {
             $failure = $null
             try {
                 # Asked again each time: another writer may have made the file in between.
@@ -212,20 +218,31 @@ function Write-ConfigJson {
                 else {
                     [System.IO.File]::Move($temp, $Path)
                 }
+                $written = $true
                 break
             }
             catch {
                 $failure = $_.Exception
-                if ($failure.InnerException) { $failure = $failure.InnerException }
+                while ($failure.InnerException) { $failure = $failure.InnerException }
                 $retryable = ($failure -is [System.IO.IOException]) -or ($failure -is [System.UnauthorizedAccessException])
-                if (-not $retryable -or $attempt -ge $script:P20ConfigReplaceAttempts) { break }
-                Start-Sleep -Milliseconds $script:P20ConfigReplaceWaitMs
+                if (-not $retryable -or $attempt -ge $waits.Count) { break }
+                Start-Sleep -Milliseconds $waits[$attempt]
             }
         }
     }
-    catch { $failure = $_.Exception }
-    if ($failure) {
-        Remove-Item -LiteralPath $temp -Force -ErrorAction SilentlyContinue
-        throw (Get-P20WriteFailureSentence -Path $Path -Reason $failure.Message -Existed $existed)
+    catch {
+        $failure = $_.Exception
+        while ($failure.InnerException) { $failure = $failure.InnerException }
     }
+    if ($written) { return }
+    if (-not $failure) { $failure = New-Object System.InvalidOperationException 'the replacement did not run' }
+    # A replacement that fails part way can leave the target gone and the new bytes in the
+    # temp file: put them in place rather than delete the only copy.
+    if (-not (Test-Path -LiteralPath $Path -PathType Leaf) -and (Test-Path -LiteralPath $temp -PathType Leaf)) {
+        try { [System.IO.File]::Move($temp, $Path); return }
+        catch { throw (Get-P20WriteFailureSentence -Path $Path -Reason ("$($failure.Message); the new text is kept in $temp") -Existed $false) }
+    }
+    Remove-Item -LiteralPath $temp -Force -ErrorAction SilentlyContinue
+    $stillThere = Test-Path -LiteralPath $Path -PathType Leaf
+    throw (Get-P20WriteFailureSentence -Path $Path -Reason $failure.Message -Existed $stillThere)
 }

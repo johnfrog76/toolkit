@@ -1497,11 +1497,20 @@ The rows only a Windows console can prove stay open, and are a
   Closes [#1208](https://github.com/johnfrog76/toolkit/issues/1208); the macOS host proved it on PowerShell 7.
 
 - [ ] **`Config -Set` survives a target held open on Windows.** On Windows PowerShell 5.1 and again on PowerShell 7,
-  run `tkTestToolkit -Config`: the row "a target held open with FileShare.Read" passes, with no SKIP line for it. By hand,
-  hold `config.local.json` open with `$f = [IO.File]::Open('config.local.json','Open','Read','Read')` and run
-  `tkConfig -Set isDemoDismissed=true`: it either lands, or exits 2 saying `Could not write <path> (...); the file is as it
-  was.`, the file unchanged and no `*.p20tmp` beside it; after `$f.Dispose()` the same command lands. In the Windows browser
-  smoke, the step that turns a feature on through `PUT /api/config` passes on repeated runs. Closes [#666](https://github.com/johnfrog76/toolkit/issues/666).
+  run `tkTestToolkit -Config`: the rows "a target held open with FileShare.Read for the whole run" (exit 2 with the
+  sentence) and "held ... for about 250 ms by another process" (the write lands) pass, with no SKIP line for them. By
+  hand, with a full path, because .NET resolves a relative one against the process directory:
+  `$f = Join-Path (Split-Path (Get-Module utilities).Path) config.local.json; $h = [IO.File]::Open($f,'Open','Read','Read')`,
+  then `tkConfig -Set isDemoDismissed=true`: after about a second it exits 2 saying
+  `Could not write <path> (...); the file is as it was.`, the file unchanged and no `*.p20tmp` beside it. Run
+  `$h.Dispose()` and the same command lands. For a brief hold, run `tkConfig -Set` in a second window while the first
+  holds the file for a few hundred milliseconds with `Start-Sleep -Milliseconds 250; $h.Dispose()` typed on one line
+  after the open: it lands. In the Windows browser smoke, the step that turns a feature on through `PUT /api/config`
+  passes on repeated runs. One path cannot be forced by a test and is checked by reading the code: when
+  `[IO.File]::Replace` fails part way (Windows error 1176) the target can be gone with the new bytes left in the temp
+  file, and `Write-ConfigJson` then calls only the two-argument `[IO.File]::Move(temp, target)`, after checking the target
+  is absent. It never calls the three-argument overload, which does not exist on Windows PowerShell 5.1. Closes
+  [#666](https://github.com/johnfrog76/toolkit/issues/666).
 
 #### Walked on a Mac: the real-service rows
 
