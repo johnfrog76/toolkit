@@ -498,7 +498,7 @@ each over the refused rows of `Tests/fixtures/ado-refusal/table.json`. `GET /api
   "1 of 3" -- the cards shown of that lane's cards -- as Focus's panels do; with nothing in force it is
   the number alone, and Done keeps no count.
   A GitHub Space's page leads with the bar too, above its tab strip on every tab: a search box, a Filters button and, opened by it, a card. On the Issues tab
-  the card holds the issue filters -- Status, Assignee, Model, Type, Severity, Milestone -- each choice off
+  the card holds the issue filters -- Status, Assignee, Model, Type, Priority, Milestone -- each choice off
   its default is a removable chip beside the button with Clear all, the list's count reads "11 of 154"
   while it is narrowed, and every choice is in the address (`?state=closed&kind=bug&q=auth`), so a view
   survives a refresh and travels with a link; the search covers the issue's number, title and labels.

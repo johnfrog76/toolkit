@@ -97,6 +97,15 @@ function Get-P20SuggestSeverities {
     return @($ceremonies.triage.severities | ForEach-Object { [string]$_ })
 }
 
+function Get-P20SuggestFormerly {
+    <# The triage row's `formerly` (a severity's earlier spelling), read once by the caller. #>
+    param([string]$PackageRoot)
+    if (-not $PackageRoot) { $PackageRoot = Split-Path -Parent $PSScriptRoot }
+    $file = Join-Path $PackageRoot ([string](Get-P20Consts).rituals.ceremoniesFile)
+    $ceremonies = Get-Content -LiteralPath $file -Raw -Encoding UTF8 | ConvertFrom-Json
+    return $ceremonies.triage.formerly
+}
+
 # -- The nearest milestone -----------------------------------------------------
 
 function Get-P20NearestMilestones {
@@ -306,6 +315,7 @@ function Get-P20SuggestionItems {
         if ($desc.StartsWith($prefix) -and $desc.Substring($prefix.Length).Trim()) { $sizes[[string](Get-P20SuggestField $lab 'name')] = $true }
     }
     $sev = @(Get-P20SuggestSeverities -PackageRoot $PackageRoot)
+    $formerly = Get-P20SuggestFormerly -PackageRoot $PackageRoot
     $issueNumbers = @(@($Issues) | Where-Object { $null -ne $_ } | ForEach-Object { [int](Get-P20SuggestField $_ 'number') })
     $currentName = [string]$c.folders.current
     $current = @($Cards | Where-Object { $null -ne $_ -and [string](Get-P20SuggestField $_ 'folder') -eq $currentName })
@@ -324,8 +334,7 @@ function Get-P20SuggestionItems {
         $tags = @(Get-P20IssueLabelNames $issue)
         $size = ''
         foreach ($tg in $tags) { if ($sizes.ContainsKey([string]$tg)) { $size = [string]$tg; break } }
-        $severity = ''
-        foreach ($tg in $tags) { if ($sev -ccontains [string]$tg) { $severity = [string]$tg; break } }
+        $severity = Get-P20TriageLabel -Names $tags -Wanted $sev -Formerly $formerly
         $assignee = ''
         foreach ($a in @(Get-P20SuggestField $issue 'assignees')) {
             if ($null -eq $a) { continue }
@@ -366,8 +375,7 @@ function Get-P20SuggestionItems {
         $tags = @(Get-P20SuggestField $card 'tags' | Where-Object { $null -ne $_ } | ForEach-Object { [string]$_ })
         $size = ''
         foreach ($tg in $tags) { if ($sizes.ContainsKey($tg)) { $size = $tg; break } }
-        $severity = ''
-        foreach ($tg in $tags) { if ($sev -ccontains $tg) { $severity = $tg; break } }
+        $severity = Get-P20TriageLabel -Names $tags -Wanted $sev -Formerly $formerly
         $mTitle = [string](Get-P20SuggestField $card 'sprint')
         $milestone = $null
         if ($mTitle) { $milestone = [ordered]@{ title = $mTitle; open = 0; due = $null; github = [bool](Get-P20SuggestField $card 'milestoneFromGitHub') } }

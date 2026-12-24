@@ -11,7 +11,7 @@ export const GH_EXPLAIN: Partial<Record<HomeTabId, (tracker: string) => string>>
   backlog: () =>
     "Every open GitHub issue in the product's repo, read in place. Triage here; a card is for work with weight.",
   sprint: () =>
-    "The repo's GitHub issues, counted: open and closed, severity, where each milestone stands -- and its last deploys.",
+    "The repo's GitHub issues, counted: open and closed, priority, where each milestone stands -- and its last deploys.",
   design: (tracker) =>
     `The product's designs and specs, read from its ${tracker} repository: each note first, then the spec it became.`,
   docs: (tracker) => `The product's README and its docs, read from its ${tracker} repository.`,

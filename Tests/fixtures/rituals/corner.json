@@ -734,14 +734,14 @@
     },
     {
       "name": "the-pick-is-the-suggestions-first-inside-the-nearest-milestone",
-      "shape": "a sev1 in Later (three left) and one issue in B: the suggestion's own pick is the sev1, but the Corner names B, the nearest, and the suggestion's first inside it",
+      "shape": "a p1 in Later (three left) and one issue in B: the suggestion's own pick is the p1, but the Corner names B, the nearest, and the suggestion's first inside it",
       "issues": [
         {
           "number": 7,
           "title": "Later one",
           "state": "OPEN",
           "labels": [
-            "sev1"
+            "p1"
           ],
           "assignees": [],
           "milestone": {

@@ -35,6 +35,9 @@ if (-not (Get-Command Get-P20MilestoneOrder -ErrorAction SilentlyContinue)) {
 if (-not (Get-Command Read-CardText -ErrorAction SilentlyContinue)) {
     . (Join-Path $PSScriptRoot 'Write-CardText.ps1')
 }
+if (-not (Test-Path Function:\Get-P20TriageLabel)) {
+    . (Join-Path $PSScriptRoot 'Triage-Rules.ps1')
+}
 if (-not (Test-Path Function:\Get-P20HubFiles)) {
     . (Join-Path $PSScriptRoot 'Resolve-HubLink.ps1')
 }
@@ -305,7 +308,8 @@ function Get-P20BacklogIssues {
       open -Issues (gh issue list rows), and the open issues no card holds. Pure.
       A card holds an issue when its own Link is the issue's address, ignoring case
       and a trailing slash. Each row gains Number and Url (its issue's, else $null and
-      ''), Severity (the issue's first label in -Severities, '' for none), Opened
+      ''), Severity (the issue's first label in -Severities, or its earlier spelling in
+      -Formerly, said as the configured name, '' for none), Opened
       (the day the issue was opened, else the card's Created), State (the card's)
       and Release: its card's line, else the release that wraps its issue's GitHub
       milestone (Get-P20BacklogWraps), else '' -- FromMilestone when the wrap placed
@@ -322,6 +326,7 @@ function Get-P20BacklogIssues {
         [object[]]$Issues = @(),
         [hashtable]$Files = @{},
         [string[]]$Severities = @(),
+        $Formerly = $null,
         [string]$Milestone = '',
         [string]$Tag = '',
         [string]$Type = ''
@@ -358,12 +363,11 @@ function Get-P20BacklogIssues {
     }
     $severity = {
         param($issue)
-        foreach ($lab in @(& $field $issue 'labels')) {
-            if ($null -eq $lab) { continue }
-            $name = if ($lab -is [string]) { $lab } else { [string](& $field $lab 'name') }
-            if ($Severities -ccontains $name) { return $name }
-        }
-        return ''
+        $names = @(foreach ($lab in @(& $field $issue 'labels')) {
+                if ($null -eq $lab) { continue }
+                if ($lab -is [string]) { $lab } else { [string](& $field $lab 'name') }
+            })
+        return Get-P20TriageLabel -Names $names -Wanted $Severities -Formerly $Formerly
     }
 
     $open = @($Issues | Where-Object { $_ -and ([string](& $field $_ 'state')).ToUpperInvariant() -in @('', 'OPEN') })
@@ -552,6 +556,7 @@ function Get-P20BacklogRead {
         [string]$Today = '',
         [object[]]$Issues = @(),
         [string[]]$Severities = @(),
+        $Formerly = $null,
         [object[]]$CardPlans = @(),
         $Tags = $null,
         [string]$Milestone = '',
@@ -560,7 +565,7 @@ function Get-P20BacklogRead {
     )
     $into = Get-P20BacklogCarryInto -Cards $Cards -Files $Files -CardPlans $CardPlans -Tags $Tags
     $rows = Get-P20BacklogRows -Cards $Cards -MilestoneFiles $Files -Today $Today -Tag $Tag -Type $Type -Into $into -PlanCards @($CardPlans | Where-Object { $_ })
-    $joined = Get-P20BacklogIssues -Rows $rows -Cards $Cards -Issues $Issues -Files $Files -Severities $Severities -Milestone $Milestone -Tag $Tag -Type $Type
+    $joined = Get-P20BacklogIssues -Rows $rows -Cards $Cards -Issues $Issues -Files $Files -Severities $Severities -Formerly $Formerly -Milestone $Milestone -Tag $Tag -Type $Type
     # Not wrapped in @(): the carry returns its array whole, an empty one included.
     $out = Get-P20BacklogCarried -Rows $joined.Rows -Files $Files -CardPlans $CardPlans -Tags $Tags
     if ($Milestone) {

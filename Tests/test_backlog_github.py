@@ -135,7 +135,7 @@ LEDGER_ROWS = [
         "title": "open, old update",
         "state": "OPEN",
         "labels": [
-            {"name": "sev2", "description": "Severity 2"},
+            {"name": "p2", "description": "Priority 2"},
             {"name": "opus", "description": "Routed to Opus -- the crash-through volume"},
         ],
         "assignees": [],
@@ -203,11 +203,11 @@ class TheLedgerStateAxis(unittest.TestCase):
     def test_the_worker_is_read_from_the_labels_description(self):
         resp, _ = self._run("all")
         by_id = {i.id: i for i in resp.items}
-        self.assertEqual(by_id[72].worker, "opus")  # sev2 first, not a worker
+        self.assertEqual(by_id[72].worker, "opus")  # p2 first, not a worker
         self.assertEqual(by_id[71].worker, "sonnet")
         self.assertEqual(by_id[73].worker, "haiku")  # a fourth is a label away
         self.assertEqual(by_id[70].worker, "")
-        self.assertEqual(by_id[72].labels, ["sev2", "opus"])
+        self.assertEqual(by_id[72].labels, ["p2", "opus"])
 
     def test_a_row_without_state_reads_open(self):
         resp, _ = self._run("open", rows=GH_ROWS)
@@ -217,7 +217,7 @@ class TheLedgerStateAxis(unittest.TestCase):
 REPORT_ROWS = [
     {
         "state": "OPEN",
-        "labels": [{"name": "bug"}, {"name": "sev1"}],
+        "labels": [{"name": "bug"}, {"name": "p1"}],
         "milestone": {"title": "Next three: GitHub tracker"},
         "closedAt": None,
     },
@@ -245,7 +245,7 @@ class TheReport(unittest.TestCase):
             rep = accounting._github_issue_report(ORG, [])
         self.assertEqual((rep.open, rep.closed), (3, 2))
         self.assertEqual(rep.closed_recent, 1)  # 2099 counts, 2000 does not
-        self.assertEqual(rep.sev, {"sev1": 1, "sev2": 1})
+        self.assertEqual(rep.sev, {"p1": 1, "p2": 1})
         self.assertEqual(rep.kind, {"bug": 1, "feat": 1})
         self.assertEqual(rep.milestones[0].title, "Next three: GitHub tracker")
         self.assertEqual(rep.milestones[0].open, 2)

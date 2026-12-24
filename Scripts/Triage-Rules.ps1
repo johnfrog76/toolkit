@@ -52,13 +52,105 @@ function Get-P20TriageRow {
 
 function Get-P20TriageLabel {
     <# The first of an issue's labels that names one of Wanted, ignoring case
-       (GitHub's label names are), answered as the configured name -- "Sev2" is
-       "sev2". '' for none. The agent's _configured() is the same rule. #>
-    param([string[]]$Names, [string[]]$Wanted)
+       (GitHub's label names are), answered as the configured name -- "P2" is
+       "p2". Formerly is the triage row's own `formerly` (the configured name ->
+       its earlier spelling, a hashtable or the parsed JSON object): a label in
+       the earlier spelling is answered as the configured name too, "sev2" as
+       "p2". '' for none. The agent's configured_label() is the same rule;
+       Tests/fixtures/rituals/severity-names.json holds the two to one table. #>
+    param([string[]]$Names, [string[]]$Wanted, $Formerly = $null)
+    $map = [ordered]@{}
+    foreach ($w in @($Wanted)) { $map[([string]$w).ToLowerInvariant()] = [string]$w }
+    if ($null -ne $Formerly) {
+        $pairs = @()
+        if ($Formerly -is [System.Collections.IDictionary]) { $pairs = @($Formerly.Keys | ForEach-Object { @{ New = [string]$_; Old = [string]$Formerly[$_] } }) }
+        else { $pairs = @($Formerly.PSObject.Properties | ForEach-Object { @{ New = [string]$_.Name; Old = [string]$_.Value } }) }
+        foreach ($pair in $pairs) {
+            # The map's names are compared ignoring case, and answered as the configured spelling.
+            $configured = @($Wanted | Where-Object { ([string]$_) -ieq $pair.New }) | Select-Object -First 1
+            $key = $pair.Old.ToLowerInvariant()
+            if ($configured -and -not $map.Contains($key)) { $map[$key] = [string]$configured }
+        }
+    }
     foreach ($n in @($Names)) {
-        foreach ($w in @($Wanted)) { if ($n -ieq $w) { return $w } }
+        $k = ([string]$n).ToLowerInvariant()
+        if ($map.Contains($k)) { return [string]$map[$k] }
     }
     return ''
+}
+
+function Get-P20CarriedSeverities {
+    <# The labels an issue carries that name a triage severity, in either spelling, as the
+       issue spells them. -Only keeps those that name that one severity; -Except drops those
+       that are that severity's own configured name (ignoring case). Pure. Route (the one it
+       adds) and EditItem (the one it takes off) both ask it, so neither blind-removes a label. #>
+    param([string[]]$Carried = @(), $Row, [string]$Only = '', [string]$Except = '')
+    $severities = @($Row.severities | ForEach-Object { [string]$_ })
+    $out = @()
+    foreach ($name in @($Carried)) {
+        $is = Get-P20TriageLabel -Names @($name) -Wanted $severities -Formerly $Row.formerly
+        if (-not $is) { continue }
+        if ($Only -and $is -ine $Only) { continue }
+        if ($Except -and $name -ieq $Except) { continue }
+        $out += $name
+    }
+    return @($out)
+}
+
+function Get-P20TriageLabelCreate {
+    <# What it takes to put a triage label on an issue of Repo: $null when the repo has it,
+       @{ Name; Args } -- the gh label create call, from the triage row's own colour and
+       description -- when it lacks it, or @{ Refusal } when the row has no definition for it,
+       since only the triage labels are ever created. Pure. #>
+    param([string]$Name, [string[]]$RepoLabels = @(), $Row, [string]$Repo)
+    if (@($RepoLabels | Where-Object { $_ -ieq $Name }).Count -gt 0) { return $null }
+    $def = $null
+    if ($null -ne $Row.labels -and $Row.labels.PSObject.Properties[$Name]) { $def = $Row.labels.$Name }
+    if ($null -eq $def) {
+        return @{
+            Refusal = "The label '$Name' is not on $Repo, and only the triage labels are created, each from a definition."
+            Hint    = "Nothing was written. Create '$Name' on $Repo, or add its colour and description under triage.labels in Config/ceremonies.json."
+        }
+    }
+    return @{
+        Name = $Name
+        What = "label $Name created"
+        Args = [string[]]@('label', 'create', $Name, '--repo', $Repo, '--color', [string]$def.color, '--description', [string]$def.description)
+    }
+}
+
+function Read-P20IssueLabelNames {
+    <# The labels an issue carries (gh issue view --json labels): @{ Ok; Names; Reason }. #>
+    param([string]$Repo, [string]$Number)
+    try { $read = Invoke-P20TrackerRead 'gh' @('issue', 'view', $Number, '--repo', $Repo, '--json', 'labels') }
+    catch { return @{ Ok = $false; Names = @(); Reason = "gh did not answer ($($_.Exception.Message))" } }
+    if ($read.Code -ne 0) {
+        $why = 'gh returned an error'
+        $err = @($read.Err | ForEach-Object { ([string]$_).Trim() } | Where-Object { $_ })
+        if ($err.Count -gt 0) { $why = $err[0] }
+        return @{ Ok = $false; Names = @(); Reason = $why }
+    }
+    try { $parsed = ConvertFrom-Json -InputObject ((@($read.Out) -join "`n")) }
+    catch { return @{ Ok = $false; Names = @(); Reason = 'gh answered with something that is not JSON' } }
+    $names = @()
+    if ($null -ne $parsed -and $null -ne $parsed.labels) { $names = @($parsed.labels | ForEach-Object { [string]$_.name }) }
+    return @{ Ok = $true; Names = @($names); Reason = '' }
+}
+
+function Read-P20RepoLabelNames {
+    <# The labels a repository has (gh label list): @{ Ok; Names; Reason }. #>
+    param([string]$Repo)
+    try { $read = Invoke-P20TrackerRead 'gh' @('label', 'list', '--repo', $Repo, '--limit', ([string](Get-P20Consts).ghReads.labels), '--json', 'name') }
+    catch { return @{ Ok = $false; Names = @(); Reason = "gh did not answer ($($_.Exception.Message))" } }
+    if ($read.Code -ne 0) {
+        $why = 'gh returned an error'
+        $err = @($read.Err | ForEach-Object { ([string]$_).Trim() } | Where-Object { $_ })
+        if ($err.Count -gt 0) { $why = $err[0] }
+        return @{ Ok = $false; Names = @(); Reason = $why }
+    }
+    try { $parsed = ConvertFrom-Json -InputObject ((@($read.Out) -join "`n")) }
+    catch { return @{ Ok = $false; Names = @(); Reason = 'gh answered with something that is not JSON' } }
+    return @{ Ok = $true; Names = @(@($parsed) | Where-Object { $null -ne $_ } | ForEach-Object { [string]$_.name }); Reason = '' }
 }
 
 function Get-P20TriageMilestone {
@@ -152,7 +244,7 @@ function Invoke-P20TriageFill {
             if ($state -ne 'OPEN') { continue }
             $names = @(Get-P20IssueLabelNames $issue)
             $size = Get-P20TriageLabel -Names $names -Wanted @($byLabel.Keys)
-            $severity = Get-P20TriageLabel -Names $names -Wanted $severities
+            $severity = Get-P20TriageLabel -Names $names -Wanted $severities -Formerly $row.formerly
             $worker = ''
             if ($size) { $worker = [string]$byLabel[$size].name }
             $assignee = [string](@(Get-P20IssueAssignees $issue) | Select-Object -First 1)

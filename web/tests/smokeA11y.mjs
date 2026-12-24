@@ -292,7 +292,7 @@ const BACKLOG_DATA = () => ({
   count: 4,
   rows: [
     backlogRow(1, "K7M2", 12, "Example card for the upload retry", {
-      severity: "sev1",
+      severity: "p1",
       state: "In Progress",
       in_play: true,
     }),
@@ -304,13 +304,13 @@ const BACKLOG_DATA = () => ({
     number: 100 - i,
     title: `Example issue ${100 - i}`,
     url: `${BACKLOG_ISSUES}${100 - i}`,
-    severity: i % 3 === 0 ? "sev2" : "",
+    severity: i % 3 === 0 ? "p2" : "",
     opened: `2026-11-${String(28 - i).padStart(2, "0")}`,
     milestone: "",
     release: "",
     from_milestone: false,
   })),
-  severities: ["sev1", "sev2", "sev3"],
+  severities: ["p1", "p2", "p3", "p4"],
   tracker: { ok: true, reason: "" },
 });
 async function mockBacklogList(ctx) {
@@ -481,7 +481,7 @@ const TRIAGE_DATA = () => ({
   space: SPACE,
   tracker: { ok: true, reason: "" },
   slots: ["milestone", "severity", "size"],
-  severities: ["sev1", "sev2", "sev3"],
+  severities: ["p1", "p2", "p3", "p4"],
   deepWaterLabel: "deep-water",
   sizes: [
     { label: "fable", name: "Fable" },
@@ -496,7 +496,7 @@ const TRIAGE_DATA = () => ({
       unrouted: 2,
       context: "2 open, 0 routed, 2 unrouted",
       issues: [
-        triageIssue(21, "Example issue the deck opens on", { severity: "sev2" }),
+        triageIssue(21, "Example issue the deck opens on", { severity: "p2" }),
         triageIssue(22, "Example issue under it", { deepWater: true, type: "enhancement" }),
       ],
     },

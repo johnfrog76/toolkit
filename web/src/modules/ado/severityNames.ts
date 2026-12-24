@@ -4,8 +4,9 @@ import type { EnvStatus } from "../../shell/api";
 import { reportSeverities } from "./reportSeverities";
 
 /** The severity names in rank order: the ceremony's own list when /env carries it,
- *  else (an older agent, or /env not yet read) the shipped names, so a page draws
- *  as it always did. */
+ *  else (an older agent, or /env not yet read) the shipped names, p1 to p4. An agent
+ *  from before the rename sends no list and serves sev1 to sev3 labels, which these
+ *  names do not match until the agent is updated. */
 export function severityNames(env: Pick<EnvStatus, "triageSeverities"> | undefined): string[] {
   return reportSeverities({ severities: env?.triageSeverities });
 }

@@ -254,7 +254,7 @@ describe("backlogGroups: each release in rank order, then the cards with no rele
     expect(titled).toEqual([`issue:${GH}20`, `issue:${GH}22`]);
   });
 
-  it("Severity follows the ceremony's order the read serves, not the alphabet; an unlisted label after, none last", () => {
+  it("Priority follows the ceremony's order the read serves, not the alphabet; an unlisted label after, none last", () => {
     const items = [
       { kind: "card" as const, key: "a", row: row("A1B2", { severity: "blocker" }) },
       { kind: "card" as const, key: "b", row: row("C3D4", { severity: "" }) },
@@ -460,6 +460,14 @@ describe("BacklogList: the page", () => {
     );
   });
 
+  it("the priority column is headed Pri on the page and Priority to a screen reader", () => {
+    answer(DATA);
+    draw();
+    const head = screen.getAllByRole("columnheader").find((h) => h.textContent === "Pri");
+    expect(head?.getAttribute("abbr")).toBe("Priority");
+    expect(head?.getAttribute("title")).toBe("Priority");
+  });
+
   it("the Sort select offers Rank first, then the four views", () => {
     answer(DATA);
     draw();
@@ -468,7 +476,7 @@ describe("BacklogList: the page", () => {
       "Rank",
       "Opened newest",
       "Type",
-      "Severity",
+      "Priority",
       "Title",
     ]);
   });

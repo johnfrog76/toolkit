@@ -107,7 +107,8 @@ class TheReadingRoom(unittest.TestCase):
         self.assertEqual(d.body, "The body, **markdown**.")
         self.assertEqual(d.author, "johnfrog76")
         self.assertEqual(d.created, "2026-09-27")
-        self.assertEqual(d.labels, ["enhancement", "sev2"])
+        # The fixture issue carries the earlier spelling; it reads as the configured name.
+        self.assertEqual(d.labels, ["enhancement", "p2"])
         self.assertEqual(d.kind, "Feature")
         self.assertEqual(d.milestone, "Milestone P")
         self.assertEqual(d.assignee, "johnfrog76")

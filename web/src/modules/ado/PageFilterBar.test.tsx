@@ -28,7 +28,7 @@ const ITEM = (id: number, over: Partial<WorkItemInfo> = {}): WorkItemInfo => ({
   ...over,
 });
 const ITEMS: WorkItemInfo[] = [
-  ITEM(1, { labels: ["bug", "sev2"], worker: "opus", sprint: "M1" }),
+  ITEM(1, { labels: ["bug", "p2"], worker: "opus", sprint: "M1" }),
   ITEM(2, { type: "Feature", labels: ["enhancement"], worker: "sonnet" }),
   ITEM(3, { type: "Issue" }),
 ];
@@ -119,39 +119,39 @@ beforeEach(() => {
 describe("the Issues bar's severity names", () => {
   // The choices the group offers, in order: each name found as a radio, and no other.
   const offers = (names: string[]) => {
-    const group = within(screen.getByRole("radiogroup", { name: "Severity" }));
+    const group = within(screen.getByRole("radiogroup", { name: "Priority" }));
     expect(group.getAllByRole("radio")).toHaveLength(names.length + 1);
-    const found = ["any sev", ...names].map((n) => radio("Severity", n));
+    const found = ["any priority", ...names].map((n) => radio("Priority", n));
     const all = group.getAllByRole("radio");
     expect(found).toEqual(all);
   };
 
   it.each<[string, string[] | undefined]>([
-    ["the shipped ceremony", ["sev1", "sev2", "sev3"]],
+    ["the shipped ceremony", ["p1", "p2", "p3", "p4"]],
     ["an older agent", undefined],
-  ])("%s: any sev, sev1, sev2, sev3, and the default is any sev", (_name, sent) => {
+  ])("%s: any priority, p1, p2, p3, p4, and the default is any priority", (_name, sent) => {
     env.triageSeverities = sent;
     mount("/backlog");
     open();
-    offers(["sev1", "sev2", "sev3"]);
-    expect(radio("Severity", "any sev").getAttribute("aria-checked")).toBe("true");
+    offers(["p1", "p2", "p3", "p4"]);
+    expect(radio("Priority", "any priority").getAttribute("aria-checked")).toBe("true");
   });
 
-  it("a ceremony naming p1 to p4 offers them and takes ?sev=p1", () => {
-    env.triageSeverities = ["p1", "p2", "p3", "p4"];
-    mount("/backlog?sev=p1");
-    expect(chips()).toEqual(["p1"]);
+  it("a ceremony naming crit to low offers them and takes ?sev=crit", () => {
+    env.triageSeverities = ["crit", "high", "med", "low"];
+    mount("/backlog?sev=crit");
+    expect(chips()).toEqual(["crit"]);
     open();
-    offers(["p1", "p2", "p3", "p4"]);
-    expect(radio("Severity", "p1").getAttribute("aria-checked")).toBe("true");
-    fireEvent.click(radio("Severity", "p3"));
-    expect(whereNow()).toBe("?sev=p3");
+    offers(["crit", "high", "med", "low"]);
+    expect(radio("Priority", "crit").getAttribute("aria-checked")).toBe("true");
+    fireEvent.click(radio("Priority", "med"));
+    expect(whereNow()).toBe("?sev=med");
   });
 
   // The address does not keep a severity that is not a choice: once /env is read it is
   // written back to the default in place, so the next click's address has no sev.
   it("?sev=bogus on the shipped list is dropped from the address, and the next click leaves it out", () => {
-    env.triageSeverities = ["sev1", "sev2", "sev3"];
+    env.triageSeverities = ["p1", "p2", "p3", "p4"];
     mount("/backlog?sev=bogus");
     expect(whereNow()).toBe("");
     open();
@@ -159,27 +159,27 @@ describe("the Issues bar's severity names", () => {
     expect(whereNow()).toBe("?kind=bug");
   });
 
-  it("a custom list keeps ?sev=p1 in the address through the next click", () => {
-    env.triageSeverities = ["p1", "p2", "p3", "p4"];
-    mount("/backlog?sev=p1");
-    expect(whereNow()).toBe("?sev=p1");
+  it("a custom list keeps ?sev=crit in the address through the next click", () => {
+    env.triageSeverities = ["crit", "high", "med", "low"];
+    mount("/backlog?sev=crit");
+    expect(whereNow()).toBe("?sev=crit");
     open();
     fireEvent.click(radio("Type", "bug"));
-    expect(whereNow()).toBe("?sev=p1&kind=bug");
+    expect(whereNow()).toBe("?sev=crit&kind=bug");
   });
 
-  it("?sev=sev1 on a list naming p1 to p4 is removed from the address", () => {
-    env.triageSeverities = ["p1", "p2", "p3", "p4"];
-    mount("/backlog?sev=sev1");
+  it("?sev=p1 on a list naming crit to low is removed from the address", () => {
+    env.triageSeverities = ["crit", "high", "med", "low"];
+    mount("/backlog?sev=p1");
     expect(whereNow()).toBe("");
   });
 
-  it("a name the list does not carry reads as any sev, on either list", () => {
-    env.triageSeverities = ["p1", "p2"];
-    mount("/backlog?sev=sev1");
+  it("a name the list does not carry reads as any priority, on either list", () => {
+    env.triageSeverities = ["crit", "high"];
+    mount("/backlog?sev=p1");
     expect(chips()).toEqual([]);
     open();
-    expect(radio("Severity", "any sev").getAttribute("aria-checked")).toBe("true");
+    expect(radio("Priority", "any priority").getAttribute("aria-checked")).toBe("true");
   });
 });
 
@@ -193,12 +193,12 @@ describe("the Issues bar", () => {
     const groups = screen
       .getAllByRole("radiogroup")
       .map((g) => document.getElementById(g.getAttribute("aria-labelledby")!)?.textContent);
-    expect(groups).toEqual(["Status", "Assignee", "Model", "Type", "Severity", "Milestone"]);
+    expect(groups).toEqual(["Status", "Assignee", "Model", "Type", "Priority", "Milestone"]);
   });
 
   it("draws its chips and its count from the address", () => {
-    mount("/backlog?kind=bug&sev=sev2");
-    expect(chips()).toEqual(["bug", "sev2"]);
+    mount("/backlog?kind=bug&sev=p2");
+    expect(chips()).toEqual(["bug", "p2"]);
     expect(screen.getByRole("button", { name: "Filters 2 active" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Clear all" })).toBeTruthy();
   });
@@ -208,7 +208,7 @@ describe("the Issues bar", () => {
     ["state=bogus", "Status", "open"],
     ["assignee=you", "Assignee", "assigned to all"],
     ["kind=BUG", "Type", "any kind"],
-    ["sev=sev9", "Severity", "any sev"],
+    ["sev=sev9", "Priority", "any priority"],
     ["worker=ghost", "Model", "all"],
     ["milestone=Nowhere", "Milestone", "any milestone"],
     ["state=", "Status", "open"],
@@ -232,8 +232,8 @@ describe("the Issues bar", () => {
   });
 
   it("× takes one axis out of the address", () => {
-    mount("/backlog?kind=bug&sev=sev2&state=closed");
-    fireEvent.click(within(chipGroup()!).getByRole("button", { name: /^sev2/ }));
+    mount("/backlog?kind=bug&sev=p2&state=closed");
+    fireEvent.click(within(chipGroup()!).getByRole("button", { name: /^p2/ }));
     expect(whereNow()).toBe("?kind=bug&state=closed");
     expect(chips()).toEqual(["closed", "bug"]);
   });
@@ -297,7 +297,7 @@ describe("the Issues bar", () => {
     const first = queryArgs[queryArgs.length - 1];
     expect(first).toEqual({ all: true, state: "open" });
     fireEvent.click(radio("Type", "bug"));
-    fireEvent.click(radio("Severity", "sev2"));
+    fireEvent.click(radio("Priority", "p2"));
     fireEvent.change(screen.getByRole("searchbox"), { target: { value: "x" } });
     expect(queryArgs[queryArgs.length - 1]).toBe(first);
     fireEvent.click(radio("Status", "closed"));
@@ -311,10 +311,10 @@ describe("the Issues bar", () => {
   it("dims a choice that would show nothing, and it can still be chosen", () => {
     mount("/backlog");
     open();
-    const sev1 = radio("Severity", "sev1");
-    expect(sev1.hasAttribute("data-zero")).toBe(true);
-    fireEvent.click(sev1);
-    expect(whereNow()).toBe("?sev=sev1");
+    const p1 = radio("Priority", "p1");
+    expect(p1.hasAttribute("data-zero")).toBe(true);
+    fireEvent.click(p1);
+    expect(whereNow()).toBe("?sev=p1");
   });
 });
 
@@ -328,7 +328,7 @@ describe("the Issues count: activeFilterCount on the bar is one per chip", () =>
     ["assignee", { assignee: "me" }, ""],
     [
       "everything",
-      { state: "all", assignee: "me", worker: "opus", kind: "bug", sev: "sev2", milestone: "M1" },
+      { state: "all", assignee: "me", worker: "opus", kind: "bug", sev: "p2", milestone: "M1" },
       "x",
     ],
     ["search only", {}, "auth"],

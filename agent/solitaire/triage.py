@@ -252,7 +252,7 @@ def fill_triage(
             size=size,
             assignee=assignee,
             who=who(assignee, size, viewer),
-            severity=configured_label(tags, severities),
+            severity=configured_label(tags, severities, row.get("formerly")),
             deepWater=bool(configured_label(tags, [deep])),
             type=configured_label(tags, accounting._LABEL_TO_TYPE),
             opened=str(issue.get("createdAt") or ""),
