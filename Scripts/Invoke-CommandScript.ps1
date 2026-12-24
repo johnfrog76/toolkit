@@ -177,6 +177,12 @@ function Resolve-P20NumberArguments {
     foreach ($row in @($table[$Verb])) {
         if (@($Bound.Keys) -notcontains $row.Param) { continue }
         $given = [string]$Bound[$row.Param]
+        # A ranged row (a port) read an empty or blank string as "not given", which the script
+        # answers with the configured value. Dropping the key forwards exactly that.
+        if ($row.ContainsKey('Max') -and [string]::IsNullOrWhiteSpace($given)) {
+            $Bound.Remove($row.Param)
+            continue
+        }
         $number = $given -as $row.Type
         if ($null -eq $number) {
             $example = if ($row.Positional) { $row.Example } else { "$($row.Label) $($row.Example)" }

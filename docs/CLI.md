@@ -1342,8 +1342,9 @@ script's own refusal stays the script's. This covers `CloseItem` and `EditItem` 
 command wrapper is a failure of `Test-Portability`'s Clause 26.
 
 `Agent -Port` is the one row with a range of its own: a whole number outside 1 to 65535 -- `0`, a negative
-number, `70000` -- is refused at the start, not when the agent tries to listen, and the script states the same
-sentence when it is run directly:
+number, `70000` -- is refused at the start, not when the agent tries to listen. An empty or blank `-Port` still means the configured port. The verb quotes
+what was typed; the script, run directly, states the same refusal but quotes the number as it was bound
+(`-Port 0x10000` reads `'65536'`):
 
 ```text
 Error: '70000' is not a port.
