@@ -73,7 +73,7 @@ EXPECTED = {
     ("regex", "startedLine"): r"(?m)^\*\*Started:\*\*",
     ("regex", "reviewLine"): r"(?m)^\*\*Review:\*\*",
     ("regex", "sessionName"): r"^(?:([a-z0-9]+(?:-[a-z0-9]+)*)-)?(\d{4}-\d{2}-\d{2})\.md$",
-    ("regex", "cardId"): r"(?:\d+|(?=[A-Z0-9]{0,3}[0-9])(?=[A-Z0-9]{0,3}[A-Z])[ACDEFGHJKMNPQRTUVWXY234679]{4})",
+    ("regex", "cardId"): r"(?:[0-9]+|(?=[A-Z0-9]{0,3}[0-9])(?=[A-Z0-9]{0,3}[A-Z])[ACDEFGHJKMNPQRTUVWXY234679]{4})",
     ("status", "backlog"): "Backlog",
     ("status", "active"): "Active",
     ("status", "inProgress"): "In Progress",
