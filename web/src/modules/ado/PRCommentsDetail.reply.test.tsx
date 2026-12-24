@@ -437,6 +437,36 @@ describe("Resolve posts a reply triaged in the file", () => {
     expect(screen.getByText("Resolved")).toBeTruthy();
   });
 
+  it("Resolve on a later block of a thread leaves the earlier block as it was", async () => {
+    runCommand.mockReturnValue({ unwrap: () => Promise.resolve({ status: "success" }) });
+    mount({ hideGuide: true }, [
+      { ...TRIAGED, number: 1, comment_text: "First round.", reply: "Renamed in 1234567." },
+      { ...TRIAGED, number: 2, comment_text: "Follow-up.", reply: "Kept after review." },
+    ]);
+    expect(screen.getAllByText("Triaged")).toHaveLength(2);
+    fireEvent.click(screen.getAllByRole("button", { name: /resolve/i })[1]);
+    await waitFor(() => expect(screen.getAllByText("Resolved")).toHaveLength(1));
+    expect(screen.getAllByText("Triaged")).toHaveLength(1);
+    expect(screen.getAllByRole("button", { name: /resolve/i })).toHaveLength(1);
+    expect(screen.getByText("Reply posted & thread resolved")).toBeTruthy();
+  });
+
+  it("Post reply with a closing status on a later block resolves only that block", async () => {
+    runCommand.mockReturnValue({ unwrap: () => Promise.resolve({ status: "success" }) });
+    mount({ hideGuide: true }, [
+      { ...OPEN, number: 1, comment_text: "First round." },
+      { ...OPEN, number: 2, comment_text: "Follow-up." },
+    ]);
+    expect(screen.getByText("2 open")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Reply to comment 2"), { target: { value: "Done." } });
+    fireEvent.click(screen.getByRole("combobox", { name: "Status for comment 2" }));
+    fireEvent.click(screen.getByRole("option", { name: "fixed" }));
+    fireEvent.click(screen.getAllByRole("button", { name: /post reply/i })[1]);
+    await waitFor(() => expect(screen.getAllByText(/thread resolved/)).toHaveLength(1));
+    expect(screen.getAllByText("Resolved")).toHaveLength(1);
+    expect(screen.getByText("1 open")).toBeTruthy();
+  });
+
   it("a triaged thread not yet posted reads Triaged, with Resolve", () => {
     mount({ hideGuide: true }, [TRIAGED]);
     expect(screen.getByText("Triaged")).toBeTruthy();
