@@ -45,7 +45,7 @@ from ..core.consts import (
     rituals_remind_title,
     rituals_weekdays,
 )
-from ..organize.reminders import organize_enabled, read_reminder
+from ..organize.reminders import due_sort_key, organize_enabled, read_reminder
 from .standup import api
 
 # English day names, Monday first, for -Days Monday,Wednesday. The short names
@@ -214,7 +214,7 @@ def standup_reminders(now: datetime) -> list:
     out = [
         r for r in (read_reminder(f, now) for f in hub_files(folder, hub_root(), "*.md")) if r and r.source == source
     ]
-    out.sort(key=lambda r: r.due or "9999")
+    out.sort(key=lambda r: due_sort_key(r.stored, now.tzinfo))
     return out
 
 

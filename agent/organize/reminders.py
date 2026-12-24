@@ -141,19 +141,33 @@ def local_due(due: str, reader: tzinfo | None = None) -> str:
     return _reader_wall(parsed, reader).strftime("%Y-%m-%dT%H:%M")
 
 
+def _standard_offset(wall: datetime, reader: tzinfo | None) -> timedelta:
+    """The offset an offset-less wall time takes when it sorts, as the CLI's writer gives it.
+
+    A wall time in a spring-forward gap, or in a fall-back overlap, has two readings (the
+    two folds); the smaller offset is the zone's standard one, which is what the CLI picks.
+    Anywhere else the two folds agree.
+    """
+
+    def at(fold: int) -> timedelta:
+        w = wall.replace(fold=fold)
+        return (w.replace(tzinfo=reader) if reader is not None else w.astimezone()).utcoffset()
+
+    return min(at(0), at(1))
+
+
 def due_sort_key(due: str, reader: tzinfo | None = None) -> tuple[int, datetime]:
     """What a list sorts by: the instant. A due with no offset sorts as its local wall
-    time, a date as the start of its day; none, or none readable, last."""
+    time (in a gap or an overlap, at the standard offset), a date as the start of its day; none, or
+    none readable, last."""
     parsed = parse_stored_due(due)
     if parsed is None:
         return 1, datetime.max.replace(tzinfo=UTC)
     wall, offset, _ = parsed
     if offset is not None:
         aware = wall.replace(tzinfo=timezone(offset))
-    elif reader is not None:
-        aware = wall.replace(tzinfo=reader)
     else:
-        aware = wall.astimezone()
+        aware = wall.replace(tzinfo=timezone(_standard_offset(wall, reader)))
     return 0, aware.astimezone(UTC)
 
 

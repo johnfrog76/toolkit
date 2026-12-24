@@ -441,6 +441,67 @@
       "word": "nextweek",
       "due": "2026-11-02T09:00:00-08:00",
       "why": "a Sunday after the fall-back: the Monday, standard offset"
+    },
+    {
+      "now": "2026-11-01T07:15Z",
+      "word": "1h",
+      "due": "2026-11-01T01:15:00-07:00",
+      "why": "00:15 daylight, an hour on: still the first 01:15, offset -07:00"
+    },
+    {
+      "now": "2026-11-01T08:45Z",
+      "word": "1h",
+      "due": "2026-11-01T01:45:00-08:00",
+      "why": "01:45 daylight an hour on is the second 01:45, standard: the instant, not the wall, is added"
+    },
+    {
+      "now": "2026-11-01T09:15Z",
+      "word": "1h",
+      "due": "2026-11-01T02:15:00-08:00",
+      "why": "from the second 01:15, an hour on is 02:15 standard"
+    }
+  ],
+  "sortZone": [
+    {
+      "order": [
+        "2026-11-01T09:15:00Z",
+        "2026-11-01T01:30",
+        "2026-11-01T09:45:00Z"
+      ],
+      "why": "an offset-less due in the fall-back overlap sorts at the standard offset: 01:30 is 09:30 UTC, not the first pass's 08:30 UTC"
+    },
+    {
+      "order": [
+        "2026-03-08T10:15:00Z",
+        "2026-03-08T02:30",
+        "2026-03-08T10:45:00Z"
+      ],
+      "why": "an offset-less due in the spring-forward gap sorts at the standard offset: 02:30 is 10:30 UTC, not 09:30 UTC"
+    },
+    {
+      "order": [
+        "2026-07-04T18:30:00Z",
+        "2026-07-04T12:00",
+        "2026-07-04T19:30:00Z"
+      ],
+      "why": "an ordinary summer wall time sorts at the daylight offset: 12:00 is 19:00 UTC"
+    }
+  ],
+  "offsetsTyped": [
+    {
+      "typed": "2026-10-01T14:30:00Z",
+      "stored": "2026-10-01T14:30:00+00:00",
+      "why": "Z is never written: it is +00:00"
+    },
+    {
+      "typed": "2026-10-01T14:30+05:30",
+      "stored": "2026-10-01T14:30:00+05:30",
+      "why": "seconds are added"
+    },
+    {
+      "typed": "2026-10-01T14:30:00-08:00",
+      "stored": "2026-10-01T14:30:00-08:00",
+      "why": "already canonical"
     }
   ]
 }

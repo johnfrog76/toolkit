@@ -73,7 +73,7 @@ every form, and the standup's reminder through them -- writes `YYYY-MM-DDTHH:mm:
 Never `Z`, never UTC, and the wall clock is never shifted, so a reader that has not learned the offset still shows
 the time that was typed. A date alone stays `YYYY-MM-DD`. `-Due` accepts what it always did (a date, a date and time
 with `T` or a space, a snooze word) and the writer adds the offset; a value typed with its own offset
-(`2026-12-24T09:00:00+05:30`, or `Z`) is accepted and stored as typed. `tomorrow` and `nextweek` are 09:00 with
+(`2026-12-24T09:00:00+05:30`, or `Z`) is accepted and stored canonically, the seconds added and `Z` written as `+00:00`. `tomorrow` and `nextweek` are 09:00 with
 THAT day's offset; `1h` is an hour on the instant, so it stays an hour across a clock change.
 
 **What is read** -- by both halves, one rule, `Tests/fixtures/reminders/buckets.json`:
@@ -86,7 +86,7 @@ THAT day's offset; `1h` is an hour on the instant, so it stays an hour across a 
 - a malformed offset (`-8:00`, `+25:00`, minutes past 59) is not an instant: the line reads as the local `HH:MM`
   before it, never refused and never hidden. Seconds are optional on read and dropped for a local value;
 - the ledger and `GET /api/reminders` **sort by the instant**; an offset-less due sorts as its local wall time and a
-  date as the start of its day, so a hub read in one zone orders exactly as it did;
+  date as the start of its day, so a hub read in one zone orders exactly as it did (an offset-less wall time in a clock-change hour sorts at the standard offset, the way the writer would have written it);
 - what is DISPLAYED is the reader's clock, never the stored text: `Reminders` prints `YYYY-MM-DD HH:MM`, and the
   route serves `due` as `YYYY-MM-DD` or `YYYY-MM-DDTHH:MM` -- the shape it always had, so the web is unchanged. The
   Edit dialog sends `-Due` only when its local value changed, and an unchanged reminder keeps its stored line.
@@ -100,8 +100,17 @@ IANA name, which Windows PowerShell 5.1 has none of), and the `offsets` rows pin
 overlap-written line.
 
 **Mixed versions.** A line written with an offset, read by a build from before it, gives `YYYY-MM-DDTHH:MM`, the
-wall time as typed: that build's pattern stops before the seconds and never looks past them. The fixture keeps that
-pattern (`legacyDueLine`) as a constant and both suites assert the result.
+wall time as typed: that build's pattern stops before the seconds and never looks past them. The fixture keeps a
+copy of that old PATTERN (`legacyDueLine`) and both suites assert what it reads from a new line; the code of the
+earlier build itself was checked by hand, not run.
+
+**The same moment is no change.** `Reminders <id> -Due <when>` compares instants before it writes: a line with no
+offset that reads as the same local moment is left alone (`[=] Unchanged`, the file untouched), so a line is never
+rewritten just to add an offset.
+
+**A hand-written range.** A due someone wrote by hand as `**Due:** <date>T09:00-10:00`, meaning a range, reads as an
+offset now when it has the shape of one (`-10:00`): the time before it is the wall clock and `-10:00` is the zone.
+The rule does not guess intent; a range is better written in the title.
 
 ## Samples and fixtures
 

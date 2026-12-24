@@ -158,12 +158,12 @@ function Get-P20StandupAttendPlan {
           unreadable  no Ref is a cadence: left alone
           rearm       archive every one, write ONE next (Next, Ref)
     #>
-    param([object[]]$Open, [datetime]$Now)
+    param([object[]]$Open, [datetime]$Now, $ReaderOffset = $null)
     $plan = @{ Action = 'absent'; Archive = @(); Next = ''; Ref = '' }
     $list = @($Open | Where-Object { $null -ne $_ })
     if ($list.Count -eq 0) { return $plan }
     foreach ($r in $list) {
-        $due = [string](ConvertTo-P20LocalDue -Due ([string]$r.Due))
+        $due = [string](ConvertTo-P20LocalDue -Due ([string]$r.Due) -ReaderOffset $ReaderOffset)
         if ($due.Length -ge 10) {
             $day = [datetime]::MinValue
             if ([datetime]::TryParseExact($due.Substring(0, 10), 'yyyy-MM-dd', [System.Globalization.CultureInfo]::InvariantCulture,

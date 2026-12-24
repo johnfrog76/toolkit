@@ -163,15 +163,16 @@ function Get-P20DueSortKey {
     <#
         What a list sorts by: the due's INSTANT, as UTC ticks. A due with no offset sorts as
         its local wall time (so one zone orders as the stored text always did); a date is the
-        start of its day; no due, or none readable, sorts last.
+        start of its day; no due, or none readable, sorts last. A wall time in a gap or an
+        overlap takes the zone's standard offset, as the writer does.
     #>
-    param([AllowNull()][AllowEmptyString()][string]$Due, $ReaderOffset = $null)
+    param([AllowNull()][AllowEmptyString()][string]$Due, $ReaderOffset = $null, [System.TimeZoneInfo]$Zone = $null)
     $p = ConvertFrom-P20StoredDue $Due
     if ($null -eq $p) { return [long]::MaxValue }
     $offset = $p.Offset
     if ($null -eq $offset) {
         if ($null -ne $ReaderOffset) { $offset = [timespan]$ReaderOffset }
-        else { $offset = Get-P20ZoneOffset -Wall $p.Wall }
+        else { $offset = Get-P20ZoneOffset -Wall $p.Wall -Zone $Zone }
     }
     return ($p.Wall - $offset).Ticks
 }
@@ -237,24 +238,46 @@ function Get-P20SnoozeDue {
 function Get-P20SnoozeDueStored {
     <#
         What a snooze word writes. tomorrow and nextweek are a wall 09:00 with THAT day's
-        offset; 1h is an hour on the INSTANT, so it stays an hour across a clock change.
-        $null for a word the contract does not list.
+        offset; 1h is an hour on the INSTANT, so it stays an hour across a clock change,
+        including the repeated hour of a fall-back. -Now is the real moment when its Kind is
+        Local or Utc (a clock read); an Unspecified one is a wall time in -Zone, read with
+        the zone's offset for it. $null for a word the contract does not list.
     #>
     param(
         [Parameter(Mandatory = $true)][string]$Word,
         [Parameter(Mandatory = $true)][datetime]$Now,
         [System.TimeZoneInfo]$Zone = $null
     )
-    $wall = Get-P20SnoozeDue -Word $Word -Now $Now
-    if (-not $wall) { return $null }
     if ($null -eq $Zone) { $Zone = [System.TimeZoneInfo]::Local }
+    if ($Now.Kind -eq [System.DateTimeKind]::Unspecified) {
+        $wallNow = $Now
+        $instant = New-Object System.DateTimeOffset -ArgumentList $Now, (Get-P20ZoneOffset -Wall $Now -Zone $Zone)
+    }
+    else {
+        $instant = New-Object System.DateTimeOffset -ArgumentList $Now.ToUniversalTime()
+        $wallNow = [System.TimeZoneInfo]::ConvertTime($instant, $Zone).DateTime
+    }
+    $wall = Get-P20SnoozeDue -Word $Word -Now $wallNow
+    if (-not $wall) { return $null }
     if ($Word.Trim().ToLowerInvariant() -ne @((Get-P20Consts).reminders.snooze)[0]) {
         return (ConvertTo-P20StoredDue -Wall $wall -Zone $Zone)
     }
-    $minute = [datetime]::SpecifyKind($Now.Date.AddHours($Now.Hour).AddMinutes($Now.Minute), [System.DateTimeKind]::Unspecified)
-    $start = New-Object System.DateTimeOffset -ArgumentList $minute, (Get-P20ZoneOffset -Wall $minute -Zone $Zone)
-    $later = [System.TimeZoneInfo]::ConvertTime($start.AddHours(1), $Zone)
+    $minute = $instant.AddTicks(-($instant.Ticks % [timespan]::TicksPerMinute))
+    $later = [System.TimeZoneInfo]::ConvertTime($minute.AddHours(1), $Zone)
     return (Format-P20StoredDue -Wall $later.DateTime -Offset $later.Offset)
+}
+
+function Test-P20SameDue {
+    <#
+        True when two stored dues are the same moment: both a day and the same day, or both a
+        time and the same instant (a due with no offset read as local). A day is not midnight.
+    #>
+    param([AllowNull()][AllowEmptyString()][string]$A, [AllowNull()][AllowEmptyString()][string]$B, [System.TimeZoneInfo]$Zone = $null)
+    $pa = ConvertFrom-P20StoredDue $A
+    $pb = ConvertFrom-P20StoredDue $B
+    if ($null -eq $pa -or $null -eq $pb -or $pa.Timed -ne $pb.Timed) { return $false }
+    if (-not $pa.Timed) { return ($pa.Wall.Date -eq $pb.Wall.Date) }
+    return ((Get-P20DueSortKey -Due $A -Zone $Zone) -eq (Get-P20DueSortKey -Due $B -Zone $Zone))
 }
 
 function ConvertTo-P20DueValue {
@@ -264,7 +287,8 @@ function ConvertTo-P20DueValue {
           yyyy-MM-ddTHH:mm         a moment on THIS machine's clock (a space instead of the T is
                                    accepted), stored as yyyy-MM-ddTHH:mm:ss+HH:MM with the offset
                                    in force for that wall time
-          yyyy-MM-ddTHH:mm:ss+HH:MM, or Z   a moment with its offset, stored as typed
+          yyyy-MM-ddTHH:mm[:ss]+HH:MM, or Z  a moment with its offset, stored canonically
+                                   (seconds added, Z written as +00:00)
           1h | tomorrow | nextweek the snooze words, from -Now, stored with an offset
     #>
     param(
@@ -279,7 +303,7 @@ function ConvertTo-P20DueValue {
     if ($t -match '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?(Z|[+-]\d{2}:\d{2})$') {
         $typed = ConvertFrom-P20StoredDue $t
         if ($null -eq $typed) { return $null }
-        return $t
+        return (Format-P20StoredDue -Wall $typed.Wall -Offset $typed.Offset)
     }
     if ($t -notmatch '^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2})?$') { return $null }
     return (ConvertTo-P20StoredDue -Wall $t -Zone $Zone)

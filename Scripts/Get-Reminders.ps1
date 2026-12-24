@@ -198,7 +198,10 @@ if ($Id) {
         # writes nothing, so the file's modified time only moves for a change.
         $changed = @()
         if ($null -ne $newDueValue) {
-            if (Set-P20CardLine -Path $file.FullName -Stamp $consts.stamps.due -Value $newDueValue) { $changed += "due $(ConvertTo-P20LocalDue -Due $newDueValue)" }
+            # The same moment is no change, even when the stored line has no offset yet: a line is
+            # not rewritten just to add one.
+            $current = (Read-P20Reminder -File (Get-Item -LiteralPath $file.FullName)).Due
+            if (-not (Test-P20SameDue -A $current -B $newDueValue) -and (Set-P20CardLine -Path $file.FullName -Stamp $consts.stamps.due -Value $newDueValue)) { $changed += "due $(ConvertTo-P20LocalDue -Due $newDueValue)" }
         }
         if ($NoDue) {
             if (Set-P20CardLine -Path $file.FullName -Stamp $consts.stamps.due -Remove) { $changed += 'no due date' }

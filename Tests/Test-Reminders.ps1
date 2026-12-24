@@ -73,7 +73,9 @@ Assert-True '-Due takes a date' ((ConvertTo-P20DueValue -Text '2026-10-01' -Now 
 $wantOffset = Format-P20StoredDue -Wall ([datetime]'2026-10-01T14:30') -Offset (Get-P20ZoneOffset -Wall ([datetime]'2026-10-01T14:30'))
 Assert-True '-Due takes a date and time, with a T or a space, and writes this machine''s offset for that wall time' ((ConvertTo-P20DueValue -Text '2026-10-01 14:30' -Now $at) -ceq $wantOffset -and $wantOffset -cmatch '^2026-10-01T14:30:00[+-]\d{2}:\d{2}$') $wantOffset
 Assert-True '-Due takes a snooze word, written with an offset' ((ConvertTo-P20DueValue -Text 'tomorrow' -Now $at) -cmatch '^2026-09-24T09:00:00[+-]\d{2}:\d{2}$')
-Assert-True '-Due takes a typed offset as typed' ((ConvertTo-P20DueValue -Text '2026-10-01T14:30:00+05:30' -Now $at) -ceq '2026-10-01T14:30:00+05:30')
+foreach ($row in $table.offsetsTyped) {
+    Assert-True "-Due takes a typed offset, stored canonically: $($row.why)" ((ConvertTo-P20DueValue -Text $row.typed -Now $at) -ceq $row.stored) "got $(ConvertTo-P20DueValue -Text $row.typed -Now $at)"
+}
 Assert-True '-Due refuses an offset out of range' ($null -eq (ConvertTo-P20DueValue -Text '2026-10-01T14:30:00+25:00' -Now $at))
 Assert-True '-Due refuses a date that is not one' ($null -eq (ConvertTo-P20DueValue -Text '2026-02-30' -Now $at))
 Assert-True '-Due refuses words it does not know' ($null -eq (ConvertTo-P20DueValue -Text 'yesterday' -Now $at))
@@ -131,9 +133,17 @@ foreach ($row in $table.dst) {
     Assert-True "write offset, through -Due: $($row.wall)" ((ConvertTo-P20DueValue -Text $row.wall -Now $at -Zone $testZone) -ceq $want)
 }
 foreach ($row in $table.dstSnooze) {
-    $now = [datetime]::ParseExact($row.now, 'yyyy-MM-ddTHH:mm', $inv)
+    # A now ending in Z is a real instant (Kind Utc); one without is a wall time in the zone.
+    if ($row.now.EndsWith('Z')) { $now = [datetime]::SpecifyKind([datetime]::ParseExact($row.now.TrimEnd('Z'), 'yyyy-MM-ddTHH:mm', $inv), [System.DateTimeKind]::Utc) }
+    else { $now = [datetime]::ParseExact($row.now, 'yyyy-MM-ddTHH:mm', $inv) }
     $got = Get-P20SnoozeDueStored -Word $row.word -Now $now -Zone $testZone
     Assert-True "snooze offset $($row.word): $($row.why)" ($got -ceq $row.due) "got $got, want $($row.due)"
+}
+foreach ($row in $table.sortZone) {
+    $shuffled = @($row.order)
+    [array]::Reverse($shuffled)
+    $got = @($shuffled | Sort-Object @{ Expression = { Get-P20DueSortKey -Due $_ -Zone $testZone } })
+    Assert-True "sort in a clock-change zone: $($row.why)" (($got -join '|') -ceq (@($row.order) -join '|')) "got $($got -join '|')"
 }
 Assert-True 'a date-only due is written as the day, with no offset' ((ConvertTo-P20StoredDue -Wall '2026-12-24' -Zone $testZone) -ceq '2026-12-24')
 
@@ -197,6 +207,18 @@ try {
     $wantOff = (Format-P20StoredDue -Wall ([datetime]'2026-12-24T09:00') -Offset $wantSpan)
     Assert-True 'NewReminder -Due writes the wall time plus this zone''s offset' ($offsetText -match '(?m)^\*\*Due:\*\* 2026-12-24T09:00:00[+-]\d{2}:\d{2}$' -and $offsetText.Contains("**Due:** $wantOff")) "$wantOff in $offsetText"
     if ($zoneProbe) { Assert-True 'and with the zone pinned to -08:00 it is exactly that' ($offsetText.Contains('**Due:** 2026-12-24T09:00:00-08:00')) $offsetText }
+    # The same moment is no change: a line from before the offset existed is not rewritten to add one.
+    $legacyFile = Join-Path $current 'K7M9-legacy-due.md'
+    [System.IO.File]::WriteAllText($legacyFile, "# Legacy due`n`n---`n`n**Due:** 2026-12-01T14:00`n**Source:** manual`n**Created:** 2026-11-01`n", $utf8)
+    $legacyBefore = [System.IO.File]::ReadAllText($legacyFile)
+    $legacyStamp = (Get-Item $legacyFile).LastWriteTimeUtc
+    Start-Sleep -Milliseconds 1100
+    $out = Invoke-Verbs "tkReminders K7M9 -Due 2026-12-01T14:00; 'U=' + `$LASTEXITCODE"
+    Assert-True 'the same moment as a line with no offset is Unchanged' ($out -match '\[=\] Unchanged' -and $out -match 'U=0') $out
+    Assert-True 'and the file is not touched: no offset added, same bytes, same time' (([System.IO.File]::ReadAllText($legacyFile) -ceq $legacyBefore) -and ((Get-Item $legacyFile).LastWriteTimeUtc -eq $legacyStamp)) ([System.IO.File]::ReadAllText($legacyFile))
+    $out = Invoke-Verbs "tkReminders K7M9 -Due 2026-12-01T15:00; 'U2=' + `$LASTEXITCODE"
+    Assert-True 'another moment is written, with its offset' ($out -match 'Updated K7M9' -and ([System.IO.File]::ReadAllText($legacyFile)) -match '(?m)^\*\*Due:\*\* 2026-12-01T15:00:00[+-]\d{2}:\d{2}$') ([System.IO.File]::ReadAllText($legacyFile))
+    Remove-Item $legacyFile -Force
     $out = Invoke-Verbs "tkReminders"
     Assert-True 'Reminders prints the due on the reader''s clock, not the stored text' ($out -match 'Offset check' -and $out -match '2026-12-24 \d{2}:\d{2}\s' -and $out -notmatch '2026-12-24[ T]\d{2}:\d{2}:\d{2}') $out
     Remove-Item $offsetFile.FullName -Force

@@ -15,7 +15,7 @@ import shutil
 import sys
 import tempfile
 import unittest
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, timezone, tzinfo
 from pathlib import Path
 from unittest import mock
 
@@ -52,6 +52,45 @@ def _aware(text: str) -> datetime:
     return datetime.fromisoformat(text)
 
 
+class _RuleZone(tzinfo):
+    """A zone built from the fixture's rules, the way the CLI's test builds its own: no IANA name.
+
+    Daylight time runs from the start rule's wall time (standard clock) to the end rule's. In the hour that does
+    not exist and the hour that happens twice, fold picks the reading, as PEP 495 has it.
+    """
+
+    def __init__(self, spec: dict):
+        self.std = _zone(spec["standard"]).utcoffset(None)
+        hours, minutes = (int(x) for x in spec["save"].split(":"))
+        self.save = timedelta(hours=hours, minutes=minutes)
+        self.spec = spec
+
+    def _nth_weekday(self, year: int, rule: dict) -> datetime:
+        day = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"].index(rule["day"])
+        first = datetime(year, rule["month"], 1)
+        first += timedelta(days=(day - first.weekday()) % 7)
+        hour, minute = (int(x) for x in rule["time"].split(":"))
+        return (first + timedelta(weeks=rule["week"] - 1)).replace(hour=hour, minute=minute)
+
+    def utcoffset(self, dt):
+        wall = dt.replace(tzinfo=None)
+        start = self._nth_weekday(wall.year, self.spec["start"])  # standard clock: 02:00 does not happen
+        end = self._nth_weekday(wall.year, self.spec["end"]) - self.save  # the daylight 02:00 is the standard 01:00
+        if wall < start or wall >= end + self.save:
+            return self.std
+        if wall >= start + self.save and wall < end:
+            return self.std + self.save
+        if wall < start + self.save:  # the gap
+            return self.std + self.save if dt.fold else self.std
+        return self.std if dt.fold else self.std + self.save  # the overlap
+
+    def dst(self, dt):
+        return self.utcoffset(dt) - self.std
+
+    def tzname(self, dt):
+        return "rule"
+
+
 class TheOffsetRule(unittest.TestCase):
     """A stored due with an offset is one instant, read on the reader's clock."""
 
@@ -76,6 +115,14 @@ class TheOffsetRule(unittest.TestCase):
                 reader = _zone(row["reader"])
                 shuffled = list(reversed(row["order"]))
                 self.assertEqual(sorted(shuffled, key=lambda d: reminders.due_sort_key(d, reader)), row["order"])
+
+    def test_an_offset_less_due_in_a_clock_change_sorts_at_the_standard_offset(self):
+        # The CLI's writer gives a gap or an overlap time the standard offset; the sort resolves it the same way.
+        zone = _RuleZone(TABLE["dstZone"])
+        for row in TABLE["sortZone"]:
+            with self.subTest(why=row["why"]):
+                shuffled = list(reversed(row["order"]))
+                self.assertEqual(sorted(shuffled, key=lambda d: reminders.due_sort_key(d, zone)), row["order"])
 
     def test_the_old_reader_gives_the_wall_time_as_typed(self):
         # The rule before the offset existed, kept as the fixture's own constant: a line a
@@ -298,24 +345,14 @@ class TheGate(TheRoute):
     def test_the_fixture_reads_in_bucket_order_against_a_fixed_clock(self):
         pass
 
-    def test_a_reminder_carries_its_fields_as_stored(self):
+    def test_a_due_with_an_offset_is_served_on_the_readers_clock(self):
         pass
 
-    def test_a_due_with_an_offset_is_served_on_the_readers_clock(self):
-        path = self.hub / "reminders" / "current" / "A2CD-offset.md"
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text("# Offset\n\n---\n\n**Due:** 2026-12-24T09:00:00-08:00\n**Source:** manual\n", encoding="utf-8")
-        r = reminders.read_reminder(path, _aware("2026-12-25T05:00+13:00"))
-        self.assertEqual((r.due, r.bucket), ("2026-12-25T06:00", "today"))
-        self.assertNotIn("stored", r.model_dump())
-
     def test_the_list_sorts_by_instant_within_a_bucket(self):
-        folder = self.hub / "reminders" / "current"
-        for name, due in (("A2AA-a.md", "2026-12-24T09:00:00-08:00"), ("C3DD-b.md", "2026-12-24T17:30:00+01:00")):
-            (folder / name).write_text(f"# {name}\n\n---\n\n**Due:** {due}\n**Source:** manual\n", encoding="utf-8")
-        body = reminders.list_reminders(now=_aware("2026-12-20T10:00-08:00"))
-        ids = [r.id for r in body.items if r.id in ("A2AA", "C3DD")]
-        self.assertEqual(ids, ["C3DD", "A2AA"])
+        pass
+
+    def test_a_reminder_carries_its_fields_as_stored(self):
+        pass
 
     def test_a_file_with_no_id_is_not_a_reminder(self):
         pass

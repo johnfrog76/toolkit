@@ -66,7 +66,9 @@ $inv = [System.Globalization.CultureInfo]::InvariantCulture
 function ConvertTo-TestTime { param([string]$Text) return [datetime]::ParseExact($Text, $fmt, $inv) }
 
 # -- 1. The table ------------------------------------------------------------------
-$table = [System.IO.File]::ReadAllText((Join-Path $scriptDir 'fixtures/rituals/remind.json')) | ConvertFrom-Json
+# -DateKind String where it exists: PowerShell 7 would turn an ISO due with an offset into a [datetime].
+$tableJson = [System.IO.File]::ReadAllText((Join-Path $scriptDir 'fixtures/rituals/remind.json'))
+if ((Get-Command ConvertFrom-Json).Parameters.ContainsKey('DateKind')) { $table = $tableJson | ConvertFrom-Json -DateKind String } else { $table = $tableJson | ConvertFrom-Json }
 Write-Host "-- The shared table -------------------------------------" -ForegroundColor Cyan
 foreach ($row in @($table.days)) {
     $d = ConvertTo-P20StandupDays -Text ([string]$row.input)
@@ -85,7 +87,15 @@ foreach ($row in @($table.first)) {
     Assert-True "first due: $($row.name)" ($got -ceq [string]$row.due) "got '$got', want '$($row.due)'"
 }
 foreach ($row in @($table.attend)) {
-    $plan = Get-P20StandupAttendPlan -Now (ConvertTo-TestTime $row.now) -Open @(@{ Id = 'K7M2'; Due = [string]$row.due; Ref = [string]$row.ref })
+    # A now carrying an offset states the reader's zone: its wall clock, and the offset as the reader.
+    $readerOffset = $null
+    if (([string]$row.now) -match '[+-]\d{2}:\d{2}$') {
+        $nowAt = [datetimeoffset]::ParseExact([string]$row.now, 'yyyy-MM-ddTHH:mmzzz', $inv)
+        $rowNow = $nowAt.DateTime
+        $readerOffset = $nowAt.Offset
+    }
+    else { $rowNow = ConvertTo-TestTime $row.now }
+    $plan = Get-P20StandupAttendPlan -Now $rowNow -ReaderOffset $readerOffset -Open @(@{ Id = 'K7M2'; Due = [string]$row.due; Ref = [string]$row.ref })
     Assert-True "attend: $($row.name)" ($plan.Action -ceq [string]$row.action -and [string]$plan.Next -ceq [string]$row.next) "got $($plan.Action) '$($plan.Next)', want $($row.action) '$($row.next)'"
     if ($row.action -eq 'rearm') {
         Assert-True "attend: $($row.name) -- archives the one it found" ((@($plan.Archive) -join ',') -eq 'K7M2')
@@ -159,9 +169,10 @@ function Get-HubSnapshot {
 }
 
 function Get-DueWall {
-    # A stored due's wall clock, 'yyyy-MM-ddTHH:mm': the offset a writer adds is the machine's, not a fixture.
+    # A stored due on this machine's clock, 'yyyy-MM-ddTHH:mm': the real conversion, so a reminder written
+    # with this machine's offset reads back as the wall time the verb was given.
     param([string]$Due)
-    return $Due.Substring(0, [math]::Min(16, $Due.Length))
+    return (ConvertTo-P20LocalDue -Due $Due)
 }
 
 function Write-StandupReminder {
