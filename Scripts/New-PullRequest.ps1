@@ -514,14 +514,14 @@ $workItemId = $null
 if ($promptContent -match '(?m)^\s*\*{0,2}ADO Link:\*{0,2}\s*(https://\S+)') {
     $adoUrl = $Matches[1]
     if ($adoUrl -match '/edit/(\d+)' -or $adoUrl -match '/(\d+)/?$') {
-        $workItemId = [int]$Matches[1]
+        $workItemId = [long]$Matches[1]
     }
 }
 if (-not $workItemId) {
     # The one id rule. Only a NUMBER is a work item: a card with no work item has
     # no board to move, and takes the "ADO card will NOT be moved" path below.
     $p20FileId = Get-P20CardId -Name (Split-Path $promptFile -Leaf) -Pattern (Get-P20CardIdPattern -WorkItemTypes $p20Types)
-    if (Test-P20IsWorkItemId $p20FileId) { $workItemId = [int]$p20FileId }
+    if (Test-P20IsWorkItemId $p20FileId) { $workItemId = [long]$p20FileId }
 }
 if (-not $workItemId) {
     Write-Host "[!] No work item ID found in prompt -- ADO card will NOT be moved to Code Review and no comment will be posted." -ForegroundColor Yellow

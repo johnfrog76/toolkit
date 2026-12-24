@@ -613,6 +613,18 @@ try {
         Write-Host '  SKIP  git is not on PATH: the backlog card in a git hub' -ForegroundColor Yellow
     }
 
+    # -- An id past 32 bits: handled, never a cast error --------------------------
+    Set-ActiveSpace 'widgets'
+    $nameBig = '3000000000-a-card-with-a-large-id.prompt.md'
+    New-Card -Space 'widgets' -FileName $nameBig -Heading 'Bug 3000000000: A card with a large id' `
+        -PrUrl 'https://github.com/acme/widgets/pull/177' | Out-Null
+    foreach ($mode in @('-WhatIf', '')) {
+        $r = Invoke-Land "tkLand 3000000000 $mode"
+        Assert-True "Land 3000000000 $mode : no cast error, exit 0" ($r.Text -match 'EXIT=0' -and $r.Text -notmatch 'Cannot convert|System\.Int32') $r.Text
+    }
+    Assert-True 'Land 3000000000 closes the issue by the id as written' (@($r.Calls) -contains 'gh issue view 3000000000 --repo acme/widgets --json state' -and (@($r.Calls) -match '^gh issue close 3000000000 ').Count -eq 1) ($r.Calls -join ' | ')
+    Assert-True 'Land 3000000000 archives the card' (Test-Path (Join-Path $hubDir "widgets/archive/$nameBig")) ((Get-FolderNames (Join-Path $hubDir 'widgets/archive')) -join ', ')
+
     # -- The help --------------------------------------------------------------
     $r = Invoke-Land 'tkLand -Help'
     Assert-True '-Help names -Pr, -Comment and -WhatIf' ($r.Text -match '-Pr <n>' -and $r.Text -match '-Comment' -and $r.Text -match '-WhatIf') $r.Text
