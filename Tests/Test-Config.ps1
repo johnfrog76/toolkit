@@ -1761,7 +1761,7 @@ $f.Dispose()
         try {
             $wait = 0
             while (-not (Test-Path -LiteralPath $held1) -and $wait -lt 200) { Start-Sleep -Milliseconds 50; $wait++ }
-            [System.IO.File]::WriteAllText($go, 'go')
+            [System.IO.File]::WriteAllText($go, 'release')
             try { Write-ConfigJson -Path $briefTarget -Value ([pscustomobject]@{ v = 3 }); $briefText = [System.IO.File]::ReadAllText($briefTarget) }
             catch { $briefText = 'THREW: ' + $_.Exception.Message }
         }
