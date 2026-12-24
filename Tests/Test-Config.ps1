@@ -1804,12 +1804,14 @@ try {
 
     if ($onWindows) {
         # Held for the whole run: every attempt fails, so the refusal is the one deterministic outcome.
+        # The rows above wrote this file again (the hub root), so its bytes are read here, just before the hold.
+        $heldBefore = [System.IO.File]::ReadAllBytes($localFile)
         $holder = New-Object System.IO.FileStream($localFile, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::Read)
         try { $held = Invoke-Config $box @('-Set', 'isDemoDismissed=false') }
         finally { $holder.Dispose() }
         $afterHeld = [System.IO.File]::ReadAllBytes($localFile)
         Assert-Equal 'a target held open with FileShare.Read for the whole run: exits 2' 2 $held.ExitCode
-        Assert-True 'with the stated sentence, the target byte-identical and no temp file left' ($held.Output -match 'the file is as it was\.' -and (& $sameBytes $beforeBytes $afterHeld) -and (& $left).Count -eq 0) $held.Output
+        Assert-True 'with the stated sentence, the target byte-identical and no temp file left' ($held.Output -match 'the file is as it was\.' -and (& $sameBytes $heldBefore $afterHeld) -and (& $left).Count -eq 0) $held.Output
         $again = Invoke-Config $box @('-Set', 'isDemoDismissed=false')
         Assert-Equal 'once the hold is gone the write lands' 0 $again.ExitCode
 
