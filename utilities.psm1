@@ -2468,7 +2468,7 @@ function global:New-P20AdoItem {
         [string]$Title,
         [string]$Description,
         [string]$Project,
-        [int]$Parent = 0,
+        [long]$Parent = 0,
         [string]$Sprint,
         [string]$AssignTo,
         [int]$Priority = 0,

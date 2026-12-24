@@ -14,7 +14,7 @@ param(
     [string]$Project,
 
     [Parameter(Mandatory = $false)]
-    [int]$Parent = 0,
+    [long]$Parent = 0,
 
     [Parameter(Mandatory = $false)]
     [string]$Sprint,
