@@ -880,9 +880,7 @@ try {
 }
 catch {
     Remove-Item -LiteralPath $temp -Force -ErrorAction SilentlyContinue
-    $was = 'there is still no file'
-    if ($exists) { $was = 'the file is as it was' }
-    Stop-Staff "Could not write $orgPath ($($_.Exception.Message)); $was." `
+    Stop-Staff (Get-P20WriteFailureSentence -Path $orgPath -Reason $_.Exception.Message -Existed ([bool]$exists)) `
         "Check that the hub's folder can be written, then run ${p}Staff again."
 }
 if ($raced) { Stop-Staff $conflict $conflictHint }

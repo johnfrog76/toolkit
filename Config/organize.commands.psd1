@@ -45,7 +45,7 @@
             category    = 'organize'
             description = 'Add a reminder for yourself'
             notes       = @(
-                '-Due takes YYYY-MM-DD (due by the end of that day), YYYY-MM-DDTHH:MM, or 1h / tomorrow / nextweek. Local time, no zone.',
+                '-Due takes YYYY-MM-DD (due by the end of that day), YYYY-MM-DDTHH:MM, or 1h / tomorrow / nextweek. A time is your clock, stored with its offset.',
                 '-Source is a tag saying where it came from (default manual); -Ref a pointer in that source. Shown, never followed.',
                 'Writes reminders/current/<ID>-<slug>.md in the hub with a fresh short id. Never overwrites.'
             )

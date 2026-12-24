@@ -92,7 +92,7 @@
     "reviewLine": "(?m)^\\*\\*Review:\\*\\*",
     "sessionName": "^(?:([a-z0-9]+(?:-[a-z0-9]+)*)-)?(\\d{4}-\\d{2}-\\d{2})\\.md$",
     "cardId": "(?:[0-9]+|(?=[A-Z0-9]{0,3}[0-9])(?=[A-Z0-9]{0,3}[A-Z])[ACDEFGHJKMNPQRTUVWXY234679]{4})",
-    "dueLine": "(?m)^\\*\\*Due:\\*\\*[ \\t]*(\\d{4}-\\d{2}-\\d{2})(?:T(\\d{2}:\\d{2}))?",
+    "dueLine": "(?m)^\\*\\*Due:\\*\\*[ \\t]*(\\d{4}-\\d{2}-\\d{2})(?:T(\\d{2}:\\d{2})(?::(\\d{2}))?(Z|[+-]\\d{2}:\\d{2})?)?",
     "tagSeparator": "[,;]",
     "adoOriginHttps": "^https://(?:[^/@\\s]+@)?dev\\.azure\\.com/([^/\\s]+)/([^/\\s]+)/_git/([^/\\s?#]+?)(?:\\.git)?/?$",
     "adoOriginVisualStudio": "^https://(?:[^/@\\s]+@)?([^/.@\\s]+)\\.visualstudio\\.com/(?:DefaultCollection/)?([^/\\s]+)/_git/([^/\\s?#]+?)(?:\\.git)?/?$",
@@ -142,7 +142,7 @@
   },
 
   "reminders": {
-    "_": "The Organize add-on's reminders. buckets are the three derived readings, in display order -- computed at read time against the local clock by the CLI's Reminders and the agent's GET /api/reminders, never stored (Tests/fixtures/reminders/buckets.json holds the two to one table); the web filters by them. snooze is what -Snooze takes and what the card's menu offers.",
+    "_": "The Organize add-on's reminders. buckets are the three derived readings, in display order -- computed at read time against the local clock by the CLI's Reminders and the agent's GET /api/reminders, never stored (Tests/fixtures/reminders/buckets.json holds the two to one table); the web filters by them. A timed **Due:** is written with the writer's offset (YYYY-MM-DDTHH:mm:ss+HH:MM) and read as that instant, converted to the reader's clock before the bucket rule; regex.dueLine captures date, HH:MM, seconds and offset (Z or +HH:MM), and an offset it cannot capture reads as the local HH:MM it follows. The write shape is the CLI's alone, the agent never writes a due (docs/hub/reminders.md, \"Times, offsets and zones\"). snooze is what -Snooze takes and what the card's menu offers.",
     "buckets": ["overdue", "today", "upcoming"],
     "snooze": ["1h", "tomorrow", "nextweek"]
   },
