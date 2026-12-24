@@ -1,7 +1,10 @@
 """GET /growth, GET /growth/{filename}.
 
 The hub's ``growth/current/`` folder, read in the shape ``docs/hub/growth.md``
-documents. Nothing here writes one: a new growth item is ``NewGrowth`` through
+documents. ``growth/archive/`` is read for the quarter line's banked hours only
+(its complete trainings), never for the list or the detail route.
+
+Nothing here writes one: a new growth item is ``NewGrowth`` through
 the bridge (``POST /cmd/NewGrowth``), so the CLI's ``Scripts/New-GrowthItem.ps1``
 is the one writer and the browser and the terminal write the same file.
 
@@ -23,11 +26,13 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
 from ..core.config import file_in_folder, hub_files, hub_folder, hub_root, load_config
+from ..core.consts import folder_archive
 from ..core.parsers import _heading_value
 
 api = APIRouter()
 
-TYPES = ("training", "presentation", "goal")
+TRAINING = "training"
+TYPES = (TRAINING, "presentation", "goal")
 
 
 def growth_dir() -> Path:
@@ -35,6 +40,11 @@ def growth_dir() -> Path:
     config-driven and can change without restarting the agent -- and the folder
     NAME is the hub's to declare (hub.json "folders"), not a literal here."""
     return hub_folder("growth") / "current"
+
+
+def growth_archive_dir() -> Path:
+    """The hub's growth folder, archive/ -- read for the quarter line alone."""
+    return hub_folder("growth") / folder_archive()
 
 
 # ---------------------------------------------------------------------------
@@ -199,6 +209,21 @@ def _status_word(raw: str) -> str:
 _STATUS_ORDER = {"new": 0, "active": 1, "complete": 2}
 
 
+def _read_trainings(directory: Path) -> list[GrowthItem]:
+    """The trainings of one folder, unsorted. The type is read from the filename prefix
+    (``parse_growth_file``), so a file without it is never a training and is not opened."""
+    if not directory.exists():
+        return []
+    items = []
+    for path in hub_files(directory, hub_root()):
+        if not path.name.endswith(".prompt.md") or not path.stem.startswith(f"{TRAINING}-"):
+            continue
+        item = parse_growth_file(path)
+        if item and item.type == TRAINING:
+            items.append(item)
+    return items
+
+
 def _read_all() -> list[GrowthItem]:
     directory = growth_dir()
     if not directory.exists():
@@ -244,21 +269,30 @@ def _tidy(hours: float) -> float | int:
     return int(hours) if float(hours).is_integer() else round(hours, 2)
 
 
-def training_quarter(items: list[GrowthItem], required: int | None, today: date) -> TrainingQuarter | None:
+def training_quarter(
+    items: list[GrowthItem],
+    required: int | None,
+    today: date,
+    archived: list[GrowthItem] | None = None,
+) -> TrainingQuarter | None:
     """The quarter line: trainings whose deadline falls in today's calendar quarter.
 
     A training counts on its END date (``due_date``, the same reading ``_parse_due_date``
     gives a range), so a training with no parseable date is not counted at all. A
-    ``complete`` training is banked; a ``new`` or ``active`` one is planned. None
-    when there is no requirement."""
+    ``complete`` training is banked; a ``new`` or ``active`` one is planned. A
+    ``complete`` training in ``archived`` (growth/archive/) is banked too, unless
+    ``items`` already holds that filename; an archived one that is not complete is
+    neither banked nor planned. None when there is no requirement."""
     if not required:
         return None
     q = (today.month - 1) // 3 + 1
     first = date(today.year, 3 * q - 2, 1)
     last = date(today.year, 3 * q, calendar.monthrange(today.year, 3 * q)[1])
     banked = planned = 0.0
-    for item in items:
-        if item.type != "training" or not item.due_date:
+    held = {it.filename for it in items}
+    kept = [it for it in (archived or []) if it.status == "complete" and it.filename not in held]
+    for item in [*items, *kept]:
+        if item.type != TRAINING or not item.due_date:
             continue
         try:
             due = date.fromisoformat(item.due_date)
@@ -282,9 +316,12 @@ def training_quarter(items: list[GrowthItem], required: int | None, today: date)
 @api.get("/growth", response_model=GrowthResponse)
 async def get_growth():
     items = await asyncio.to_thread(_read_all)
+    required = space_training_hours()
+    # The archive feeds the quarter sum only; the page's list stays current/.
+    archived = await asyncio.to_thread(lambda: _read_trainings(growth_archive_dir())) if required else []
     return GrowthResponse(
         items=items,
-        trainingQuarter=training_quarter(items, space_training_hours(), date.today()),
+        trainingQuarter=training_quarter(items, required, date.today(), archived),
     )
 
 

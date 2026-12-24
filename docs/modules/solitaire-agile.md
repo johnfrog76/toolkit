@@ -1856,6 +1856,20 @@ Tags are this clone's own and may be behind the remote: last fetched 2026-12-03 
   in decides nothing, and an older hash noted again at the foot of a card does not pull it back a release.
   While any of them is in no release yet, the card reads `Not in a release yet` (`Get-P20CardRelease`).
   **A release's cards** are the cards whose shipped-in is that release.
+- **Also shipped in.** A card's release is the latest of its commits' first releases, and where that release
+  does not hold every commit of the card -- a fix on main in `v2.0.0` and its backport, a different commit,
+  cherry-picked to a maintenance branch in `v1.9.1`, both on the card -- the card names the others too:
+  `Shipped in v2.0.0, also v1.9.1`, and with more `Shipped in v2.0.0, also v1.8.4, v1.9.1`. For each commit the
+  card's release misses, the release that first holds it is added, each once, in the cut order (ancestors before
+  descendants, then by version). **Every commit of the card counts**, the squash bullets `Land` writes and the plain
+  bullets `ThreadHash` writes alike -- the release is decided by the squash bullets where there are any, the also by all of
+  them, so a fix landed and its backport threaded reads `also` too. **Holds means reachable from the release's tag**, not first in it: a commit
+  that first shipped in an earlier release the card's release reaches, or in a base the two lines share, is held
+  and adds nothing, and a commit in no release adds nothing -- the card is then `Not in a release yet`, as before.
+  The list is the card row's `alsoIn` (`[]` when none) in `Releases -AsJson` and the route, and the card's `line`
+  already says it (`Get-P20CardAlsoIn`). **Nothing else moves**: `shippedIn`, a release's cards and a plan row's
+  `Shipped in <tag>` are read as they were, so a card whose commits are in releases that reach one another reads
+  exactly what it read before.
 - **First shipped at a checkpoint.** The same rule, run with the checkpoints as boundaries beside the releases:
   each hash is in its earliest tag, release or checkpoint, and the card is the latest of those. Where that is a
   checkpoint, the card is that checkpoint's; where it is a release tag, the card was not whole until the release
@@ -1892,9 +1906,15 @@ tagged v1.9.1 that shares a commit with the line that went on to v2.0.0 keeps th
 Where the ancestry read itself fails, no ancestry is known and every tag goes by version, as it did before.
 The agent reads only the union of the releases, which this order does not change;
 and one `git rev-list --no-walk --ignore-missing` per hundred card hashes to learn which the clone has. The
-cost is a process per release and one `git log` for the ancestry, and the lines read are the repository's commits once rather than once per
+cost is a process per release and one `git log` for the ancestry (read once, and shared with the also rule below), and the lines read are the repository's commits once rather than once per
 release: over eleven release tags and about two hundred cards the verb answers in about one and a half
-seconds after the import, the range reads a quarter of a second of it. Where the clone has a checkpoint, the
+seconds after the import, the range reads a quarter of a second of it. **The also rule asks git only what the ancestry cannot say**: a commit whose first release the card's release does not reach.
+Those questions are grouped by pair of releases (the first release and the card's). A pair with up to four commits
+(`Get-P20HoldsPairThreshold`) costs one `git merge-base --is-ancestor` per commit; a larger pair costs one
+`git rev-list <first> --not <release>`, which lists what the first release has and the card's lacks -- **its output grows with
+how far apart the two lines are**: a few commits where a patch branch left a line lately, a whole line's worth where they
+parted long ago -- and the list is dropped as soon as the pair's commits are answered. So the processes are at most four
+per pair of releases asked about, and never more than the commits asked, and what is kept is a yes or no per commit and release. Where the clone has a checkpoint, the
 same range read runs once more over the releases and the checkpoints together, one `rev-list` per tag; a
 clone with none pays nothing for it. Each release's notes add one
 `git show <tag>:CHANGELOG.md` per tag, and the release in progress up to nine, below: the
@@ -2354,7 +2374,7 @@ carries its plan, and its own `checkpoints`; empty with none), `tags` (each `tag
 (where no card was planned for it the first two `null` and `unplanned` every card it shipped) and `plannedLine`, its plan's `theme`, and its `milestones` (each a
 plan milestone's fields, below, with `reachedAt`, ISO 8601 UTC, and `reachedLine`, `reached 2026-11-18`),
 `milestonesLine` and `milestonesWhy` (gh's words, apart from the sentence), newest first; `next` also carries its plan, above, and its `checkpoints`), `cards` (each `id`, `file`, `title`, `folder`, `state` -- `shipped`,
-`unreleased`, `notInClone` or `noCommit` -- `shippedIn`, `hash`, `hashSource` -- `squash` or `bullet` -- and `line`, the
+`unreleased`, `notInClone` or `noCommit` -- `shippedIn`, `alsoIn` (the other releases, `[]` when none), `hash`, `hashSource` -- `squash` or `bullet` -- and `line`, the
 sentence a card's page shows) and `text`. `-Card <id>` narrows `cards` to that card (every round of it).
 
 **`-Card` reads `current/`, `backlog/` and `archive/`**, the folders the plan lists cards from, so a card
@@ -2376,7 +2396,8 @@ exit 2. `?card=` on the route filters that whole read, so it does not find a bac
 **On a card's page** -- only where Team Agile is on -- the header's file line carries it, beside **Copy the
 file path**: `Copy the file path · Shipped in v1.1.0`, a separator and a tag icon (both hidden from a screen
 reader) before the card's `line`, in plain secondary text. It is the verb's sentence, one per state and the
-same in the terminal and the browser -- `Shipped in vX.Y.Z`, `Not in a release yet`, `Commits not in this
+same in the terminal and the browser -- `Shipped in vX.Y.Z`, `Shipped in vX.Y.Z, also vA.B.C` where a backport
+shipped on another line, `Not in a release yet`, `Commits not in this
 clone`, `No commit` -- and it shows on load. Where the header is narrow it wraps to its own line under the
 header, never into the document. It comes from the page's `CARD_LINE_SLOT`, which the header draws as
 `DetailHeader`'s `fileTrail` (`ShippedInLine.tsx`; the slot is in `web/src/shell/slots.ts`), matched by the card's folder and its file -- the page hands the line both, the
