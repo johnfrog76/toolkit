@@ -282,7 +282,7 @@ archived, the row names the card and says `(done)`, with no link: the card page 
 
 **Where you meet it:** [Growth](modules/growth.md#known-gaps), "Known gaps"
 
-**Issue:** [#377](https://github.com/johnfrog76/toolkit/issues/377)
+**Issue:** [#705](https://github.com/johnfrog76/toolkit/issues/705)
 
 ### An agenda line becomes a card from the terminal only
 
