@@ -404,35 +404,37 @@ export function PRCommentsDetail({
   // The model is offered only when the agent says it has a key; without one
   // the box still works, and says what would switch the button on.
   const modelReady = Boolean(env?.anthropicConfigured);
-  const [resolvingThreads, setResolvingThreads] = useState<Set<number>>(new Set());
+  // The state below is per block, keyed by the comment number: one thread can
+  // be drawn in more than one round, and an action on one round is its own.
+  const [resolvingBlocks, setResolvingBlocks] = useState<Set<number>>(new Set());
   // Replies posted without closing the thread: said so, and the thread stays open.
-  const [postedThreads, setPostedThreads] = useState<Set<number>>(new Set());
+  const [postedBlocks, setPostedBlocks] = useState<Set<number>>(new Set());
   // Just-resolved comments, by block (the comment number): one thread can be
   // drawn in more than a round, and a block waiting for its own reply stays so.
   const [resolvedComments, setResolvedComments] = useState<Set<number>>(new Set());
   const [resolveErrors, setResolveErrors] = useState<Record<number, string>>({});
-  // The reply box: one draft per open thread, kept here until it is
+  // The reply box: one draft per block, kept here until it is
   // posted. Nothing is written until Post reply runs ReplyPR through the
   // bridge, which posts to the tracker and fills the card's Reply: slot.
   const [drafts, setDrafts] = useState<Record<number, ReplyDraft>>({});
-  const [suggestingThreads, setSuggestingThreads] = useState<Set<number>>(new Set());
+  const [suggestingBlocks, setSuggestingBlocks] = useState<Set<number>>(new Set());
 
-  function draftFor(threadId: number): ReplyDraft {
-    return drafts[threadId] ?? { reply: "", status: NO_STATUS_CHANGE };
+  function draftFor(block: number): ReplyDraft {
+    return drafts[block] ?? { reply: "", status: NO_STATUS_CHANGE };
   }
 
-  function setDraft(threadId: number, patch: Partial<ReplyDraft>) {
+  function setDraft(block: number, patch: Partial<ReplyDraft>) {
     setDrafts((prev) => ({
       ...prev,
-      [threadId]: { ...draftFor(threadId), ...prev[threadId], ...patch },
+      [block]: { ...draftFor(block), ...prev[block], ...patch },
     }));
   }
 
-  function setError(threadId: number, msg: string | null) {
+  function setError(block: number, msg: string | null) {
     setResolveErrors((prev) => {
       const next = { ...prev };
-      if (msg === null) delete next[threadId];
-      else next[threadId] = msg;
+      if (msg === null) delete next[block];
+      else next[block] = msg;
       return next;
     });
   }
@@ -450,8 +452,9 @@ export function PRCommentsDetail({
   async function suggestFor(comment: PRCommentItem) {
     if (!filename) return;
     const threadId = comment.thread_id;
-    setSuggestingThreads((prev) => new Set(prev).add(threadId));
-    setError(threadId, null);
+    const block = comment.number;
+    setSuggestingBlocks((prev) => new Set(prev).add(block));
+    setError(block, null);
     try {
       const answer = await suggestReply({
         filename,
@@ -472,7 +475,7 @@ export function PRCommentsDetail({
         suggested === NO_STATUS_CHANGE
           ? ""
           : `, status ${suggested}. Pick it in the status box to apply it`;
-      setDraft(threadId, {
+      setDraft(block, {
         reply: leftOpen ? `${answer.draft_reply}\n\n${LEFT_OPEN_NOTE}` : answer.draft_reply,
         suggested,
         hint: `Suggested: ${answer.recommendation} (${answer.confidence} confidence)${statusPart}. Edit the reply before you post.`,
@@ -480,11 +483,11 @@ export function PRCommentsDetail({
     } catch (e: unknown) {
       const msg = errorText(e, "Suggest failed");
       logWebError(`web/pr-comments/suggest/${filename}/${threadId}`, msg);
-      setError(threadId, msg);
+      setError(block, msg);
     } finally {
-      setSuggestingThreads((prev) => {
+      setSuggestingBlocks((prev) => {
         const next = new Set(prev);
-        next.delete(threadId);
+        next.delete(block);
         return next;
       });
     }
@@ -493,10 +496,11 @@ export function PRCommentsDetail({
   async function postReply(comment: PRCommentItem) {
     if (!detail) return;
     const threadId = comment.thread_id;
-    const draft = draftFor(threadId);
+    const block = comment.number;
+    const draft = draftFor(block);
     if (!draft.reply.trim()) return;
-    setResolvingThreads((prev: Set<number>) => new Set(prev).add(threadId));
-    setError(threadId, null);
+    setResolvingBlocks((prev: Set<number>) => new Set(prev).add(block));
+    setError(block, null);
     try {
       await runCommand({
         name: "ReplyPR",
@@ -511,17 +515,17 @@ export function PRCommentsDetail({
       if (CLOSING_STATUSES.includes(draft.status)) {
         setResolvedComments((prev: Set<number>) => new Set(prev).add(comment.number));
       } else {
-        setPostedThreads((prev: Set<number>) => new Set(prev).add(threadId));
+        setPostedBlocks((prev: Set<number>) => new Set(prev).add(block));
       }
       refetch();
     } catch (e: unknown) {
       const msg = errorText(e, "Post failed");
       logWebError(`web/pr-comments/reply/${filename}/${threadId}`, msg);
-      setError(threadId, msg);
+      setError(block, msg);
     } finally {
-      setResolvingThreads((prev: Set<number>) => {
+      setResolvingBlocks((prev: Set<number>) => {
         const next = new Set(prev);
-        next.delete(threadId);
+        next.delete(block);
         return next;
       });
     }
@@ -541,11 +545,12 @@ export function PRCommentsDetail({
   async function resolveComment(comment: PRCommentItem) {
     if (!detail) return;
     const threadId = comment.thread_id;
+    const block = comment.number;
 
-    setResolvingThreads((prev: Set<number>) => new Set(prev).add(threadId));
+    setResolvingBlocks((prev: Set<number>) => new Set(prev).add(block));
     setResolveErrors((prev) => {
       const next = { ...prev };
-      delete next[threadId];
+      delete next[block];
       return next;
     });
 
@@ -564,11 +569,11 @@ export function PRCommentsDetail({
     } catch (e: unknown) {
       const msg = e instanceof Error ? e.message : "Resolve failed";
       logWebError(`web/pr-comments/resolve/${filename}/${threadId}`, msg);
-      setResolveErrors((prev) => ({ ...prev, [threadId]: msg }));
+      setResolveErrors((prev) => ({ ...prev, [block]: msg }));
     } finally {
-      setResolvingThreads((prev: Set<number>) => {
+      setResolvingBlocks((prev: Set<number>) => {
         const next = new Set(prev);
-        next.delete(threadId);
+        next.delete(block);
         return next;
       });
     }
@@ -636,8 +641,8 @@ export function PRCommentsDetail({
         const hasReply = comment.reply && comment.reply.trim().length > 0;
         const triaged = hasDecision && hasReply;
         const justResolved = resolvedComments.has(comment.number);
-        const resolving = resolvingThreads.has(comment.thread_id);
-        const suggesting = suggestingThreads.has(comment.thread_id);
+        const resolving = resolvingBlocks.has(comment.number);
+        const suggesting = suggestingBlocks.has(comment.number);
         const resolved = !comment.is_open || justResolved;
         const isBot =
           comment.reviewer.toLowerCase().includes("bot") ||
@@ -672,7 +677,7 @@ export function PRCommentsDetail({
         );
 
         return (
-          <Card key={comment.thread_id} className={styles.commentCard} appearance="outline">
+          <Card key={comment.number} className={styles.commentCard} appearance="outline">
             {comment.status ? (
               <Tooltip
                 content={`Thread status on the tracker: ${comment.status}`}
@@ -772,10 +777,10 @@ export function PRCommentsDetail({
               <>
                 <HairlineDivider />
                 <div className={styles.decisionBox} data-testid={`reply-box-${comment.thread_id}`}>
-                  <Field label="Reply" hint={draftFor(comment.thread_id).hint} size="small">
+                  <Field label="Reply" hint={draftFor(comment.number).hint} size="small">
                     <Textarea
-                      value={draftFor(comment.thread_id).reply}
-                      onChange={(_, d) => setDraft(comment.thread_id, { reply: d.value })}
+                      value={draftFor(comment.number).reply}
+                      onChange={(_, d) => setDraft(comment.number, { reply: d.value })}
                       placeholder="What you did about it, in a sentence or two."
                       resize="vertical"
                       aria-label={`Reply to comment ${comment.number}`}
@@ -786,13 +791,13 @@ export function PRCommentsDetail({
                       aria-label={`Status for comment ${comment.number}`}
                       size="small"
                       value={
-                        draftFor(comment.thread_id).status === NO_STATUS_CHANGE
+                        draftFor(comment.number).status === NO_STATUS_CHANGE
                           ? NO_STATUS_CHANGE_LABEL
-                          : draftFor(comment.thread_id).status
+                          : draftFor(comment.number).status
                       }
-                      selectedOptions={[draftFor(comment.thread_id).status]}
+                      selectedOptions={[draftFor(comment.number).status]}
                       onOptionSelect={(_, d) =>
-                        setDraft(comment.thread_id, {
+                        setDraft(comment.number, {
                           status: (d.optionValue as StatusChoice) ?? NO_STATUS_CHANGE,
                         })
                       }
@@ -802,7 +807,7 @@ export function PRCommentsDetail({
                       </Option>
                       {replyStatusesFor(env?.tracker).map((value) => (
                         <Option key={value} value={value} text={value}>
-                          {draftFor(comment.thread_id).suggested === value
+                          {draftFor(comment.number).suggested === value
                             ? `${value} (suggested)`
                             : value}
                         </Option>
@@ -838,7 +843,7 @@ export function PRCommentsDetail({
                           <SendRegular />
                         )
                       }
-                      disabled={resolving || !draftFor(comment.thread_id).reply.trim()}
+                      disabled={resolving || !draftFor(comment.number).reply.trim()}
                       onClick={() => postReply(comment)}
                     >
                       {resolving ? "Posting..." : "Post reply"}
@@ -868,7 +873,7 @@ export function PRCommentsDetail({
                 </Button>
               )}
 
-              {postedThreads.has(comment.thread_id) && !justResolved && (
+              {postedBlocks.has(comment.number) && !justResolved && (
                 <span className={styles.successText}>
                   <CheckmarkCircleRegular fontSize={14} />
                   Reply posted
@@ -882,8 +887,8 @@ export function PRCommentsDetail({
                 </span>
               )}
 
-              {resolveErrors[comment.thread_id] && (
-                <Caption1 className={styles.errorText}>{resolveErrors[comment.thread_id]}</Caption1>
+              {resolveErrors[comment.number] && (
+                <Caption1 className={styles.errorText}>{resolveErrors[comment.number]}</Caption1>
               )}
             </div>
           </Card>
