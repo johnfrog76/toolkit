@@ -103,8 +103,12 @@ function Write-WrapperRefusal {
         [Parameter(Mandatory)][string]$Message,
         [string]$Hint
     )
-    Write-ToolkitLog -Type ERR -Source $Name -Detail $Message
+    # Write-CliError prints every line and states the first as the reason; the log
+    # and a non-interactive caller get that one, with the guard's own fallback.
     Write-CliError -Message $Message -Hint $Hint
+    $sentence = [string]$global:P20StatedError
+    if (-not $sentence) { $sentence = "$Name refused the request." }
+    Write-ToolkitLog -Type ERR -Source $Name -Detail $sentence
     $global:LASTEXITCODE = $script:StatedRefusalExitCode
-    if ($env:TOOLKIT_QUIET_STARTUP) { throw $Message }
+    if ($env:TOOLKIT_QUIET_STARTUP) { throw $sentence }
 }
