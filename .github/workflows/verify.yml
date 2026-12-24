@@ -519,7 +519,7 @@ jobs:
     # run reads it as not needed. The windows job is not behind this check. It runs
     # whatever its needs ended as, except in a run that was itself cancelled -- a newer
     # run on the same pull request replaced it, and that run's Verify is the answer --
-    # where it is skipped rather than failing on jobs the replacement cut short. A job
+    # where it ends cancelled or skipped rather than failing on jobs the replacement cut short. A job
     # cancelled or timed out inside a run that was not cancelled still fails it.
     name: Verify
     needs: [changes, cli, agent, web, browser, contract, ps51]
