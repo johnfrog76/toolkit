@@ -1,7 +1,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Position = 0)]
-    [int]$Id,
+    [long]$Id,
 
     [Parameter(Mandatory = $false)]
     [string]$Title,

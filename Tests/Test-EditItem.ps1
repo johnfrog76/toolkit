@@ -204,6 +204,13 @@ try {
     Assert-True '-WhatIf never calls pin' (-not (@($r.Calls) -match '^gh issue (pin|unpin)')) ($r.Calls -join ' | ')
     Assert-True '-WhatIf exits 0' ($r.Text -match 'EXIT=0') $r.Text
 
+    # An id past 32 bits is a number the card-id rule accepts: it binds and is used as written.
+    foreach ($bigId in @('3000000000', '9223372036854775807')) {
+        $r = Invoke-Edit "tkEditItem $bigId -Pin -WhatIf"
+        Assert-True "EditItem $bigId : no binding or cast error, exit 0" ($r.Text -match 'EXIT=0' -and $r.Text -notmatch 'Cannot convert|Cannot process argument|System\.Int32') $r.Text
+        Assert-True "EditItem $bigId : gh is asked about the id as written" (@($r.Calls) -contains "gh issue view $bigId --repo acme/widgets --json title,state,url") ($r.Calls -join ' | ')
+    }
+
     $r = Invoke-Edit 'tkEditItem 12 -Unpin -WhatIf'
     Assert-True '-Unpin -WhatIf says unpinned and calls nothing' ($r.Text -match 'unpinned' -and -not (@($r.Calls) -match '^gh issue unpin')) $r.Text
 

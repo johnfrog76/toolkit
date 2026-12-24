@@ -1248,7 +1248,7 @@ try {
     if ($wi.relations) {
         $parentRel = $wi.relations | Where-Object { $_.rel -eq 'System.LinkTypes.Hierarchy-Reverse' } | Select-Object -First 1
         if ($parentRel) {
-            $parentId = [int]($parentRel.url -split '/' | Select-Object -Last 1)
+            $parentId = [long]($parentRel.url -split '/' | Select-Object -Last 1)
             $parentUrl = "$org/$([Uri]::EscapeDataString($project))/_workitems/edit/$parentId"
         }
     }
