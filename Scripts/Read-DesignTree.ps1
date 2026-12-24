@@ -425,7 +425,7 @@ function Get-P20DocsValue {
     param([string]$Text)
     $consts = Get-P20Consts
     $m = [regex]::Match($Text, [string]$consts.design.docsRegex)
-    if ($m.Success) { return $m.Groups[1].Value }
+    if ($m.Success) { return $m.Groups[1].Value.Trim() }
     return ''
 }
 
@@ -638,7 +638,6 @@ function Read-P20DesignTree {
     $archiveName = [string]$consts.folders.archive
     $states = @($consts.design.states)
     $threadRx = [regex]::new([string]$consts.studio.threadRegex)
-    $docsRx = [regex]::new([string]$consts.design.docsRegex)
 
     $rel = {
         param([string]$Path)
@@ -734,8 +733,7 @@ function Read-P20DesignTree {
         }
         $docs = ''
         if ($spec) {
-            $m = $docsRx.Match($specText)
-            if ($m.Success) { $docs = $m.Groups[1].Value }
+            $docs = Get-P20DocsValue -Text $specText
         }
 
         $noteRow = $null; $specRow = $null

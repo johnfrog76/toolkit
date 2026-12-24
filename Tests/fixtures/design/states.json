@@ -134,6 +134,12 @@
       "note": null, "spec": "archive", "noteLines": [],
       "specLines": ["> Docs: docs/hub/built.md", "**Closed:** 2026-11-20"],
       "expected": { "state": "Complete", "outcome": null, "mismatch": false, "closed": "2026-11-20", "docs": "docs/hub/built.md" }
+    },
+    {
+      "name": "a Docs path followed by a non-breaking space is trimmed of it",
+      "note": null, "spec": "archive", "noteLines": [],
+      "specLines": ["> Docs: docs/a.md\u00a0", "**Closed:** 2026-11-20"],
+      "expected": { "state": "Complete", "outcome": null, "mismatch": false, "closed": "2026-11-20", "docs": "docs/a.md" }
     }
   ]
 }

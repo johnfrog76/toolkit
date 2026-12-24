@@ -118,7 +118,10 @@ migration.
 from what follows the token on the SAME line, trimmed (a trailing carriage return is not a value). A token
 with nothing after it, or only spaces and tabs, reads as no value: it never takes the next line's text, so a
 bare `**Outcome:**` above a line reading `shipped` is plain Archived, and an empty `> Docs:` above prose names
-no document. Both readers hold it to the rows of `Tests/fixtures/design/states.json`, in both line endings.
+no document. The first matching line counts, and the three differ in what matches: a `**Closed:**` or `**Outcome:**` line
+that is bare still matches, so it is the line read and a later one is ignored, while an empty `> Docs:` line
+does not match at all, so a later `> Docs:` line that names a path is found. A path is trimmed of any
+trailing white space, a non-breaking space included, in both readers. Both readers hold it to the rows of `Tests/fixtures/design/states.json`, in both line endings.
 The agent keeps parsed rows on disk by blob sha under a versioned name (`DESIGN_ROWS`, `agent/ado/design.py`),
 raised whenever the parse changes so every file is read again.
 

@@ -337,6 +337,7 @@ class TheListing(unittest.TestCase):
         self.assertEqual(fake.kinds(), ["shape", "shape"])
         self.assertEqual(again.model_dump(), first.model_dump())
 
+    def test_a_row_kept_under_the_old_parse_is_parsed_again(self):
         # A row parsed when a bare token took the next line's text was kept by blob
         # sha under the old namespace. The listing reads the current namespace, so
         # that row is never reused: the text is parsed again.
