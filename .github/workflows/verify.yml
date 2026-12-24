@@ -516,10 +516,14 @@ jobs:
     # counts file changed without a release. ps51 is needed on exactly the runs its own
     # `if` starts it on -- the same expression, in WANT_PS51 -- so the button and a
     # `ci`-labelled pull request that reaches the CLI wait for it, and any other
-    # run reads it as not needed. The windows job is not behind this check.
+    # run reads it as not needed. The windows job is not behind this check. It runs
+    # whatever its needs ended as, except in a run that was itself cancelled -- a newer
+    # run on the same pull request replaced it, and that run's Verify is the answer --
+    # where it ends cancelled or skipped rather than failing on jobs the replacement cut short. A job
+    # cancelled or timed out inside a run that was not cancelled still fails it.
     name: Verify
     needs: [changes, cli, agent, web, browser, contract, ps51]
-    if: ${{ always() && github.event_name != 'schedule' }}
+    if: ${{ !cancelled() && github.event_name != 'schedule' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     defaults:
