@@ -380,6 +380,81 @@
       "exists": false,
       "other": "",
       "otherKey": ""
+    },
+    {
+      "name": "a file at the slug with no heading at all: not this title's, and named",
+      "title": "M2",
+      "files": {
+        "releases/m2.md": [
+          "- K7M2",
+          "- Q4R9",
+          ""
+        ]
+      },
+      "key": "releases/m2.md",
+      "exists": false,
+      "other": "",
+      "otherKey": "releases/m2.md"
+    },
+    {
+      "name": "an empty file at the slug: not this title's, and named",
+      "title": "M2",
+      "files": {
+        "releases/m2.md": []
+      },
+      "key": "releases/m2.md",
+      "exists": false,
+      "other": "",
+      "otherKey": "releases/m2.md"
+    },
+    {
+      "name": "a headingless file at the slug in milestones/: not this title's, and named",
+      "title": "M2",
+      "files": {
+        "milestones/m2.md": [
+          "- K7M2",
+          ""
+        ]
+      },
+      "key": "releases/m2.md",
+      "exists": false,
+      "other": "",
+      "otherKey": "milestones/m2.md"
+    },
+    {
+      "name": "a first line that is no heading, then the title's heading: still this title's file",
+      "title": "M2",
+      "files": {
+        "releases/m2.md": [
+          "Notes",
+          "",
+          "# M2",
+          "",
+          "## Order",
+          "",
+          "- K7M2",
+          ""
+        ]
+      },
+      "key": "releases/m2.md",
+      "exists": true,
+      "other": "",
+      "otherKey": ""
+    },
+    {
+      "name": "a headingless file at the slug that starts with a byte-order mark: still no heading, not this title's, and named",
+      "title": "M2",
+      "files": {
+        "releases/m2.md": [
+          "﻿- K7M2",
+          "- Q4R9",
+          ""
+        ]
+      },
+      "key": "releases/m2.md",
+      "exists": false,
+      "other": "",
+      "otherKey": "releases/m2.md"
     }
   ],
   "plan": [

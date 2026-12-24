@@ -504,6 +504,8 @@ class StatusMetadataTests(unittest.TestCase):
             "both folders",
             "the same title in both",
             "no file anywhere",
+            "no heading at all",
+            "an empty file at the slug",
             "a first write",
             "an edit",
         ):

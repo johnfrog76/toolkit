@@ -188,7 +188,8 @@ function Select-P20ReleaseOrderFile {
       the one in releases/. Returns @{ Key; Text; Exists; Other; OtherKey }: with no
       file naming the title, Key is where a new one goes (releases/<slug>.md), and
       Other the heading of the first file at the slug that names another title
-      (OtherKey its key), which Plan refuses to write beside. A title with no slug
+      (OtherKey its key; Other is empty when that file has no # heading at all), which Plan
+      refuses to write beside. A title with no slug
       has no Key. agent/core/parsers.py release_order_file(); the same table.
     #>
     param([hashtable]$Files = @{}, [AllowEmptyString()][string]$Title)
