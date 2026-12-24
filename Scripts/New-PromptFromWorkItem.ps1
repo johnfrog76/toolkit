@@ -856,39 +856,6 @@ function Resolve-LocalType {
     return $null
 }
 
-function Get-NextLocalId {
-    # The next number above every id already filed for this org, current/ and
-    # archive/ together, so an offline card sorts with the rest and cannot
-    # collide with one that is already there. It is a LOCAL number: it means
-    # nothing on a board.
-    #
-    # It counts CARDS and nothing else. The first run of digits in any
-    # *.prompt.md name used to do, and both folders hold digit-bearing files
-    # that are not cards: the PR-comment and review flows write dated
-    # "<date>-PR141415.prompt.md" into archive/, and a slug can carry a year
-    # of its own. On the real hub that read 2026 as the highest id and numbered
-    # the next offline card Task2027 -- the opposite of "sorts with the rest".
-    #
-    param([string]$Folder)
-    $max = 0
-    $pattern = Get-P20CardIdPattern -WorkItemTypes $script:WorkItemTypes
-    $roots = @($Folder)
-    $parent = Split-Path $Folder -Parent
-    if ($parent) { $roots += (Join-Path $parent $folderNames.archive), (Join-Path $parent $folderNames.current), (Join-Path $parent $folderNames.backlog) }
-    foreach ($r in ($roots | Select-Object -Unique)) {
-        if (-not (Test-Path -LiteralPath $r)) { continue }
-        foreach ($f in @((Get-P20HubFiles -Folder $r -Root $promptsRoot -Filter '*.prompt.md').Files)) {
-            # Get-P20CardId returns a STRING. Only a number takes
-            # part in highest-plus-one: "99" -gt "100" is true for strings.
-            $n = Get-P20CardId -Name $f.Name -Pattern $pattern
-            if (-not (Test-P20IsWorkItemId $n)) { continue }
-            $n = [long]$n
-            if ($null -ne $n -and $n -gt $max) { $max = $n }
-        }
-    }
-    return $max + 1
-}
-
 # -- The card is already here ---------------------------------------------------
 # Asked BEFORE anything else happens -- ADO included, and the OFFLINE path included.
 # It used to sit after the -Title branch, so `-Title x -Id K7M2` run twice wrote a

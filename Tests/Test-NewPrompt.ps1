@@ -6,13 +6,14 @@
     makes it the half of the command a suite can actually drive end to end, and
     it is the one a Tier-2 machine runs. Two contracts are pinned here:
 
-      - The next free LOCAL id is the next number above the CARDS already filed
-        in current/ and archive/, and nothing else. Both folders hold
-        digit-bearing files that are not cards -- the PR-comment and review
-        flows write dated "<date>-PR141415.prompt.md" into archive/, and a
-        slug can carry a year of its own -- and the unanchored scan that used to
-        run read the year as the highest id and numbered the next card Task2027.
-       
+      - A card with no work item gets a short random id from New-P20CardId:
+        four characters, at least one letter and one digit, and not one already
+        carried by a card in current/, archive/ or backlog/. It is never
+        "highest plus one", which collides with a real work item number. Only
+        a CARD's name counts as taken: both folders hold digit-bearing files
+        that are not cards -- the PR-comment and review flows write dated
+        "<date>-PR141415.prompt.md" into archive/, and a slug can carry a year
+        of its own.
 
       - The bytes. A card the tool writes is UTF-8 with NO BOM and LF line
         endings on every host. StringBuilder.AppendLine follows
