@@ -157,3 +157,51 @@ function Invoke-P20TestGit {
     $global:LASTEXITCODE = $code
     return [PSCustomObject]@{ Code = $code; Lines = $lines; Out = $out; Err = $err }
 }
+
+function New-P20TrackerStubs {
+    # Puts a stub az and a stub gh first on PATH for every child the suite starts. Each appends
+    # what it was asked to a log and exits 1, so a row that reaches past its own answer lands
+    # on a failing tracker, never a signed-in one. A row that wants a tracker scripts one
+    # itself (a function in the child, or a stand-in folder put ahead of these). Pair with
+    # Remove-P20TrackerStubs in a finally, and read Get-P20TrackerStubCalls for the last
+    # assertion. On Windows the .cmd stub writes its redirection FIRST, so a trailing digit
+    # in the tool name is never read as a handle.
+    param([string]$Prefix = 'p20-notracker-')
+    $dir = Join-Path ([System.IO.Path]::GetTempPath()) ($Prefix + [System.Guid]::NewGuid().Guid.Substring(0, 8))
+    $log = Join-Path $dir 'calls.log'
+    $state = [pscustomobject]@{ Dir = $dir; Log = $log; SavedPath = $env:PATH }
+    New-Item -ItemType Directory -Path $dir -Force | Out-Null
+    $utf8 = New-Object System.Text.UTF8Encoding $false
+    foreach ($tool in @('az', 'gh')) {
+        if ([System.IO.Path]::DirectorySeparatorChar -eq '\') {
+            $stub = "@echo off`r`n>>`"$log`" echo $tool %*`r`nexit /b 1`r`n"
+            [System.IO.File]::WriteAllText((Join-Path $dir "$tool.cmd"), $stub, $utf8)
+        }
+        else {
+            $stub = "#!/bin/sh`necho `"$tool `$*`" >> '$($log -replace "'", "'\''")'`nexit 1`n"
+            $stubPath = Join-Path $dir $tool
+            [System.IO.File]::WriteAllText($stubPath, $stub, $utf8)
+            $null = & chmod +x $stubPath
+        }
+    }
+    $env:PATH = $dir + [System.IO.Path]::PathSeparator + $env:PATH
+    return $state
+}
+
+function Get-P20TrackerStubCalls {
+    param([Parameter(Mandatory)]$Stubs)
+    if (-not (Test-Path -LiteralPath $Stubs.Log)) { return @() }
+    return @(Get-Content -LiteralPath $Stubs.Log -Encoding UTF8 | Where-Object { $_ })
+}
+
+function Clear-P20TrackerStubCalls {
+    param([Parameter(Mandatory)]$Stubs)
+    Remove-Item -LiteralPath $Stubs.Log -ErrorAction SilentlyContinue
+}
+
+function Remove-P20TrackerStubs {
+    param($Stubs)
+    if (-not $Stubs) { return }
+    $env:PATH = $Stubs.SavedPath
+    Remove-Item -LiteralPath $Stubs.Dir -Recurse -Force -ErrorAction SilentlyContinue
+}
