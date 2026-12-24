@@ -458,6 +458,13 @@ try {
     Assert-True "typed CloseItem -WhatIf says what it would set" ($r.Text -match 'Would set Task #4242 : Active -> Closed \(Completed\)') $r.Text
     Assert-True "typed CloseItem -WhatIf makes no PATCH and no comment POST" ($writes.Count -eq 0) ($r.Calls -join ' | ')
 
+    # An id past 32 bits binds and is used as written, in the address too.
+    foreach ($bigId in @('3000000000', '9223372036854775807')) {
+        $r = Invoke-TypedClose "${cfgPrefix}CloseItem $bigId -Comment 'Shipped' -WhatIf"
+        Assert-True "typed CloseItem $bigId -WhatIf: no binding or cast error, exit 0" ($r.Text -match 'EXIT=0' -and $r.Text -notmatch 'Cannot convert|Cannot process argument|System\.Int32') $r.Text
+        Assert-True "typed CloseItem $bigId -WhatIf reads the item at its own address" (@($r.Calls) -contains "REST Get https://dev.azure.com/acme-org/_apis/wit/workitems/$($bigId)?api-version=7.1") ($r.Calls -join ' | ')
+    }
+
     # The real close of a Task: one PATCH with the state and the reason, one comment.
     $r = Invoke-TypedClose "${cfgPrefix}CloseItem 4242 -Comment 'Shipped in the scratch branch'"
     $patches = @($r.Calls | Where-Object { $_ -match '^REST Patch ' })
