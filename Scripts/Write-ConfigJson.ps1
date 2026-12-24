@@ -160,6 +160,11 @@ function Get-P20WriteFailureSentence {
     return "Could not write $Path ($Reason); $was."
 }
 
+function Get-P20WriteRefusalHint {
+    <# The hint under a refused config write: what a person does next. One wording for every caller. #>
+    return 'Close the program that has it open, or check that its folder can be written, then run the same command again.'
+}
+
 function New-P20ConfigTempPath {
     <# A temp name no other writer shares: beside the target (one volume), unique per call. #>
     param([Parameter(Mandatory = $true)][string]$Path)
@@ -206,13 +211,24 @@ function Write-ConfigJson {
     $waits = @((Get-P20ConfigReplacePolicy).WaitsMs)
     $failure = $null
     $written = $false
+    $tempReady = $false
+    $replacing = $false
+    # The byte count the temp file must have, worked out as Write-CardText -New writes it:
+    # UTF-8 with no BOM, line endings LF.
+    $expectedBytes = (New-Object System.Text.UTF8Encoding $false).GetByteCount(($text -replace "`r`n", "`n"))
     try {
         Write-CardText -Path $temp -Content $text -New
+        # The temp file is whole only when the writer returned AND it holds exactly the bytes
+        # meant: a write that failed part way leaves a part of the text there, and that is
+        # never put in place of anything.
+        $tempReady = ((Test-Path -LiteralPath $temp -PathType Leaf) -and ((Get-Item -LiteralPath $temp -Force).Length -eq $expectedBytes))
+        if (-not $tempReady) { throw (New-Object System.IO.IOException 'the temp file does not hold the text that was written to it') }
         for ($attempt = 0; $attempt -le $waits.Count; $attempt++) {
             $failure = $null
             try {
                 # Asked again each time: another writer may have made the file in between.
-                if (Test-Path -LiteralPath $Path -PathType Leaf) {
+                $replacing = (Test-Path -LiteralPath $Path -PathType Leaf)
+                if ($replacing) {
                     [System.IO.File]::Replace($temp, $Path, [NullString]::Value)
                 }
                 else {
@@ -237,8 +253,9 @@ function Write-ConfigJson {
     if ($written) { return }
     if (-not $failure) { $failure = New-Object System.InvalidOperationException 'the replacement did not run' }
     # A replacement that fails part way can leave the target gone and the new bytes in the
-    # temp file: put them in place rather than delete the only copy.
-    if (-not (Test-Path -LiteralPath $Path -PathType Leaf) -and (Test-Path -LiteralPath $temp -PathType Leaf)) {
+    # temp file: put them in place rather than delete the only copy. Only after a whole temp
+    # file and a failed replacement of a file that was there.
+    if ($tempReady -and $replacing -and -not (Test-Path -LiteralPath $Path -PathType Leaf) -and (Test-Path -LiteralPath $temp -PathType Leaf)) {
         try { [System.IO.File]::Move($temp, $Path); return }
         catch { throw (Get-P20WriteFailureSentence -Path $Path -Reason ("$($failure.Message); the new text is kept in $temp") -Existed $false) }
     }

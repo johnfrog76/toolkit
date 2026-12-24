@@ -1037,8 +1037,8 @@ try {
 }
 catch {
     $refusal = $_.Exception.Message
-    if ($landedPaths.Count -gt 0) { $refusal = "$refusal $($landedPaths -join ', ') was written before it." }
-    Write-CliError -Message $refusal -Hint 'Close the program that has it open, or check that its folder can be written, then run the same command again.'
+    if ($landedPaths.Count -gt 0) { $refusal = "$refusal $($landedPaths -join ', ') was already written." }
+    Write-CliError -Message $refusal -Hint (Get-P20WriteRefusalHint)
     exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
 }
 

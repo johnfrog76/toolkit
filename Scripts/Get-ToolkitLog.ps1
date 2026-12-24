@@ -81,9 +81,7 @@ if ($Ack) {
     $localCfg | Add-Member -NotePropertyName 'errorsAckedAt' -NotePropertyValue (Get-Date -Format 'yyyy-MM-ddTHH:mm:ss') -Force
     try { Write-ConfigJson -Path $localCfgPath -Value $localCfg }
     catch {
-        $ackHint = 'Close the program that has it open, or check that its folder can be written, then run the same command again.'
-        if (Get-Command Write-CliError -ErrorAction SilentlyContinue) { Write-CliError -Message $_.Exception.Message -Hint $ackHint }
-        else { Write-Host "Error: $($_.Exception.Message)" -ForegroundColor Red; Write-Host "Hint:  $ackHint" -ForegroundColor Yellow }
+        Write-CliError -Message $_.Exception.Message -Hint (Get-P20WriteRefusalHint)
         exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
     }
     Write-Host "  Errors acknowledged - indicator dismissed until new errors occur." -ForegroundColor Green

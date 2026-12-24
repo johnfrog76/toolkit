@@ -204,8 +204,8 @@ three quarters of a second in all). If it still cannot be done, the temp file is
 byte for byte as it was, and `Config -Set` exits 2 with `Could not write <path> (<reason>); the file is as it was.`
 -- the sentence `Staff` says for `org.json`, which both take from one function. `Config -Set` writes
 `config.local.json` and then `hub.json` when a call changes both, so when the second cannot be written the
-refusal adds that the first was written before it. Where a failed replacement has taken the old file away and
-left the new bytes in the temp file, the writer moves them into place, so a file is never lost; if even that
+refusal adds `<path> was already written.` for the first. Where a failed replacement has taken the old file away and
+left the new bytes in the temp file, the writer moves them into place, so a file is never lost -- but only a temp file that holds exactly the bytes it meant to write, never one cut short; if even that
 fails it keeps the temp file, names it in the reason and says `there is still no file`. `*.p20tmp` is in the
 package's `.gitignore`. Nothing is half written; run the command again once whatever holds the file lets go.
 
