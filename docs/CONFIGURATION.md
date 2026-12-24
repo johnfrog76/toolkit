@@ -196,6 +196,19 @@ fails naming the file and line of any other write into `config.local.json` -- `S
 `Add-Content`, `Out-File`, a `[System.IO.File]` write or a redirection -- in `utilities.psm1`, `Scripts/`
 or `Config/`.
 
+**When a write cannot replace the file.** The writer puts the new bytes in a temp file beside the target,
+named for the process and the write (`config.local.json.<pid>.<id>.p20tmp`, so two writers never share one),
+then replaces the target with it. On Windows the replacement is refused while another process has the target
+open, as the agent can for the length of a read, so it is tried again after 50, 100, 200 and 400 ms (about
+three quarters of a second in all). If it still cannot be done, the temp file is removed, the target is left
+byte for byte as it was, and `Config -Set` exits 2 with `Could not write <path> (<reason>); the file is as it was.`
+-- the sentence `Staff` says for `org.json`, which both take from one function. `Config -Set` writes
+`config.local.json` and then `hub.json` when a call changes both, so when the second cannot be written the
+refusal adds `<path> was already written.` for the first. Where a failed replacement has taken the old file away and
+left the new bytes in the temp file, the writer moves them into place, so a file is never lost -- but only a temp file that holds exactly the bytes it meant to write, never one cut short; if even that
+fails it keeps the temp file, names it in the reason and says `there is still no file`. `*.p20tmp` is in the
+package's `.gitignore`. Nothing is half written; run the command again once whatever holds the file lets go.
+
 A file that **does** parse but holds a value that is not a date -- `menuResetTimestamp` (the menu's
 scores) or `errorsAckedAt` (the error indicator) -- is not called unparseable. The warning names the
 key and the value, `config.local.json's errorsAckedAt is not a date (nope). Ignoring it.`, once per
