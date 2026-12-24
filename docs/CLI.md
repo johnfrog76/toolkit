@@ -645,7 +645,7 @@ is its `origin`, the source branch is the card's `## Branch`, or -- when the car
 checkout's branch, but only if that branch leads back to this card; and a branch that is not on
 GitHub is refused saying whether the checkout holds it unpushed (with the `git -C <checkout> push` to
 run) or does not hold it at all. With no such checkout, an Azure DevOps board, or `-Project` or
-`-Repository` passed, the **card** answers instead: its `ADO Link` names the project, and the first
+`-Repository` passed, the **card** answers instead: its `ADO Link:` footer line (the one line, the same the work item id is read from; prose above it is never read) names the project -- the path segment before `_workitems`, percent-decoded, on either the `dev.azure.com/<org>/<project>/` or the older `<org>.visualstudio.com/<project>/` address, a collection segment allowed before it, the rule the web's Project filter uses -- and the first
 line of its `## Branch` section is the source branch. The Toolkit's own checkout is never read as a
 card's code repository, even when it is a clone of the board's repository. A project or repository it cannot tell is a stated refusal naming `-Project` and
 `-Repository`; it never defaults to the first configured project, which for a write is a guess that

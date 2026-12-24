@@ -43,6 +43,9 @@ if (-not $funcMatch.Success) {
 }
 Invoke-Expression $funcMatch.Value
 
+$linkMatch = [regex]::Match($sourceText, '(?s)function Get-AdoLinkProject \{.*?\n\}')
+if ($linkMatch.Success) { Invoke-Expression $linkMatch.Value }
+
 if (-not (Get-Command Get-DescribedChanges -ErrorAction SilentlyContinue)) {
     Write-Error "Get-DescribedChanges did not load correctly"
     return
@@ -162,6 +165,32 @@ Assert-True "the rule: a sign-in refusal's sentence does not take the proxy hint
     (-not ($probe -notmatch 'refused the sign-in' -and $probe -match 'refused|8888|proxy')) $probe
 Assert-True "the rule: a refused connection still does" `
     ('No connection could be made because the target machine actively refused it 127.0.0.1:8888' -notmatch 'refused the sign-in' -and 'No connection could be made because the target machine actively refused it 127.0.0.1:8888' -match 'refused|8888|proxy')
+Write-Host ""
+
+# -- The project a card's ADO Link names ---------------------------------------
+# One table, asserted here and by the web's Project filter, so the two cannot
+# read the same link two ways.
+
+Write-Host "  The project an ADO Link names" -ForegroundColor Magenta
+$linkTable = (Get-Content -LiteralPath (Join-Path $scriptDir 'fixtures/ado-link/table.json') -Raw -Encoding UTF8 | ConvertFrom-Json).rows
+$haveLinkReader = [bool](Get-Command Get-AdoLinkProject -ErrorAction SilentlyContinue)
+Assert-True "the script reads an ADO Link through Get-AdoLinkProject" $haveLinkReader 'the function is not in the script'
+Assert-True "the verb reads the link line through it, not through a dev.azure.com-only pattern" `
+    ($sourceText -match 'Get-AdoLinkProject' -and $sourceText -notmatch "Pattern 'ADO Link\.\*dev") 'the old pattern is still in use'
+Assert-True "the project is read from the ADO Link footer line, anchored at its label" `
+    ($sourceText -match [regex]::Escape("'(?im)^[ \t]*\*{0,2}ADO Link\b[^\r\n]*'")) 'the footer read is not anchored'
+Assert-True "ADO Link, _workitems in another case (the CLI has always read it so)" `
+    ($haveLinkReader -and (Get-AdoLinkProject -Line '**ADO Link:** https://dev.azure.com/acme/AppX/_WorkItems/edit/2') -eq 'AppX')
+Assert-True "ADO Link, dev.azure.com naming only the organisation gives no project (the web's filter reads the org; the CLI falls back to the remote, as it always has)" `
+    ($haveLinkReader -and $null -eq (Get-AdoLinkProject -Line '**ADO Link:** https://dev.azure.com/acme/_workitems/edit/2'))
+Assert-True "ADO Link, a visualstudio.com host's first segment is the project" `
+    ($haveLinkReader -and (Get-AdoLinkProject -Line '**ADO Link:** https://acme.visualstudio.com/AppX/_workitems/edit/2') -eq 'AppX')
+Assert-True "ADO Link, the link in a markdown link, after other text" `
+    ($haveLinkReader -and (Get-AdoLinkProject -Line 'ADO Link (see https://wiki.example.com/x): [#2](https://dev.azure.com/acme/AppX/_workitems/edit/2)') -eq 'AppX')
+foreach ($row in $linkTable) {
+    $got = if ($haveLinkReader) { Get-AdoLinkProject -Line "**ADO Link:** $($row.url)" } else { 'n/a' }
+    Assert-True "ADO Link, $($row.why)" ($got -eq $row.project) "expected '$($row.project)', got '$got' for $($row.url)"
+}
 Write-Host ""
 
 # -- Summary -----------------------------------------------------------------
