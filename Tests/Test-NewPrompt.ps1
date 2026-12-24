@@ -468,17 +468,17 @@ catch {
 }
 finally { Remove-PromptSandbox $sandbox }
 
-# A card is read by name and id whatever its extension, so a card kept as .txt or
-# with none is already here. Every case runs with az and gh stubbed to fail, and
+# A card is read by name and id in either card kind, so a card kept as .md is
+# already here; a .txt or a bare name carrying the id is not a card. Every case runs with az and gh stubbed to fail, and
 # asserts the stubs were never asked.
 $sandbox = New-PromptSandbox
 try {
     $current = Join-Path $sandbox 'current'
-    Add-Card $sandbox 'current' 'TaskP4WN-kept.txt'
-    $keptPath = Join-Path $current 'TaskP4WN-kept.txt'
+    Add-Card $sandbox 'current' 'TaskP4WN-kept.md'
+    $keptPath = Join-Path $current 'TaskP4WN-kept.md'
     $keptBefore = [System.IO.File]::ReadAllBytes($keptPath)
     $short = Invoke-NewPromptNoTracker $sandbox @('P4WN')
-    Assert-True 'a short-id card kept as .txt is returned' ($short.ExitCode -eq 0 -and $short.Output -match 'Card P4WN is already in' -and $short.Output -match 'TaskP4WN-kept\.txt') $short.Output
+    Assert-True 'a short-id card kept as .md is returned' ($short.ExitCode -eq 0 -and $short.Output -match 'Card P4WN is already in' -and $short.Output -match 'TaskP4WN-kept\.md') $short.Output
     Assert-Equal 'and nothing else was written' 1 @(Get-ChildItem -LiteralPath $current -Force).Count
     Assert-True 'and the card is byte for byte what it was' ([System.Linq.Enumerable]::SequenceEqual($keptBefore, [System.IO.File]::ReadAllBytes($keptPath)))
     Assert-Equal 'and no tracker was asked' 0 $short.Calls.Count
@@ -486,17 +486,12 @@ try {
     Assert-True 'the same id with -Title is returned, not scaffolded a second time' ($shortTitled.ExitCode -eq 0 -and $shortTitled.Output -match 'already in' -and @(Get-ChildItem -LiteralPath $current -Force).Count -eq 1) $shortTitled.Output
     Assert-Equal 'and no tracker was asked for it either' 0 $shortTitled.Calls.Count
 
-    Add-Card $sandbox 'current' '141-kept-as-text.txt'
+    Add-Card $sandbox 'current' '141-kept-as-text.md'
     $numbered = Invoke-NewPromptNoTracker $sandbox @('141')
-    Assert-True 'a work-item card kept as .txt is returned' ($numbered.ExitCode -eq 0 -and $numbered.Output -match 'Card 141 is already in' -and $numbered.Output -notmatch 'Fetching work item') $numbered.Output
+    Assert-True 'a work-item card kept as .md is returned' ($numbered.ExitCode -eq 0 -and $numbered.Output -match 'Card 141 is already in' -and $numbered.Output -notmatch 'Fetching work item') $numbered.Output
     Assert-Equal 'and nothing was written beside it' 2 @(Get-ChildItem -LiteralPath $current -Force).Count
     Assert-Equal 'and no tracker was asked' 0 $numbered.Calls.Count
 
-    Add-Card $sandbox 'current' 'Task142-no-extension'
-    $bare = Invoke-NewPromptNoTracker $sandbox @('142')
-    Assert-True 'a card with no extension is returned' ($bare.ExitCode -eq 0 -and $bare.Output -match 'Card 142 is already in' -and $bare.Output -match 'Task142-no-extension') $bare.Output
-    Assert-Equal 'and nothing was written beside that either' 3 @(Get-ChildItem -LiteralPath $current -Force).Count
-    Assert-Equal 'and no tracker was asked' 0 $bare.Calls.Count
 }
 catch {
     Assert-True 'the cases ran to the end without a terminating error' $false $_.Exception.Message
@@ -505,8 +500,23 @@ finally { Remove-PromptSandbox $sandbox }
 
 $sandbox = New-PromptSandbox
 try {
-    # A regression guard for the widened listing: with every extension listed, a
-    # backup copy and a dot file must still not read as an existing card.
+    # A .txt file, a bare name and a .notes.md note carrying the id are no card: a new one is written.
+    $current = Join-Path $sandbox 'current'
+    Add-Card $sandbox 'current' 'Task142-saved-log.txt'
+    Add-Card $sandbox 'current' 'Task142-no-extension'
+    Add-Card $sandbox 'current' 'Task142-a-note.notes.md'
+    $made = Invoke-NewPromptNoTracker $sandbox @('-Title', 'Fresh beside non-cards', '-Type', 'Task', '-Id', '142')
+    Assert-True 'a .txt, a bare name and a .notes.md note carrying the id are not an existing card: a new one is written' ($made.ExitCode -eq 0 -and $made.Output -notmatch 'is already in' -and $made.Created -like 'Task142-*') $made.Output
+    Assert-Equal 'and no tracker was asked' 0 $made.Calls.Count
+}
+catch {
+    Assert-True 'the cases ran to the end without a terminating error' $false $_.Exception.Message
+}
+finally { Remove-PromptSandbox $sandbox }
+
+$sandbox = New-PromptSandbox
+try {
+    # A regression guard: a backup copy and a dot file must not read as an existing card.
     $current = Join-Path $sandbox 'current'
     Add-Card $sandbox 'current' 'Task143-kept.prompt.md.orig'
     Add-Card $sandbox 'current' 'Task143-kept.txt~'

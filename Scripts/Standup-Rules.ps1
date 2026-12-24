@@ -979,7 +979,7 @@ function Get-P20StandupCardTitle {
     <#
       A card's text -> the title its slot line shows. The first H1; when the part
       before its first colon ends with the card's id ("Task 139: Write the docs"),
-      only the part after it. No heading: the filename without .prompt.md / .md.
+      only the part after it. No heading: the filename without its card kind (cardFiles.kinds).
       agent/solitaire/standup.py's card_title is the same rule, and the fixture's
       titles table holds the two.
     #>
@@ -987,7 +987,7 @@ function Get-P20StandupCardTitle {
     $m = [regex]::Match("$Content", '(?m)^#[ \t]+([^\r\n]+)')
     if (-not $m.Success) {
         $name = [string]$File
-        foreach ($ext in @('.prompt.md', '.md')) {
+        foreach ($ext in @(Get-P20CardFileList -Key 'kinds')) {
             if ($name.EndsWith($ext, [System.StringComparison]::OrdinalIgnoreCase)) { $name = $name.Substring(0, $name.Length - $ext.Length); break }
         }
         return $name

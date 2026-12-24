@@ -217,6 +217,21 @@ class TheModifiedDayTable(StatusCase):
         days, _calls = self.read_status()
         self.assertEqual(sorted(days), ["Task141-live.prompt.md", "Task150-later.prompt.md"])
 
+    def test_a_log_a_script_and_a_note_carrying_a_cards_id_are_not_rows(self):
+        build_hub(self.hub, {"repository": False, "uncommitted": []})
+        for rel in (
+            "current/Task141-live.prompt.md",
+            "current/Task141-run1-009f8b85.txt",
+            "current/Task141-build.mjs",
+            "current/Task141-spec.pdf",
+            "current/Task141-bare",
+            "backlog/Task299-presenter-notes.notes.md",
+            "backlog/Task150-later.md",
+        ):
+            (self.hub / SPACE / rel).write_text("# x\n", encoding="utf-8")
+        days, _calls = self.read_status()
+        self.assertEqual(sorted(days), ["Task141-live.prompt.md", "Task150-later.md"])
+
     def test_a_space_with_only_current_names_only_current(self):
         build_hub(self.hub, {"repository": False, "uncommitted": []})
         (self.hub / SPACE / "backlog").rmdir()

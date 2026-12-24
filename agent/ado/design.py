@@ -81,7 +81,7 @@ from ..core.consts import (
     status_done,
 )
 from ..core.git_history import git_read
-from ..core.parsers import _parse_status_metadata, card_design, card_id
+from ..core.parsers import _parse_status_metadata, card_design, card_id, is_card_file
 from ..core.tier import _resolve_tier
 from .repo_read import GH_TIMEOUT_SECONDS, _gh, read_folder_rows
 from .repo_read import file_text as _file_text
@@ -1038,7 +1038,7 @@ def bound_cards(folders: list[tuple[str, Path]]) -> dict[str, list[BoundCard]]:
                 continue
             seen.add(where)
             for f in hub_files(where, hub_root()):
-                if not f.name.endswith(".md"):
+                if not is_card_file(f.name, prefixes):
                     continue
                 try:
                     text = f.read_text(encoding="utf-8-sig", errors="replace")
