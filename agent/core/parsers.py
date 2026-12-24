@@ -107,7 +107,7 @@ def is_image_file(name: str) -> bool:
     ``consts.json`` ``assets.coverExtensions``? ``Task139-diagram.png`` carries the card's id
     and is not the card. The mirror of ``Test-P20ImageFileName``."""
     lowered = name.lower()
-    return any(lowered.endswith(f".{ext}") for ext in cover_extensions())
+    return any(lowered.endswith(f".{ext.lower()}") for ext in cover_extensions())
 
 
 def is_non_card_file(name: str) -> bool:

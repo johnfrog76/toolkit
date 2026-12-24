@@ -89,11 +89,12 @@ rule above: the extension does not decide, so a card kept as `.txt`, or with non
 **A backup copy is never a card.** A name that ends, ignoring case, in one of `consts.json` `cardFiles.backupSuffixes`
 (`~`, `.orig`, `.bak`, `.rej`, `.swp`, `.tmp`) is what a merge tool or an editor leaves beside the original --
 `141-x.md.orig` carries the card's id and is not the card -- so Status, the Backlog, Releases and the card-argument
-resolver (`Archive 141` and every verb that takes an id) skip it. **A picture is never a card.** A name that ends, ignoring case, in `.` and one of `consts.json` `assets.coverExtensions`
+resolver (`Archive 141` and every verb that takes an id) skip it. **A picture Cover can attach is never a card.** A name that ends, ignoring case, in `.` and one of `consts.json` `assets.coverExtensions`
 (`png`, `jpg`, `jpeg`, `webp`, `gif` -- Cover's own list, not typed a second time) carries a card's id and is not the card,
 so `Task139-diagram.png` beside `Task139-x.prompt.md` never makes `139` ambiguous. The tests are
 `Test-P20BackupFileName` and `Test-P20ImageFileName`, joined by `Test-P20NotCardFileName`, and `is_backup_file()`,
-`is_image_file()` and `is_non_card_file()`. The rule is `Test-P20CardFileName` (`Scripts/Resolve-CardName.ps1`), mirrored by `is_card_file()` in
+`is_image_file()` and `is_non_card_file()`. Adding a type to Cover's list therefore also stops a file of that type counting
+as a card. A picture named for a card stays where it is when the card is archived. The rule is `Test-P20CardFileName` (`Scripts/Resolve-CardName.ps1`), mirrored by `is_card_file()` in
 `agent/core/parsers.py` and held to it by one shared table, `Tests/fixtures/parsers/card-files.json`. The
 order files in `releases/` and `milestones/` are not cards and stay `.md`.
 

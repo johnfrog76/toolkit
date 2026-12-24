@@ -745,7 +745,7 @@ card's state, **the shape of a card's id** (`regex.cardId`: a work item number, 
 four-character id of a card with no work item -- at least one letter and one digit, no look-alike
 characters, uppercase; see [The workflow](CLI.md#the-workflow) and [the card](hub/cards.md), "The filename"),
 **which files are never cards** (`cardFiles.backupSuffixes`: `~`, `.orig`, `.bak`, `.rej`, `.swp` and `.tmp`,
-the endings of a backup copy a merge tool or an editor leaves beside a card, and a picture named for a card is never one either: `assets.coverExtensions` is the one list of image types, read for this too -- [the card](hub/cards.md), "The filename"),
+the endings of a backup copy a merge tool or an editor leaves beside a card, and a picture Cover can attach is never one either: `assets.coverExtensions` is the one list of image types, read for this too, so adding a type to it also stops a file of that type counting as a card -- [the card](hub/cards.md), "The filename"),
 and **which feature flags are the org's** (`features.spaceScoped`, today `["sprintAwareness", "trainingHoursPerQuarter", "suggestions", "teamSize"]`: the
 flags read from `spaces[].features` rather than the top-level block -- `SpaceScopedFeatures` in
 `utilities.psm1`, `SPACE_FEATURES` in `agent/core/config.py` and `FEATURES.spaceScoped` in

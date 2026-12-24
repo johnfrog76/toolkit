@@ -752,7 +752,7 @@ try {
 
     # A backup copy beside a card, in current/ and in backlog/: the ledger lists the card once and never the copy.
     foreach ($f in @('bak/current', 'bak/backlog')) { New-Item -ItemType Directory -Path (Join-Path $vHub $f) -Force | Out-Null }
-    foreach ($n in @('bak/current/Task141-live.prompt.md', 'bak/current/Task141-live.prompt.md.orig', 'bak/current/Task141-live.prompt.md~', 'bak/backlog/Task150-later.prompt.md', 'bak/backlog/Task150-later.prompt.md.BAK')) {
+    foreach ($n in @('bak/current/Task141-live.prompt.md', 'bak/current/Task141-live.prompt.md.orig', 'bak/current/Task141-live.prompt.md~', 'bak/backlog/Task150-later.prompt.md', 'bak/backlog/Task150-later.prompt.md.BAK', 'bak/current/TaskP3QD-diagram.png', 'bak/current/TaskP3QD-shot.JPG', 'bak/backlog/Task150-later.webp')) {
         [System.IO.File]::WriteAllText((Join-Path $vHub $n), "# Task 141: Live`n", (New-Object System.Text.UTF8Encoding($false)))
     }
 
@@ -801,6 +801,8 @@ Import-Module '$pkg/utilities.psm1' -Force -DisableNameChecking *>`$null
     Assert-True "typed as the verb, a card beside its .orig and ~ copies is listed once" `
         ((([regex]::Matches($text, 'Task141-live\.prompt\.md')).Count -ge 1) -and $text -notmatch '\.orig' -and $text -notmatch 'prompt\.md~' -and $text -match 'Active prompts \(1\)' -and $text -match 'EXIT=0') $text
     Assert-True "typed as the verb, the backlog line names the planned card and not its .BAK copy" ($text -match 'Task150-later\.prompt\.md' -and $text -notmatch '\.BAK' -and $text -match '\(1\), planned') $text
+    Assert-True "typed as the verb, a picture named for a card is no row in current/ or in the backlog line, and the card still is" `
+        ($text -notmatch 'diagram\.png' -and $text -notmatch 'shot\.JPG' -and $text -notmatch 'later\.webp' -and $text -match 'Active prompts \(1\)' -and $text -match '\(1\), planned') $text
     $text = Invoke-StatusVerb 'board' 'tkStatus -Help'
     Assert-True "-Help names -Board" ($text -match '-Board') $text
 }

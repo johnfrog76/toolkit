@@ -204,6 +204,19 @@ class TheModifiedDayTable(StatusCase):
         days, _calls = self.read_status()
         self.assertEqual(sorted(days), ["Task141-live.prompt.md", "Task150-later.prompt.md"])
 
+    def test_a_picture_named_for_a_card_is_not_a_row(self):
+        build_hub(self.hub, {"repository": False, "uncommitted": []})
+        for rel in (
+            "current/Task141-live.prompt.md",
+            "current/Task141-diagram.png",
+            "current/Task141-shot.JPG",
+            "backlog/Task150-later.prompt.md",
+            "backlog/Task150-later.webp",
+        ):
+            (self.hub / SPACE / rel).write_text("# x\n", encoding="utf-8")
+        days, _calls = self.read_status()
+        self.assertEqual(sorted(days), ["Task141-live.prompt.md", "Task150-later.prompt.md"])
+
     def test_a_space_with_only_current_names_only_current(self):
         build_hub(self.hub, {"repository": False, "uncommitted": []})
         (self.hub / SPACE / "backlog").rmdir()
