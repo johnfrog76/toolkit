@@ -94,6 +94,10 @@ function global:gh {
     # One line per call: a multi-line --body is written with its newlines as \n.
     Add-Content -Path '$calls' -Value ("gh " + ((`$args | ForEach-Object { ("`$_" -replace "``r?``n", '\n') }) -join ' '))
     if (`$args[0] -eq 'issue' -and `$args[1] -eq 'create') { `$global:LASTEXITCODE = 0; return 'https://github.com/acme/widgets/issues/41' }
+    if (`$args[0] -eq 'issue' -and `$args[1] -eq 'view' -and (`$args -contains 'labels') -and `$env:P20_TEST_LABELS_FAIL -eq 'issue') { `$global:LASTEXITCODE = 1; return 'gh: HTTP 502 reading the issue' }
+    if (`$args[0] -eq 'issue' -and `$args[1] -eq 'view' -and (`$args -contains 'labels') -and `$env:P20_TEST_LABELS_FAIL -eq 'issue-json') { `$global:LASTEXITCODE = 0; return 'this is not json' }
+    if (`$args[0] -eq 'label' -and `$args[1] -eq 'list' -and `$env:P20_TEST_LABELS_FAIL -eq 'repo') { `$global:LASTEXITCODE = 1; return 'gh: HTTP 502 reading the labels' }
+    if (`$args[0] -eq 'label' -and `$args[1] -eq 'list' -and `$env:P20_TEST_LABELS_FAIL -eq 'repo-json') { `$global:LASTEXITCODE = 0; return 'this is not json' }
     if (`$args[0] -eq 'issue' -and `$args[1] -eq 'view' -and (`$args -contains 'labels')) { `$global:LASTEXITCODE = 0; return ('{"labels":[' + ((`$env:P20_TEST_ISSUE_LABELS -split ',' | Where-Object { `$_ } | ForEach-Object { '{"name":"' + `$_ + '"}' }) -join ',') + ']}') }
     if (`$args[0] -eq 'label' -and `$args[1] -eq 'list') { `$global:LASTEXITCODE = 0; return ('[' + ((`$env:P20_TEST_REPO_LABELS -split ',' | Where-Object { `$_ } | ForEach-Object { '{"name":"' + `$_ + '"}' }) -join ',') + ']') }
     if (`$args[0] -eq 'issue' -and `$args[1] -eq 'view' -and "`$(`$args[2])" -eq '99') { `$global:LASTEXITCODE = 1; return 'GraphQL: Could not resolve to an issue or pull request with the number of 99. (repository.issue)' }
@@ -115,12 +119,13 @@ Import-Module '$pkg/utilities.psm1' -Force -DisableNameChecking *>`$null
 }
 
 function Invoke-Edit {
-    param([string]$Snippet, [switch]$PinsFull, [switch]$SubIssuesRefused, [string]$IssueLabels = '', [string]$RepoLabels = 'p1,p2,p3,p4,sev1,sev2,sev3,bug,docs')
+    param([string]$Snippet, [switch]$PinsFull, [switch]$SubIssuesRefused, [string]$LabelsFail = '', [string]$IssueLabels = '', [string]$RepoLabels = 'p1,p2,p3,p4,sev1,sev2,sev3,bug,docs')
     if (Test-Path $callLog) { Remove-Item $callLog -Force }
     $runner = Join-Path $root ("run-" + [guid]::NewGuid().ToString('N').Substring(0, 8) + ".ps1")
     $pre = New-ChildPreamble
     if ($PinsFull) { $pre = "`$env:P20_TEST_PINS_FULL = '1'`n" + $pre }
     if ($SubIssuesRefused) { $pre = "`$env:P20_TEST_SUBISSUES_REFUSED = '1'`n" + $pre }
+    $pre = "`$env:P20_TEST_LABELS_FAIL = '$LabelsFail'`n" + $pre
     $pre = "`$env:P20_TEST_ISSUE_LABELS = '$IssueLabels'`n`$env:P20_TEST_REPO_LABELS = '$RepoLabels'`n" + $pre
     [System.IO.File]::WriteAllText($runner, ($pre + "`n" + $Snippet + "`n; `"EXIT=`$LASTEXITCODE`"`n"), (New-Object System.Text.UTF8Encoding($false)))
     $out = & pwsh -NoProfile -File $runner 2>&1
@@ -163,7 +168,7 @@ try {
     $r = Invoke-Edit 'tkEditItem 12 -RemoveTag sev2' -IssueLabels 'p2'
     Assert-True '-RemoveTag sev2 takes off a carried p2' (@($r.Calls) -contains "$edit --remove-label p2") ($r.Calls -join ' | ')
     $r = Invoke-Edit 'tkEditItem 12 -RemoveTag p3' -IssueLabels 'bug'
-    Assert-True '-RemoveTag of a priority the issue does not carry: gh is not asked to edit, and it exits 0' (-not (@($r.Calls) -match '^gh issue edit') -and $r.Text -match 'EXIT=0') ($r.Calls -join ' | ')
+    Assert-True '-RemoveTag of a priority the issue does not carry: gh is not asked to edit, it says nothing was changed, and it exits 0' (-not (@($r.Calls) -match '^gh issue edit') -and $r.Text -match 'EXIT=0' -and $r.Text -match 'Nothing to change: #12 carries no p3' -and $r.Text -notmatch 'Edited issue') $r.Text
     $r = Invoke-Edit 'tkEditItem 12 -RemoveTag p3' -IssueLabels 'sev3,p3'
     Assert-True 'an issue that carries both spellings loses both' (@($r.Calls) -contains "$edit --remove-label sev3 --remove-label p3" -or @($r.Calls) -contains "$edit --remove-label p3 --remove-label sev3") ($r.Calls -join ' | ')
     $r = Invoke-Edit 'tkEditItem 12 -AddTag p3' -RepoLabels 'sev1,sev2,sev3,bug'
@@ -171,6 +176,15 @@ try {
     Assert-True '-AddTag p3 on a repo without p3 creates it from the triage row, then applies it' (@($r.Calls) -contains $made -and @($r.Calls) -contains "$edit --add-label p3" -and (@($r.Calls).IndexOf($made) -lt @($r.Calls).IndexOf("$edit --add-label p3"))) ($r.Calls -join ' | ')
     $r = Invoke-Edit 'tkEditItem 12 -AddTag p3' -RepoLabels 'p3,bug'
     Assert-True '-AddTag p3 on a repo that has it creates nothing' (-not (@($r.Calls) -match '^gh label create')) ($r.Calls -join ' | ')
+    # A label read that fails, or answers what is not JSON, is one stated refusal and no edit.
+    foreach ($row in @(
+            @{ Fail = 'issue'; Snippet = 'tkEditItem 12 -RemoveTag p3'; Says = "gh could not read #12's labels" },
+            @{ Fail = 'issue-json'; Snippet = 'tkEditItem 12 -RemoveTag p3'; Says = "gh could not read #12's labels" },
+            @{ Fail = 'repo'; Snippet = 'tkEditItem 12 -AddTag p3'; Says = 'gh could not read the labels of acme/widgets' },
+            @{ Fail = 'repo-json'; Snippet = 'tkEditItem 12 -AddTag p3'; Says = 'gh could not read the labels of acme/widgets' })) {
+        $r = Invoke-Edit $row.Snippet -LabelsFail $row.Fail
+        Assert-True "a label read that fails ($($row.Fail)): one Error, exit 2, no edit and no label created" ($r.Text -match 'EXIT=2' -and @([regex]::Matches($r.Text, '(?m)^Error: ')).Count -eq 1 -and $r.Text.Contains($row.Says) -and -not (@($r.Calls) -match '^gh (issue edit|label create)')) $r.Text
+    }
     $r = Invoke-Edit 'tkEditItem 12 -AddTag docs -RemoveTag bug'
     Assert-True 'a tag that is no priority is written and removed as typed, with no label read' (@($r.Calls) -contains "$edit --add-label docs --remove-label bug" -and -not (@($r.Calls) -match 'label list|--json labels')) ($r.Calls -join ' | ')
     $r = Invoke-Edit 'tkEditItem 12 -Title Renamed'

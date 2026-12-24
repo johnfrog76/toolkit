@@ -192,7 +192,8 @@ if ((Resolve-P20Tracker -OrgUrl $org) -eq 'github') {
     }
 
     # A removal of a priority the issue does not carry leaves nothing to edit: gh is not asked.
-    if ($editAsked.Count -gt 0 -and $ghArgs.Count -gt 5) {
+    $editRuns = ($editAsked.Count -gt 0 -and $ghArgs.Count -gt 5)
+    if ($editRuns) {
         foreach ($make in $creates) {
             $madeRead = Invoke-P20TrackerRead 'gh' $make.Args
             if ($madeRead.Code -ne 0) {
@@ -226,6 +227,10 @@ if ((Resolve-P20Tracker -OrgUrl $org) -eq 'github') {
             }
             exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
         }
+    }
+    if (-not $editRuns -and -not ($Pin -or $Unpin)) {
+        Write-Host "[=] Nothing to change: #$Id carries no $($tagRemoves -join ', ')." -ForegroundColor Yellow
+        return
     }
     Write-Host "[+] Edited issue #$Id" -ForegroundColor Green
     $planned | ForEach-Object { Write-Host "    $_" -ForegroundColor Gray }

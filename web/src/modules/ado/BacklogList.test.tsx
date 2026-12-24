@@ -460,6 +460,14 @@ describe("BacklogList: the page", () => {
     );
   });
 
+  it("the priority column is headed Pri on the page and Priority to a screen reader", () => {
+    answer(DATA);
+    draw();
+    const head = screen.getAllByRole("columnheader").find((h) => h.textContent === "Pri");
+    expect(head?.getAttribute("abbr")).toBe("Priority");
+    expect(head?.getAttribute("title")).toBe("Priority");
+  });
+
   it("the Sort select offers Rank first, then the four views", () => {
     answer(DATA);
     draw();
