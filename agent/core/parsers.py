@@ -232,6 +232,8 @@ def billable_cards(cards: list[dict] | tuple[dict, ...]) -> list[dict]:
 
 
 _ISSUE_NUMBER = re.compile(r"(?:0|[1-9][0-9]*)", re.ASCII)
+# The signed 64-bit range the card-id rule accepts; a number past it is no card id.
+_MAX_ISSUE_NUMBER = 9223372036854775807
 
 
 def card_issue_number(card_id_text: object) -> int | None:
@@ -244,7 +246,7 @@ def card_issue_number(card_id_text: object) -> int | None:
     if not _ISSUE_NUMBER.fullmatch(text):
         return None
     number = int(text)
-    return number if number <= 2147483647 else None
+    return number if number <= _MAX_ISSUE_NUMBER else None
 
 
 def join_cards_to_issues(cards: list[dict], numbers) -> tuple[dict[int, list[dict]], list[dict]]:

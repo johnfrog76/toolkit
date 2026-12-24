@@ -2640,6 +2640,12 @@ class TheCardIssueJoinTable(unittest.TestCase):
             with self.subTest(id=row["id"]):
                 self.assertEqual(self.parsers.card_issue_number(row["id"]), row["number"])
 
+    def test_an_id_past_32_bits_joins_its_issue(self):
+        wide = self.TABLE["wide"]
+        cards = [{"id": i, "file": f"{i}-x.prompt.md"} for i in wide["cards"]]
+        joined, alone = self.parsers.join_cards_to_issues(cards, wide["numbers"])
+        self.assertEqual(self._shape(joined, alone), {"joined": wide["joined"], "alone": sorted(wide["alone"])})
+
     def test_the_billing_filter_drops_what_says_it_is_not_billable(self):
         kept = [c["id"] for c in self.parsers.billable_cards(self.cards)]
         self.assertEqual(kept, ["141", "143", "160", "K7M2"])

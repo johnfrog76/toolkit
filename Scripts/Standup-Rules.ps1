@@ -1478,12 +1478,12 @@ function Invoke-P20StandupJoinedFill {
     $hashesOf = @{}
     $undatedOf = @{}
 
-    $issueNumbers = @(@($Issues) | Where-Object { $null -ne $_ } | ForEach-Object { [int]$_.number })
+    $issueNumbers = @(@($Issues) | Where-Object { $null -ne $_ } | ForEach-Object { [long]$_.number })
     $join = Join-P20CardsToIssues -Cards (Get-P20StandupCardsInPlay -Cards $Cards) -Numbers $issueNumbers
     $joined = $join.Joined
     $alone = $join.Alone
     $byNumber = @{}
-    foreach ($issue in @($Issues)) { if ($null -ne $issue) { $byNumber[[int]$issue.number] = $issue } }
+    foreach ($issue in @($Issues)) { if ($null -ne $issue) { $byNumber[[long]$issue.number] = $issue } }
 
     $checks = New-Object System.Collections.ArrayList
     $links = New-Object System.Collections.ArrayList
@@ -1503,8 +1503,8 @@ function Invoke-P20StandupJoinedFill {
         }
         $path = [string]$card.path
         if (-not $path) { $path = ([string]$card.folder) + '/' + [string]$card.file }
-        [void]$links.Add([ordered]@{ number = [int]$n; id = [string]$card.id; lane = [string]$card.status; path = $path })
-        [void]$chosen.Add(@([int]$n, $card))
+        [void]$links.Add([ordered]@{ number = [long]$n; id = [string]$card.id; lane = [string]$card.status; path = $path })
+        [void]$chosen.Add(@([long]$n, $card))
         $windowed = Select-P20StandupWindowHashes -Hashes (Get-P20StandupCardHashes $card) -CommitDates $CommitDates -Since $since -AsOf $at
         $hashes = $windowed.inside
         $hashesOf['#' + $n + '|'] = $hashes
@@ -1512,7 +1512,7 @@ function Invoke-P20StandupJoinedFill {
         $begun = Test-P20StandupCardBegun -Card $card -From $fromDay -To $toDay
         $placed = $false
         foreach ($it in $issueItems) {
-            if ($null -ne $it.number -and [int]$it.number -eq [int]$n) {
+            if ($null -ne $it.number -and [long]$it.number -eq [long]$n) {
                 $placed = $true
                 $it['commits'] = $hashes.Count
                 if ($begun -and [string]$it.motion -ceq $motions[2]) { $it['motion'] = $motions[1] }
@@ -1532,7 +1532,7 @@ function Invoke-P20StandupJoinedFill {
     $starts = ConvertTo-P20StandupMap $IssueStarts
     if ($null -ne $starts) {
         foreach ($it in $issueItems) {
-            if ($null -eq $it.number -or "$($it.number)" -eq '' -or $joined.ContainsKey([int]$it.number) -or [string]$it.motion -cne $motions[2]) { continue }
+            if ($null -eq $it.number -or "$($it.number)" -eq '' -or $joined.ContainsKey([long]$it.number) -or [string]$it.motion -cne $motions[2]) { continue }
             $start = $null
             foreach ($k in @($starts.Keys)) { if ([string]$k -eq [string]$it.number) { $start = $starts[$k] } }
             if (Test-P20StandupCommitInWindow -When $start -Since $since -AsOf $at) { $it['motion'] = $motions[1] }
@@ -1557,21 +1557,21 @@ function Invoke-P20StandupJoinedFill {
     $moved = @{}
     foreach ($slot in $slots) { $moved[$slot] = New-Object System.Collections.ArrayList }
     foreach ($pair in $chosen) {
-        $num = [int]$pair[0]
+        $num = [long]$pair[0]
         $target = Get-P20StandupCardMember -Route $route -Card $pair[1] -Slots $slots
         foreach ($holder in $labelled) {
             if ($null -ne $target -and [object]::ReferenceEquals($holder, $target)) { continue }
             foreach ($slot in $slots) {
                 $items = @($holder[$slot] | Where-Object { $null -ne $_ })
-                $mine = @($items | Where-Object { $null -ne $_.number -and "$($_.number)" -ne '' -and [int]$_.number -eq $num })
+                $mine = @($items | Where-Object { $null -ne $_.number -and "$($_.number)" -ne '' -and [long]$_.number -eq $num })
                 if ($mine.Count -eq 0) { continue }
-                $holder[$slot] = [object[]]@($items | Where-Object { -not ($null -ne $_.number -and "$($_.number)" -ne '' -and [int]$_.number -eq $num) })
+                $holder[$slot] = [object[]]@($items | Where-Object { -not ($null -ne $_.number -and "$($_.number)" -ne '' -and [long]$_.number -eq $num) })
                 if ($null -ne $target) { $target[$slot] = [object[]](@($target[$slot] | Where-Object { $null -ne $_ }) + $mine) }
                 else { foreach ($it in $mine) { [void]$moved[$slot].Add($it) } }
             }
         }
         foreach ($wi in @($out.queue.walk | Where-Object { $null -ne $_ })) {
-            if ($null -ne $wi.number -and "$($wi.number)" -ne '' -and [int]$wi.number -eq $num) {
+            if ($null -ne $wi.number -and "$($wi.number)" -ne '' -and [long]$wi.number -eq $num) {
                 if ($null -ne $target) { $wi['worker'] = [string]$target.name } else { $wi['worker'] = $name }
             }
         }
