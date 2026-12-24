@@ -942,6 +942,38 @@ class TheMoveDesignVerb(unittest.TestCase):
         self.assertIn(f"{OUTCOME} Shipped 2026-11-20\n", text)
         self.assertRegex(text, r" Shipped: shipped as written\.")
 
+    def _bare_outcome_is_filled_in_place(self, rel: str, eol: str, args: str):
+        path = self.repo / rel
+        base = self.read(path).replace("\r\n", "\n").rstrip("\n")
+        self.write(path, (base + f"\n{OUTCOME}\nshipped\n").replace("\n", eol))
+        _git(self.repo, "add", "-A")
+        _git(self.repo, "commit", "-q", "-m", "bare")
+        out = self.move(args)
+        self.assertIn("X=0", out)
+        raw = (self.repo / "design/archive" / Path(rel).name).read_bytes().decode("utf-8")
+        self.assertEqual(raw.count(OUTCOME), 1, raw)
+        self.assertIn(f"{OUTCOME} shipped{eol}shipped{eol}", raw)
+        if eol == "\r\n":
+            self.assertNotIn("\n", raw.replace("\r\n", ""), "a bare LF line in a CRLF note")
+
+    def test_a_bare_outcome_line_is_filled_in_place_and_the_next_line_kept(self):
+        self._bare_outcome_is_filled_in_place("design/board-ideas.md", "\n", "board-ideas -To Archive")
+
+    def test_a_bare_outcome_line_in_a_crlf_note_keeps_its_line_ending(self):
+        self._bare_outcome_is_filled_in_place("design/a-second-room.md", "\r\n", "a-second-room -To Archive")
+
+    def test_a_bare_docs_line_is_filled_in_place_and_the_next_line_kept(self):
+        self.write(
+            self.repo / "spec/the-pair.spec.md",
+            self.PAIR_SPEC.replace("Contract.", f"{DOCS}\nSome prose.\n\nContract."),
+        )
+        self.commit(self.repo)
+        out = self.move("cccccccc -To Complete -Doc docs/board.md")
+        self.assertIn("X=0", out)
+        spec = self.read(self.repo / "spec/archive/the-pair.spec.md")
+        self.assertEqual(spec.count(DOCS), 1, spec)
+        self.assertIn(f"{DOCS} docs/board.md\nSome prose.\n", spec)
+
     def test_dropping_a_spec_refuses_an_outcome_either_file_already_contradicts(self):
         self.with_outcome("spec/the-pair.spec.md", "shipped")
         sentence = f"spec/the-pair.spec.md already says `{OUTCOME} shipped`, and this move would stamp dropped."

@@ -418,10 +418,22 @@ function Add-P20JourneyLine {
     Write-CardText -Path $Path -Content ($lines -join "`n")
 }
 
+function Set-P20BareTokenValue {
+    # An empty token line reads as absent, so the move fills THAT line in place:
+    # `<token>` becomes `<token> <value>`, the line ending and every other line
+    # untouched. Returns the new text, or $null when no line carries the bare token.
+    param([string]$Content, [string]$Token, [string]$Value)
+    $m = [regex]::Match($Content, '(?m)^' + [regex]::Escape($Token) + '[ \t]*(?=\r?$)')
+    if (-not $m.Success) { return $null }
+    return $Content.Substring(0, $m.Index) + "$Token $Value" + $Content.Substring($m.Index + $m.Length)
+}
+
 function Add-P20OutcomeLine {
     param([string]$Path, [string]$Word)
     $content = [System.IO.File]::ReadAllText($Path)
-    if ($content -match ('(?m)^' + [regex]::Escape($outcomeStamp))) { return }
+    if ((Get-P20StampValue -Text $content -Stamp $outcomeStamp) -ne '') { return }
+    $filled = Set-P20BareTokenValue -Content $content -Token $outcomeStamp -Value $Word
+    if ($null -ne $filled) { Write-CardText -Path $Path -Content $filled; return }
     $eol = "`n"
     if ($content -match "`r`n") { $eol = "`r`n" }
     if ($content -and -not $content.EndsWith("`n")) { $content += $eol }
@@ -439,7 +451,7 @@ function Test-P20OutcomeAgrees {
     param([string]$FileRel, [string]$Word)
     $text = [System.IO.File]::ReadAllText((& $full $FileRel)) -replace "`r`n", "`n"
     $value = Get-P20StampValue -Text $text -Stamp $outcomeStamp
-    if ($value -eq '' -and $text -notmatch ('(?m)^' + [regex]::Escape($outcomeStamp))) { return }
+    if ($value -eq '') { return }
     $first = ($value -split '\s+')[0].TrimEnd('.', ',', ':', ';')
     if ($first -ieq $Word) { return }
     Write-CliError -Message "$FileRel already says ``$outcomeStamp $value``, and this move would stamp $Word." `
@@ -451,8 +463,8 @@ function Test-P20DocsAgree {
     # The spec's `> Docs:` path against -Doc, after separators are normalised.
     param([string]$FileRel, [string]$DocRel)
     $text = [System.IO.File]::ReadAllText((& $full $FileRel)) -replace "`r`n", "`n"
-    if ($text -notmatch ('(?m)^' + [regex]::Escape($docsLine))) { return }
-    $value = Get-P20StampValue -Text $text -Stamp $docsLine
+    $value = Get-P20DocsValue -Text $text
+    if ($value -eq '') { return }
     $have = ((& $rel $value).TrimStart('/'))
     if ($have.StartsWith('./')) { $have = $have.Substring(2) }
     if ($have -ceq $DocRel) { return }
@@ -469,7 +481,9 @@ function Add-P20DocsLine {
     # title rule it reads; the file keeps its endings through Write-CardText.
     param([string]$Path, [string]$DocPath)
     $current = [System.IO.File]::ReadAllText($Path)
-    if (($current -replace "`r`n", "`n") -match ('(?m)^' + [regex]::Escape($docsLine))) { return }
+    if ((Get-P20DocsValue -Text ($current -replace "`r`n", "`n")) -ne '') { return }
+    $filled = Set-P20BareTokenValue -Content $current -Token $docsLine -Value $DocPath
+    if ($null -ne $filled) { Write-CardText -Path $Path -Content $filled; return }
     Write-CardText -Path $Path -Content (Add-P20DocsLineText -Text $current -DocsLine "$docsLine $DocPath")
 }
 
@@ -772,7 +786,7 @@ switch ($To) {
             # Nothing is asked of -Doc, and the spec is not touched.
             $specText = [System.IO.File]::ReadAllText((& $full $spec.Path)) -replace "`r`n", "`n"
             if (-not [string]::IsNullOrWhiteSpace($Doc)) {
-                if ($specText -notmatch ('(?m)^' + [regex]::Escape($docsLine))) {
+                if ((Get-P20DocsValue -Text $specText) -eq '') {
                     Write-CliError -Message "$($spec.Path) is already archived and names no document, so -Doc has nowhere to go." `
                         -Hint "${prefix}MoveDesign $Name -To Complete, with no -Doc, moves the note after its spec."
                     exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
