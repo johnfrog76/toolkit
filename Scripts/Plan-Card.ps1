@@ -266,6 +266,18 @@ function Get-OrderPath {
     return @{ Slug = $slug; Key = [string]$found.Key; Path = $path; Exists = $found.Exists; Other = $found.Other; OtherKey = $found.OtherKey }
 }
 
+function Assert-OrderHasHeading {
+    # A file at the release's slug with no '# ' heading is taken, and no reader would find the
+    # order in it: refuse, naming it, before anything is written.
+    param([string]$Title)
+    $o = Get-OrderPath $Title
+    if ($o.OtherKey -and -not $o.Other) {
+        Write-CliError -Message "$($o.OtherKey) has no '# ' heading, so it is not read as the order of '$Title'." `
+            -Hint "A release's order file is matched by its heading. Add '# $Title' to that file, or move it aside, then plan the card again."
+        exit 2  # stated refusal
+    }
+}
+
 function Update-Order {
     # The one write of a milestone's order: Add, Remove or Move the card's id.
     # Returns $true when the file changed. An unchanged file is not written.
@@ -330,11 +342,17 @@ if ($keepsOrder -and $cardId) {
                 -Hint "Two release titles slug to the same file. Rename one release, on its cards and in that file's heading."
             exit 2  # stated refusal
         }
-        if ($o.OtherKey) {
-            Write-CliError -Message "$($o.OtherKey) has no '# ' heading, so it is not the order of '$Milestone'." `
-                -Hint "A release's order file is matched by its heading. Add '# $Milestone' to that file, or move it aside, then plan the card again."
-            exit 2  # stated refusal
-        }
+        Assert-OrderHasHeading $Milestone
+    }
+    # Every mode that would touch an order file refuses on a headingless one, before any write:
+    # the release the card leaves, and the one a rank moves it in.
+    if ($state.Milestone -and ($Remove -or $Milestone) -and (-not $Remove -or $which -ne 'Sprint') -and ($Milestone -cne $state.Milestone) `
+            -and -not ($Milestone -and (Test-P20OrderMember -Line $Milestone -Title $state.Milestone))) {
+        Assert-OrderHasHeading $state.Milestone
+    }
+    if ($Rank) {
+        $rankTitle = if ($Milestone) { $Milestone } else { $state.Milestone }
+        if ($rankTitle) { Assert-OrderHasHeading $rankTitle }
     }
     if ($Rank -and -not $Milestone -and -not $state.Milestone) {
         Write-CliError -Message "$label carries no release, so it is in no order to rank." `

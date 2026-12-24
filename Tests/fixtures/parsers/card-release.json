@@ -440,6 +440,21 @@
       "exists": true,
       "other": "",
       "otherKey": ""
+    },
+    {
+      "name": "a headingless file at the slug that starts with a byte-order mark: still no heading, not this title's, and named",
+      "title": "M2",
+      "files": {
+        "releases/m2.md": [
+          "﻿- K7M2",
+          "- Q4R9",
+          ""
+        ]
+      },
+      "key": "releases/m2.md",
+      "exists": false,
+      "other": "",
+      "otherKey": "releases/m2.md"
     }
   ],
   "plan": [
