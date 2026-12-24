@@ -667,7 +667,10 @@ run in progress, since only its newest head matters, and a scheduled run keeps i
 
 A run cancelled because a newer run replaced it reports its `Verify` as skipped, not failed: the `verify` job runs
 on `!cancelled()`, so the checks list carries the replacement's answer alone. A job that fails, times out or is
-cancelled inside a run that was not itself cancelled still fails `Verify`.
+cancelled inside a run that was not itself cancelled still fails `Verify`. A skipped `Verify` is therefore
+**no result, never a pass**: `Verify` is not a required check on `main`, and the person who merges reads the
+newest run's `Verify`. A pull request whose only `Verify` is skipped -- a run cancelled by hand, with nothing
+replacing it -- has not been tested, and gets a fresh run before it merges.
 
 **The landing page's deploy.** `.github/workflows/pages.yml` is a second workflow, run on every push to
 `main` and from the Actions tab's button. One job builds the page (`npm ci`, then `npm run build:landing` in `web/`)
