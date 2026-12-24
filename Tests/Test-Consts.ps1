@@ -242,7 +242,7 @@ $expected = [ordered]@{
     'design.states'           = 'Design,Spec,Complete,Archived'
     'design.outcomes'         = 'shipped,dropped'
     'design.docsLine'         = '> Docs:'
-    'design.docsRegex'        = '(?m)^>\s*Docs:\s*(\S.*?)\s*$'
+    'design.docsRegex'        = '(?m)^>[ \t]*Docs:[ \t]*(\S[^\r\n]*?)[ \t]*\r?$'
     'design.cardLineRegex'    = '(?m)^>[ \t]*(Design|Spec):[ \t]*(?:\[([^\]\r\n]*)\]\(([^)\r\n]*)\))?[ \t]*([^\r\n]*?)[ \t]*\r?$'
     # Solitaire Agile's Ritual Engine: the standup the CLI's Standup and
     # the agent's GET /api/ritual/standup both render, word for word. text is a

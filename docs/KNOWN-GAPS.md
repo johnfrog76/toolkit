@@ -277,15 +277,13 @@ archived, the row names the card and says `(done)`, with no link: the card page 
 
 **Issue:** [#376](https://github.com/johnfrog76/toolkit/issues/376)
 
-### An archived training leaves its quarter's count
+### The quarter line has no history
 
-**What you see:** The quarter line adds up the trainings in `growth/current/` only. A training moved to `growth/archive/`,
-which is what *Archive* in the web UI and `NewGrowth -Close` do, stops counting toward the quarter it was
-dated in. The line shows the current quarter only, with no history of earlier ones.
+**What you see:** The quarter line shows the current quarter only, with no history of the last four quarters.
 
 **Where you meet it:** [Growth](modules/growth.md#known-gaps), "Known gaps"
 
-**Issue:** [#377](https://github.com/johnfrog76/toolkit/issues/377)
+**Issue:** [#705](https://github.com/johnfrog76/toolkit/issues/705)
 
 ### An agenda line becomes a card from the terminal only
 

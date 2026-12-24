@@ -1,5 +1,5 @@
 {
-  "_": "ONE table for the design lifecycle's state rule (docs/hub/design.md, \"State -- derived, never stored\"), read by both readers of it: Scripts/Read-DesignTree.ps1 Resolve-P20DesignState (tkTestToolkit -Design) and agent/ado/design.py design_state() (Tests/test_design.py). The unit is the design: one id, a note and at most one spec. `note` and `spec` say where each file is -- live (design/ or spec/), archive (design/archive/ or spec/archive/), or null for none -- and noteLines / specLines are footer lines the file carries. expected is the state, the outcome a note archived without a spec may carry (null otherwise), whether the two files disagree about where the design is (mismatch -- the spec's folder wins and the row says so), and the Closed date, a fact about a design that has REACHED an archive state: the spec's for Complete, the note's for Archived, '' for Design and Spec (a note archived before its spec is still a Spec). If the two halves ever disagree about a row, one of them is wrong.",
+  "_": "ONE table for the design lifecycle's state rule (docs/hub/design.md, \"State -- derived, never stored\"), read by both readers of it: Scripts/Read-DesignTree.ps1 Resolve-P20DesignState (tkTestToolkit -Design) and agent/ado/design.py design_state() (Tests/test_design.py). The unit is the design: one id, a note and at most one spec. `note` and `spec` say where each file is -- live (design/ or spec/), archive (design/archive/ or spec/archive/), or null for none -- and noteLines / specLines are footer lines the file carries. expected is the state, the outcome a note archived without a spec may carry (null otherwise), whether the two files disagree about where the design is (mismatch -- the spec's folder wins and the row says so), and the Closed date, a fact about a design that has REACHED an archive state: the spec's for Complete, the note's for Archived, '' for Design and Spec (a note archived before its spec is still a Spec). A row may set crlf, which joins its lines with CRLF in both suites, and may carry docs in expected, the path a spec's `> Docs:` line reads as (checked only where the row says). A token's value is the rest of its own line: a bare token, or one with only white space after it, reads as no value whatever the next line says. If the two halves ever disagree about a row, one of them is wrong.",
   "rows": [
     {
       "name": "a note alone",
@@ -76,6 +76,70 @@
       "note": "archive", "spec": null,
       "noteLines": ["**Closed:** 2026-11-20", "**Outcome:** maybe"], "specLines": [],
       "expected": { "state": "Archived", "outcome": null, "mismatch": false, "closed": "2026-11-20" }
+    },
+    {
+      "name": "a bare Outcome line takes nothing from the line below it",
+      "note": "archive", "spec": null,
+      "noteLines": ["**Closed:** 2026-11-20", "**Outcome:**", "shipped"], "specLines": [],
+      "expected": { "state": "Archived", "outcome": null, "mismatch": false, "closed": "2026-11-20" }
+    },
+    {
+      "name": "a bare Outcome line, Windows line endings",
+      "crlf": true,
+      "note": "archive", "spec": null,
+      "noteLines": ["**Closed:** 2026-11-20", "**Outcome:**", "shipped"], "specLines": [],
+      "expected": { "state": "Archived", "outcome": null, "mismatch": false, "closed": "2026-11-20" }
+    },
+    {
+      "name": "an Outcome line with only spaces and a tab after it is bare too",
+      "note": "archive", "spec": null,
+      "noteLines": ["**Closed:** 2026-11-20", "**Outcome:**  \t ", "shipped"], "specLines": [],
+      "expected": { "state": "Archived", "outcome": null, "mismatch": false, "closed": "2026-11-20" }
+    },
+    {
+      "name": "an Outcome word on its own line reads, Windows line endings",
+      "crlf": true,
+      "note": "archive", "spec": null,
+      "noteLines": ["**Closed:** 2026-11-20", "**Outcome:** shipped"], "specLines": [],
+      "expected": { "state": "Archived", "outcome": "shipped", "mismatch": false, "closed": "2026-11-20" }
+    },
+    {
+      "name": "a bare Closed line takes nothing from the line below it",
+      "note": "archive", "spec": null,
+      "noteLines": ["**Closed:**", "2026-11-20"], "specLines": [],
+      "expected": { "state": "Archived", "outcome": null, "mismatch": false, "closed": "" }
+    },
+    {
+      "name": "an empty Docs line takes nothing from the prose below it",
+      "note": null, "spec": "archive", "noteLines": [],
+      "specLines": ["> Docs:", "Some prose that is not a path.", "**Closed:** 2026-11-20"],
+      "expected": { "state": "Complete", "outcome": null, "mismatch": false, "closed": "2026-11-20", "docs": "" }
+    },
+    {
+      "name": "an empty Docs line, Windows line endings",
+      "crlf": true,
+      "note": null, "spec": "archive", "noteLines": [],
+      "specLines": ["> Docs:", "Some prose that is not a path.", "**Closed:** 2026-11-20"],
+      "expected": { "state": "Complete", "outcome": null, "mismatch": false, "closed": "2026-11-20", "docs": "" }
+    },
+    {
+      "name": "a Docs line with only spaces after it is empty too",
+      "note": null, "spec": "archive", "noteLines": [],
+      "specLines": ["> Docs:   ", "Some prose that is not a path.", "**Closed:** 2026-11-20"],
+      "expected": { "state": "Complete", "outcome": null, "mismatch": false, "closed": "2026-11-20", "docs": "" }
+    },
+    {
+      "name": "a Docs line names its path, Windows line endings",
+      "crlf": true,
+      "note": null, "spec": "archive", "noteLines": [],
+      "specLines": ["> Docs: docs/hub/built.md", "**Closed:** 2026-11-20"],
+      "expected": { "state": "Complete", "outcome": null, "mismatch": false, "closed": "2026-11-20", "docs": "docs/hub/built.md" }
+    },
+    {
+      "name": "a Docs path followed by a non-breaking space is trimmed of it",
+      "note": null, "spec": "archive", "noteLines": [],
+      "specLines": ["> Docs: docs/a.md\u00a0", "**Closed:** 2026-11-20"],
+      "expected": { "state": "Complete", "outcome": null, "mismatch": false, "closed": "2026-11-20", "docs": "docs/a.md" }
     }
   ]
 }
