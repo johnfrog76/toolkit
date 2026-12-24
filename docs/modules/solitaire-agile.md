@@ -3089,7 +3089,7 @@ and the response gains `spoken` beside `work`, which the played view reads when 
 
 What the model is given, per sentence (`dress_facts`): an `id`, the worker's name, the slot, the prose
 sentence (`floor`), the group's `name`, `count` and `refs`, each ref's title, and `kinds` -- how many of
-the group's items are bugs or features: an issue is of a kind when it carries the kind's label, a card when
+the group's items are bugs or features: an issue is of a kind when it carries the kind's label (matched ignoring case), a card when
 its type is the kind's type (`Config/ceremonies.json` `standup.kinds`: `bug`/`Bug` is bugs,
 `enhancement`/`Feature` is features). Its vocabulary is the `verbs` family of
 `Config/standup-vocabulary.json` ("wired up", "plumbing for", "smashed", "landed", "chased",
