@@ -603,6 +603,7 @@ try {
         $r = & $migRun 'tk' ([ordered]@{ tkWork = [ordered]@{ path = '/old'; display = $false; description = 'kept' } }) "-Set aliases.Work.path='$migFolder'"
         Assert-Contains 'migration 1: exit 0' $r.Out 'exit=0'
         Assert-Contains 'migration 1: the line is printed' $r.Out 'Renamed aliases.tkWork to aliases.Work.'
+        Assert-True 'migration 1: the line carries the same two-space indent as the summary lines' ($r.Out -match '(?m)^  Renamed aliases\.tkWork to aliases\.Work\.\r?$') $r.Out
         Assert-Equal 'migration 1: only the bare key is left' 'Work' (& $names $r.Aliases)
         Assert-Equal 'migration 1: the path is the new one' $migFolder $r.Aliases.Work.path
         Assert-Equal 'migration 1: display is carried over' $false $r.Aliases.Work.display

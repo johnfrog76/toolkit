@@ -674,10 +674,24 @@ try {
     foreach ($item in @('Prompt20Toolkit', 'Scripts', 'Config', 'utilities.psm1', 'config.default.json', 'consts.json')) {
         Copy-Item -LiteralPath (Join-Path $pkgRoot $item) -Destination $rtDir -Recurse
     }
-    $rtLocal = [ordered]@{ promptsRoot = (Join-Path $rtDir 'hub'); features = [ordered]@{ growth = $true; communication = $true; organize = $true; solitaireAgile = $true; deck = $true; lounge = $true } }
-    [System.IO.File]::WriteAllText((Join-Path $rtDir 'config.local.json'), ($rtLocal | ConvertTo-Json -Depth 5))
-    $rtCmd = "`$env:PSModulePath = '$rtDir'; Import-Module '$rtDir/Prompt20Toolkit/Prompt20Toolkit.psd1' -Force 3>`$null; `$m = Get-Module utilities; & `$m { Get-ChildItem Function:\ | ForEach-Object { `$_.ScriptBlock.File } | Where-Object { `$_ } | Sort-Object -Unique | ForEach-Object { 'LOADED ' + `$_ } }"
-    $rtOut = @(Invoke-P20TestHost -Command $rtCmd -NonInteractive | ForEach-Object { [string]$_ })
+    # Two imports, their files united. Team Agile loads only where the active Space
+    # answers `agents`, which a GitHub address allows, so the second pass has one such
+    # Space in the scratch hub, made the active one; the first has no Space at all.
+    $rtSpace = [ordered]@{ slug = 'loadcheck'; name = 'Load check'; status = 'local'; org = 'https://github.com/example/loadcheck'; promptsFolder = 'loadcheck'; howIWork = 'agents' }
+    New-Item -ItemType Directory -Path (Join-Path $rtDir 'hub/loadcheck') -Force | Out-Null
+    $rtOut = @()
+    foreach ($withSpace in @($false, $true)) {
+        $rtLocal = [ordered]@{ promptsRoot = (Join-Path $rtDir 'hub'); features = [ordered]@{ growth = $true; communication = $true; organize = $true; solitaireAgile = $true; deck = $true; lounge = $true } }
+        $hubJsonPath = Join-Path $rtDir 'hub/hub.json'
+        if ($withSpace) {
+            $rtLocal.activeSpace = 'loadcheck'
+            [System.IO.File]::WriteAllText($hubJsonPath, ([ordered]@{ hub = 1; spaces = @($rtSpace) } | ConvertTo-Json -Depth 5))
+        }
+        elseif (Test-Path -LiteralPath $hubJsonPath) { Remove-Item -LiteralPath $hubJsonPath -Force }
+        [System.IO.File]::WriteAllText((Join-Path $rtDir 'config.local.json'), ($rtLocal | ConvertTo-Json -Depth 5))
+        $rtCmd = "Remove-Item Env:PROMPTS_ROOT, Env:P20_ACTIVE_SPACE -ErrorAction SilentlyContinue; `$env:PSModulePath = '$rtDir'; Import-Module '$rtDir/Prompt20Toolkit/Prompt20Toolkit.psd1' -Force 3>`$null; `$m = Get-Module utilities; & `$m { Get-ChildItem Function:\ | ForEach-Object { `$_.ScriptBlock.File } | Where-Object { `$_ } | Sort-Object -Unique | ForEach-Object { 'LOADED ' + `$_ } }"
+        $rtOut += @(Invoke-P20TestHost -Command $rtCmd -NonInteractive | ForEach-Object { [string]$_ })
+    }
     $rtRoot = (Resolve-Path -LiteralPath $rtDir).Path
     foreach ($line in $rtOut) {
         if ($line -notlike 'LOADED *') { continue }
@@ -750,13 +764,13 @@ foreach ($f in (Get-ChildItem -LiteralPath (Join-Path $pkgRoot 'Scripts') -Filte
     $r = & $scanScriptReads $f.FullName "Scripts/$($f.Name)"
     $allHits += $r.Hits; $allFns += $r.Functions
 }
-Write-Host "  (info) every Scripts/*.ps1 function: $($allHits.Count) script-scope reads in $allFns functions of the folder; the loaded files: $($dotHits.Count)" -ForegroundColor DarkGray
+Write-Host "  (info) every Scripts/*.ps1 function: $($allHits.Count) script-scope reads in $allFns functions of the folder; the loaded files: $($loadedFiles.Count) files, $dotFns functions, $($dotHits.Count) reads" -ForegroundColor DarkGray
 $dotDetail = "found $($dotHits.Count) in $dotFns functions of $($loadedFiles.Count) loaded files"
 if ($dotHits.Count -gt 0) {
     $dotDetail = "$dotDetail -- a function reached from a launched script reads a `$script: name in that script's scope, which is `$null. Return a literal from the function body, or close over a container (AGENTS.md): " + (($dotHits | Select-Object -First 8) -join '; ')
 }
 Assert-True "Clause 10: no `$script: read inside a function of a file the module loads" ($dotHits.Count -eq 0) $dotDetail
-Assert-True "Clause 10: the walk saw every Scripts file that defines a module function, and the module command files" (($loadedFiles.Count -ge 24) -and (@($loadedFiles | Where-Object { $_ -like 'Config/*.commands.ps1' }).Count -ge 3) -and ($dotFns -ge 100)) "saw $dotFns functions in $($loadedFiles.Count) files"
+Assert-True "Clause 10: the walk saw every Scripts file that defines a module function, and the module command files" (($loadedFiles.Count -ge 24) -and (@($loadedFiles | Where-Object { $_ -like 'Config/*.commands.ps1' }).Count -ge @(Get-ChildItem -LiteralPath (Join-Path $pkgRoot 'Config') -Filter '*.commands.ps1' -File).Count) -and ($dotFns -ge 100)) "saw $dotFns functions in $($loadedFiles.Count) files"
 $staleAllow = @()
 foreach ($leaf in $scopeReadAllow.Keys) { foreach ($vn in $scopeReadAllow[$leaf].Keys) { if ($dotAllowed -notcontains "$leaf/$vn") { $staleAllow += "$leaf/$vn" } } }
 $allowCount = ($scopeReadAllow.Values | ForEach-Object { $_.Count } | Measure-Object -Sum).Sum
