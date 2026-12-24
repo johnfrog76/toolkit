@@ -1516,18 +1516,29 @@ $crashDir = Join-Path ([System.IO.Path]::GetTempPath()) ('p20-crash-' + [guid]::
 New-Item -ItemType Directory -Path $crashDir -Force | Out-Null
 $crashProbe = Join-Path $crashDir 'crash-probe.ps1'
 Set-Content -LiteralPath $crashProbe -Value 'exit 139' -Encoding UTF8
-# The crashing child runs inside a sub-run, so its failure line is captured and
-# the suite's own output carries no FAIL line.
-$subCmd = ". '$((Join-Path $scriptDir 'Get-TestHost.ps1') -replace "'", "''")'; `$null = Invoke-P20TestHost -File '$($crashProbe -replace "'", "''")'; exit `$LASTEXITCODE"
-$subRun = & (Get-P20TestHost) -NoProfile -EncodedCommand ([Convert]::ToBase64String([System.Text.Encoding]::Unicode.GetBytes($subCmd))) 2>&1
-$subCode = $LASTEXITCODE
-Assert-True 'Invoke-P20TestHost keeps the failing code of a crashed child' ($subCode -eq 139)
-$subText = ($subRun | ForEach-Object { [string]$_ }) -join "`n"
-Assert-True 'the helper prints the runtime crash line, with the code, for a crashed child' ($subText -match [regex]::Escape('runtime crash (exit 139/134)') -and $subText -match 'exited 139 ')
+# A sub-run is a script file run with -File, so its output is captured whole and
+# the suite's own console carries no crash line. -EncodedCommand with a redirected
+# stderr would replay Write-Host to this console as an information record.
+function Invoke-CrashSubRun {
+    param([string]$ChildScript)
+    $ErrorActionPreference = 'Continue'
+    $helper = (Join-Path $scriptDir 'Get-TestHost.ps1') -replace "'", "''"
+    $sub = Join-Path $crashDir ('sub-' + [guid]::NewGuid().ToString('N').Substring(0, 8) + '.ps1')
+    $childEsc = $ChildScript -replace "'", "''"
+    Set-Content -LiteralPath $sub -Encoding UTF8 -Value @(". '$helper'", "`$null = Invoke-P20TestHost -File '$childEsc'", "exit `$LASTEXITCODE")
+    try {
+        $text = (& (Get-P20TestHost) -NoProfile -File $sub *>&1 | ForEach-Object { [string]$_ }) -join "`n"
+        return [pscustomobject]@{ Code = $LASTEXITCODE; Text = $text }
+    }
+    finally { Remove-Item -LiteralPath $sub -Force -ErrorAction SilentlyContinue }
+}
+$crashSub = Invoke-CrashSubRun -ChildScript $crashProbe
+Assert-True 'Invoke-P20TestHost keeps the failing code of a crashed child' ($crashSub.Code -eq 139)
+Assert-True 'the helper prints the runtime crash line, with the code, for a crashed child' ($crashSub.Text -match [regex]::Escape('runtime crash (exit 139/134)') -and $crashSub.Text -match 'exited 139 ')
 $plainProbe = Join-Path $crashDir 'plain-probe.ps1'
 Set-Content -LiteralPath $plainProbe -Value 'exit 2' -Encoding UTF8
-$null = Invoke-P20TestHost -File $plainProbe
-Assert-True 'a plain exit 2 keeps its code and is not called a crash' ($LASTEXITCODE -eq 2 -and (Get-P20RuntimeCrashMessage -ExitCode $LASTEXITCODE) -eq '')
+$plainSub = Invoke-CrashSubRun -ChildScript $plainProbe
+Assert-True 'a plain exit 2 sub-run keeps its code and prints no crash line, information stream included' ($plainSub.Code -eq 2 -and $plainSub.Text -notmatch 'runtime crash')
 Remove-Item -LiteralPath $crashDir -Recurse -Force -ErrorAction SilentlyContinue
 
 Write-Host ""

@@ -650,6 +650,15 @@ Write-Host "  Results: 1/1 passed"
         (($v.Status -eq 'FAIL') -and ($v.Failed -eq 1) -and ($v.Passed -eq 0)) "got $($v.Status) $($v.Passed)/$($v.Passed + $v.Failed)"
     Assert-True 'and says why: no Results line -- the suite threw?' `
         ($v.Detail -like 'no Results line -- the suite threw?*') $v.Detail
+
+    $v = Get-P20SuiteVerdict -Output 'no summary' -ExitCode 139
+    Assert-True 'a suite process that exits 139 is named a runtime crash, with its code' `
+        ($v.Status -eq 'FAIL' -and $v.Detail -like 'no Results line*runtime crash (exit 139/134)*exited 139 *') $v.Detail
+    $v = Get-P20SuiteVerdict -Output '  Results: 3/4 passed' -ExitCode 134
+    Assert-True 'and so is one that printed its Results line first (134)' `
+        ($v.Status -eq 'FAIL' -and $v.Failed -eq 1 -and $v.Detail -like 'exit code 134*runtime crash (exit 139/134)*') $v.Detail
+    $v = Get-P20SuiteVerdict -Output 'no summary' -ExitCode 2
+    Assert-True 'any other code keeps the old detail' ($v.Detail -eq 'no Results line -- the suite threw? (exit 2)') $v.Detail
 }
 catch {
     Assert-True 'the cases ran to the end without a terminating error' $false $_.Exception.Message

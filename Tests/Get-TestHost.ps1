@@ -99,11 +99,11 @@ function Get-P20RuntimeCrashMessage {
 }
 
 function Write-P20RuntimeCrash {
-    # Prints the failure line for a classified code and returns the message,
+    # Prints the crash line (not a FAIL line: it is not counted) for a classified code and returns the message,
     # or returns '' and prints nothing for any other code.
     param([object]$ExitCode)
     $msg = Get-P20RuntimeCrashMessage -ExitCode $ExitCode
-    if ($msg) { Write-Host "  FAIL  $msg" -ForegroundColor Red }
+    if ($msg) { Write-Host "  CRASH $msg" -ForegroundColor Red }
     return $msg
 }
 

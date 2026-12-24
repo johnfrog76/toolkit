@@ -591,7 +591,7 @@ which one it is in, and typed with a decoy `pwsh` first on the `PATH` it still r
 `pwsh` at a low rate (exit 139, a null dereference in the JIT, or 134, an abort); run alone it does not happen.
 The shared helpers in `Tests/Get-TestHost.ps1` report either code with a failure line that says
 `runtime crash (exit 139/134)` and the actual code, so it reads as an environment failure and not as a verb
-returning the wrong code. The row still fails: nothing is retried and nothing is hidden.
+returning the wrong code. The child's exit code is kept, so a row that checks it fails, and a row that checks only the output relies on its own assertions; nothing is retried and nothing is hidden. The line starts `CRASH`, not `FAIL`, so a `FAIL` line is still only a counted failure. A whole suite that dies this way carries the same text in its recorded detail.
 
 **Every suite calls git through `Invoke-P20TestGit`** (`Tests/Get-TestHost.ps1`). A suite builds its fixture
 repositories with git, and on Windows git warns on stderr about line endings; under Windows PowerShell 5.1 a raw
