@@ -1362,6 +1362,25 @@ try {
         @{ name = 'a straight history: the later release holds the earlier commits'; commits = 'a', 'b', 'c'; branches = @(); mainAfter = @()
            tags = @(@('v1.0.0', 'a'), @('v1.1.0', 'b'), @('v1.2.0', 'c'))
            cards = @(@('a', 'b', 'c', 'v1.2.0', '', 'shipped'), @('a', 'c', 'v1.2.0', '', 'shipped')) },
+        @{ name = 'the fix a squash bullet (Land) and the backport a plain bullet (ThreadHash)'; commits = 'a'; branches = @(, @('a', 'f')); mainAfter = @('m1')
+           tags = @(@('v1.9.0', 'a'), @('v1.9.1', 'f'), @('v2.0.0', 'm1'))
+           cards = @(@('s:m1', 'f', 'v2.0.0', 'v1.9.1', 'shipped'), @('m1', 's:f', 'v1.9.1', 'v2.0.0', 'shipped'), @('s:m1', 's:f', 'v2.0.0', 'v1.9.1', 'shipped'),
+                     @('s:m1', 'm1', 'v2.0.0', '', 'shipped'), @('s:m1', 'u', 'v2.0.0', '', 'shipped')) },
+        @{ name = 'a plain bullet in no release beside a squash bullet that shipped'; commits = 'a'; branches = @(, @('a', 'f')); mainAfter = @('m1', 'u')
+           tags = @(@('v1.9.0', 'a'), @('v1.9.1', 'f'), @('v2.0.0', 'm1'))
+           cards = @(@('s:m1', 'u', 'v2.0.0', '', 'shipped'), @('s:m1', 'f', 'u', 'v2.0.0', 'v1.9.1', 'shipped')) },
+        @{ name = 'the backport release tag annotated'; commits = 'a'; branches = @(, @('a', 'f')); mainAfter = @('m1')
+           tags = @(@('v1.9.0', 'a'), @('v1.9.1', 'f', 'note'), @('v2.0.0', 'm1', 'note'))
+           cards = @(, @('m1', 'f', 'v2.0.0', 'v1.9.1', 'shipped')) },
+        @{ name = 'two tags on the backport commit: the lower version first holds it'; commits = 'a'; branches = @(, @('a', 'f')); mainAfter = @('m1')
+           tags = @(@('v1.9.0', 'a'), @('v1.9.2', 'f'), @('v1.9.1', 'f'), @('v2.0.0', 'm1'))
+           cards = @(, @('m1', 'f', 'v2.0.0', 'v1.9.1', 'shipped')) },
+        @{ name = 'a commit the main release holds only through a merge''s second parent'; commits = 'a'; branches = @(@('a', 'x'), @('x', 'f')); mainAfter = @('m0'); merge = @('maint1', 'mg')
+           tags = @(@('v1.9.0', 'a'), @('v1.9.1', 'f'), @('v2.0.0', 'mg'))
+           cards = @(@('x', 'mg', 'v2.0.0', '', 'shipped'), @('f', 'mg', 'v2.0.0', 'v1.9.1', 'shipped'), @('x', 'f', 'v1.9.1', '', 'shipped')) },
+        @{ name = 'many commits asked of one pair of releases: git is asked once for the pair'; commits = 'a', 'x'; branches = @(, @('x', 'g1','g2','g3','g4','g5','g6','g7','g8','g9','g10')); mainAfter = @('m1')
+           tags = @(@('v1.9.0', 'a'), @('v1.9.1', 'g10'), @('v2.0.0', 'm1'))
+           cards = @(@('m1', 'g1', 'v2.0.0', 'v1.9.1', 'shipped'), @('m1', 'g2', 'v2.0.0', 'v1.9.1', 'shipped'), @('m1', 'g3', 'v2.0.0', 'v1.9.1', 'shipped'), @('m1', 'g4', 'v2.0.0', 'v1.9.1', 'shipped'), @('m1', 'g5', 'v2.0.0', 'v1.9.1', 'shipped'), @('m1', 'g6', 'v2.0.0', 'v1.9.1', 'shipped'), @('m1', 'g7', 'v2.0.0', 'v1.9.1', 'shipped'), @('m1', 'g8', 'v2.0.0', 'v1.9.1', 'shipped'), @('m1', 'g9', 'v2.0.0', 'v1.9.1', 'shipped'), @('m1', 'g10', 'v2.0.0', 'v1.9.1', 'shipped'), @('x', 'm1', 'v2.0.0', '', 'shipped'), @('x', 'g10', 'v1.9.1', '', 'shipped')) },
         @{ name = 'a patch branch shorter than the line it left, its commit and the line''s'; commits = 'a', 'x'; branches = @(, @('x', 'f1')); mainAfter = @('m1')
            tags = @(@('v1.9.0', 'a'), @('v1.9.1', 'f1'), @('v2.0.0', 'm1'))
            cards = @(@('x', 'm1', 'v2.0.0', '', 'shipped'), @('x', 'f1', 'm1', 'v2.0.0', 'v1.9.1', 'shipped'), @('x', 'f1', 'v1.9.1', '', 'shipped')) })
@@ -1380,7 +1399,14 @@ try {
             $null = Invoke-P20TestGit '-C' $ac 'checkout' '-q' 'main'
         }
         foreach ($mn in @($ar.mainAfter)) { if ($mn) { $ah[[string]$mn] = Add-Commit $ac ([string]$mn) } }
-        foreach ($tg in @($ar.tags)) { $null = Invoke-P20TestGit '-C' $ac 'tag' $tg[0] $ah[$tg[1]] }
+        if ($ar.merge) {
+            $null = Invoke-P20TestGit '-C' $ac 'merge' '-q' '--no-ff' '-m' ([string]$ar.merge[1]) ([string]$ar.merge[0])
+            $ah[[string]$ar.merge[1]] = ([string](Invoke-P20TestGit '-C' $ac 'rev-parse' '--short=7' 'HEAD').Out[0]).Trim()
+        }
+        foreach ($tg in @($ar.tags)) {
+            if ($tg.Count -gt 2 -and $tg[2] -ceq 'note') { $null = Invoke-P20TestGit '-C' $ac 'tag' '-a' '-m' $tg[0] $tg[0] $ah[$tg[1]] }
+            else { $null = Invoke-P20TestGit '-C' $ac 'tag' $tg[0] $ah[$tg[1]] }
+        }
         $aTags = @(Read-P20ReleaseTags -Root $ac)
         $aFirst = Read-P20ReleaseFirstIn -Root $ac -Tags $aTags
         $aKnown = Find-P20RepoHashes -Root $ac -Hashes @($ah.Values)
@@ -1392,7 +1418,10 @@ try {
             $wantState = [string]$cc[$cc.Count - 1]; $wantAlso = [string]$cc[$cc.Count - 2]; $wantTag = [string]$cc[$cc.Count - 3]
             $names = @($cc | Select-Object -First ($cc.Count - 3) | Where-Object { $_ })
             if ($wantState -ceq 'unreleased') { $wantTag = ''; $names = @($cc | Select-Object -First ($cc.Count - 3) | Where-Object { $_ }) }
-            $aCards += , @{ id = "T$ci"; file = "Task$ci-x.prompt.md"; title = "c$ci"; folder = 'archive'; squash = @(); bullets = @($names | ForEach-Object { $ah[$_] }) }
+            # A name written s:<commit> is a squash bullet (what Land writes), any other a plain bullet.
+            $sq = @($names | Where-Object { $_ -like 's:*' } | ForEach-Object { $ah[$_.Substring(2)] })
+            $bl = @($names | Where-Object { $_ -notlike 's:*' } | ForEach-Object { $ah[$_] })
+            $aCards += , @{ id = "T$ci"; file = "Task$ci-x.prompt.md"; title = "c$ci"; folder = 'archive'; squash = $sq; bullets = $bl }
             $aWant["Task$ci-x.prompt.md"] = @($wantTag, $wantAlso, $wantState, ($names -join '+'))
         }
         $aHolds = New-P20ReleaseHolds -Root $ac
@@ -1414,6 +1443,7 @@ try {
             $x = @($aFill.cards)[$i]; $y = @($aPlain.cards)[$i]
             if ([string]$x.shippedIn -cne [string]$y.shippedIn -or [string]$x.state -cne [string]$y.state -or @($y.alsoIn).Count -ne 0) { $same = $false }
         }
+        if ($ar.name -like 'many commits*') { Assert-True "also in: $($ar.name): git was asked once for the pair of releases, not once for a commit" ($aHolds.lacks.Count -eq 1 -and $aHolds.lacks.ContainsKey('v1.9.1|v2.0.0')) (@($aHolds.lacks.Keys) -join ',') }
         Assert-True "also in: $($ar.name): the release and the state are those of the read with no also, to the card" $same
         # The plan rows: a card of the plan whose shippedIn is the release's, drawn the same with and without the also.
         $planRows = { param($Fill) @($Fill.cards | ForEach-Object { @{ id = [string]$_.id; file = [string]$_.file; folder = 'archive'; title = [string]$_.title; release = 'v2.0.0'; created = ''; status = 'Done'; state = [string]$_.state; shippedIn = [string]$_.shippedIn } }) }
@@ -1447,6 +1477,9 @@ try {
     $splitRows = @(if ($js) { $js.cards | ForEach-Object { "$($_.id)=$($_.shippedIn)|$(@($_.alsoIn) -join '+')|$($_.line)" } })
     Assert-True 'the verb: a card of a fix and its backport reads Shipped in v2.0.0, also v1.9.1; the backport alone and the fix alone read as before' ($rs.Exit -eq '0' -and ($splitRows -join ' ; ') -ceq '81=v2.0.0|v1.9.1|Shipped in v2.0.0, also v1.9.1 ; 82=v1.9.1||Shipped in v1.9.1 ; 83=v2.0.0||Shipped in v2.0.0') ($splitRows -join ' ; ')
     Assert-True 'the verb: v2.0.0 still lists the card once, and v1.9.1 only the backport alone' (((@($js.tags | ForEach-Object { "$($_.tag):" + (@($_.cards | ForEach-Object { $_.id }) -join '+') })) -join ' ') -ceq 'v2.0.0:81+83 v1.9.1:82 v1.9.0:') ((@($js.tags | ForEach-Object { "$($_.tag):" + (@($_.cards | ForEach-Object { $_.id }) -join '+') })) -join ' ')
+    $rc = Invoke-Verb 'tkReleases -Space split -Card 81 -AsJson'
+    $jc = ConvertFrom-RunJson $rc
+    Assert-True 'the verb, -Card: only the named card is asked, and it still names its also' ($rc.Exit -eq '0' -and @($jc.cards).Count -eq 1 -and (@($jc.cards[0].alsoIn) -join '+') -ceq 'v1.9.1') $rc.All
     $rt = Invoke-Verb 'tkReleases -Space split -Card 81'
     Assert-True 'the verb, the text: the card line says the also' ($rt.Exit -eq '0' -and $rt.Inner -match '(?m)^81  Fix and backport -- Shipped in v2\.0\.0, also v1\.9\.1$') $rt.Inner
     $r = Invoke-Verb 'tkReleases -Card K7M2'

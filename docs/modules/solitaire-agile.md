@@ -1861,7 +1861,9 @@ Tags are this clone's own and may be behind the remote: last fetched 2026-12-03 
   cherry-picked to a maintenance branch in `v1.9.1`, both on the card -- the card names the others too:
   `Shipped in v2.0.0, also v1.9.1`, and with more `Shipped in v2.0.0, also v1.8.4, v1.9.1`. For each commit the
   card's release misses, the release that first holds it is added, each once, in the cut order (ancestors before
-  descendants, then by version). **Holds means reachable from the release's tag**, not first in it: a commit
+  descendants, then by version). **Every commit of the card counts**, the squash bullets `Land` writes and the plain
+  bullets `ThreadHash` writes alike -- the release is decided by the squash bullets where there are any, the also by all of
+  them, so a fix landed and its backport threaded reads `also` too. **Holds means reachable from the release's tag**, not first in it: a commit
   that first shipped in an earlier release the card's release reaches, or in a base the two lines share, is held
   and adds nothing, and a commit in no release adds nothing -- the card is then `Not in a release yet`, as before.
   The list is the card row's `alsoIn` (`[]` when none) in `Releases -AsJson` and the route, and the card's `line`
@@ -1904,9 +1906,11 @@ tagged v1.9.1 that shares a commit with the line that went on to v2.0.0 keeps th
 Where the ancestry read itself fails, no ancestry is known and every tag goes by version, as it did before.
 The agent reads only the union of the releases, which this order does not change;
 and one `git rev-list --no-walk --ignore-missing` per hundred card hashes to learn which the clone has. The
-cost is a process per release and one `git log` for the ancestry, and the lines read are the repository's commits once rather than once per
+cost is a process per release and one `git log` for the ancestry (read once, and shared with the also rule below), and the lines read are the repository's commits once rather than once per
 release: over eleven release tags and about two hundred cards the verb answers in about one and a half
-seconds after the import, the range reads a quarter of a second of it. Where the clone has a checkpoint, the
+seconds after the import, the range reads a quarter of a second of it. **The also rule adds one small `git rev-list <first> --not <release>` per PAIR of releases it has to compare**
+(a card's release that does not reach the release a commit first shipped in): the commits on that release's own side of where the
+two lines parted, a few however long the history, kept for the pair -- never a process per card or per commit. Where the clone has a checkpoint, the
 same range read runs once more over the releases and the checkpoints together, one `rev-list` per tag; a
 clone with none pays nothing for it. Each release's notes add one
 `git show <tag>:CHANGELOG.md` per tag, and the release in progress up to nine, below: the
