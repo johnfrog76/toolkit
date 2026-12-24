@@ -8,7 +8,9 @@ answers ``{quarter, hours, required, daysLeft, planned}``:
   * a training counts on its END date (``due_date``), inside today's calendar quarter;
   * a training with no parseable date is not counted;
   * ``complete`` hours are banked, ``new`` and ``active`` hours are planned;
-  * the quarter's first and last days are inside it, the days either side are not.
+  * the quarter's first and last days are inside it, the days either side are not;
+  * a ``complete`` training in growth/archive/ is banked too, once, and the page's list
+    stays growth/current/.
 
 Run directly:  python3 Tests/test_growth_quarter.py
 Under pytest:  python3 -m pytest Tests/
@@ -117,6 +119,52 @@ class TrainingQuarterRule(unittest.TestCase):
         self.assertEqual(training_quarter([goal], 8, TODAY).hours, 0)
 
 
+def _item(due: str | None, hours: str | None, status: str, type_: str = "training", name: str | None = None):
+    return GrowthItem(
+        filename=name or f"{type_}-{due}-{status}.prompt.md",
+        type=type_,
+        title="t",
+        date=due or "",
+        due_date=due,
+        status=status,
+        hours=hours,
+    )
+
+
+class ArchivedTrainingRule(unittest.TestCase):
+    def test_complete_in_archive_this_quarter_is_banked(self):
+        q = training_quarter([], 8, TODAY, [_item("2026-08-01", "3", "complete")])
+        self.assertEqual((q.hours, q.planned), (3, 0))
+
+    def test_complete_in_archive_past_quarter_is_not_counted(self):
+        q = training_quarter([], 8, TODAY, [_item("2026-06-30", "3", "complete")])
+        self.assertEqual(q.hours, 0)
+
+    def test_complete_in_archive_with_no_date_is_not_counted(self):
+        q = training_quarter([], 8, TODAY, [_item(None, "3", "complete"), _item("TBA", "3", "complete", name="b")])
+        self.assertEqual(q.hours, 0)
+
+    def test_not_complete_in_archive_is_neither_banked_nor_planned(self):
+        archived = [_item("2026-08-01", "3", "active"), _item("2026-08-02", "2", "new")]
+        q = training_quarter([], 8, TODAY, archived)
+        self.assertEqual((q.hours, q.planned), (0, 0))
+
+    def test_same_filename_in_both_folders_counts_once(self):
+        both = _item("2026-08-01", "3", "complete", name="same.prompt.md")
+        q = training_quarter([both], 8, TODAY, [both.model_copy()])
+        self.assertEqual(q.hours, 3)
+
+    def test_archived_goal_or_presentation_is_not_counted(self):
+        archived = [_item("2026-08-01", "9", "complete", "goal"), _item("2026-08-02", "9", "complete", "presentation")]
+        self.assertEqual(training_quarter([], 8, TODAY, archived).hours, 0)
+
+    def test_no_archive_answers_as_current_alone(self):
+        items = [_training("2026-08-01", "4")]
+        a = training_quarter(items, 8, TODAY)
+        self.assertEqual(training_quarter(items, 8, TODAY, []), a)
+        self.assertEqual(training_quarter(items, 8, TODAY, None), a)
+
+
 class TrainingQuarterRoute(unittest.TestCase):
     """GET /api/growth over a scratch hub, the requirement set on the active Space."""
 
@@ -150,6 +198,30 @@ class TrainingQuarterRoute(unittest.TestCase):
         self._cleanup_tmp = tmp
         self.addCleanup(tmp.cleanup)
         return client
+
+    def _archive(self, hub: Path, due: str, hours: str, status: str, name: str = "x") -> None:
+        folder = hub / "growth" / "archive"
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / f"training-{due}-{name}.prompt.md").write_text(
+            f"# Training Artifact\n\n## Title\n\nA\n\n## Date(s)\n\n{due}\n\n## Hours\n\n{hours}\n\n"
+            f"## Status\n\n{status}\n",
+            encoding="utf-8",
+        )
+
+    def test_the_archive_feeds_the_quarter_and_not_the_list(self):
+        today = date.today().isoformat()
+        hub = self._hub([(today, "4", "Complete")])
+        self._archive(hub, today, "3", "Complete")
+        body = self._client(hub, {"trainingHoursPerQuarter": 8}).get("/api/growth").json()
+        self.assertEqual(body["trainingQuarter"]["hours"], 7)
+        self.assertEqual(len(body["items"]), 1)
+        self.assertNotIn("archive", " ".join(i["filename"] for i in body["items"]))
+        self.assertTrue(all(i["title"] != "A" for i in body["items"]))
+
+    def test_a_missing_archive_is_current_alone(self):
+        hub = self._hub([(date.today().isoformat(), "4", "Complete")])
+        q = self._client(hub, {"trainingHoursPerQuarter": 8}).get("/api/growth").json()["trainingQuarter"]
+        self.assertEqual(q["hours"], 4)
 
     def test_no_requirement_answers_null(self):
         hub = self._hub([(date.today().isoformat(), "4", "Complete")])
