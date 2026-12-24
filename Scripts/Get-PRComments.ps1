@@ -185,8 +185,9 @@ function Find-P20CardForWorkItem {
     # The cards in a folder that carry exactly this work item id, by the one
     # card-filename rule (Resolve-CardName.ps1) -- never by substring.
     param($PromptFiles, [string]$WorkItemId, $Config)
-    $pattern = Get-P20CardIdPattern -WorkItemTypes (Get-P20WorkItemTypes -Config $Config)
-    return @($PromptFiles | Where-Object { (Get-P20CardId -Name $_.Name -Pattern $pattern) -eq $WorkItemId })
+    $types = Get-P20WorkItemTypes -Config $Config
+    $pattern = Get-P20CardIdPattern -WorkItemTypes $types
+    return @(@(Select-P20CardFiles -Files $PromptFiles -WorkItemTypes $types) | Where-Object { (Get-P20CardId -Name $_.Name -Pattern $pattern) -eq $WorkItemId })
 }
 
 function ConvertTo-P20PublishedDate {
@@ -592,7 +593,7 @@ try {
                 $issueIds = @(Get-P20GitHubLinkedIssues -Body ([string]$pr.body))
                 if ($issueIds.Count -gt 0) {
                     Write-Host "Linked issue(s): $($issueIds -join ', ')" -ForegroundColor DarkGray
-                    $promptFiles = @((Get-P20HubFiles -Folder $currentDir -Root (Get-P20HubLinkRoot) -Filter '*.prompt.md').Files)
+                    $promptFiles = @((Get-P20HubFiles -Folder $currentDir -Root (Get-P20HubLinkRoot)).Files)
                     foreach ($issueId in $issueIds) {
                         $match = Find-P20CardForWorkItem -PromptFiles $promptFiles -WorkItemId ([string]$issueId) -Config $cfg
                         if ($match) {
@@ -801,7 +802,7 @@ try {
 
             if ($workItemIds.Count -gt 0) {
                 Write-Host "Linked work item(s): $($workItemIds -join ', ')" -ForegroundColor DarkGray
-                $promptFiles = @((Get-P20HubFiles -Folder $currentDir -Root (Get-P20HubLinkRoot) -Filter '*.prompt.md').Files)
+                $promptFiles = @((Get-P20HubFiles -Folder $currentDir -Root (Get-P20HubLinkRoot)).Files)
                 foreach ($wiId in $workItemIds) {
                     $match = Find-P20CardForWorkItem -PromptFiles $promptFiles -WorkItemId ([string]$wiId) -Config $cfg
                     if ($match) {

@@ -509,6 +509,11 @@ try {
     [System.IO.File]::WriteAllText((Join-Path $cgCur 'Task4242-ship-the-widget.prompt.md'), "# Task 4242: Ship the widget`n", (New-Object System.Text.UTF8Encoding($false)))
     $r = Invoke-TypedClose "${cfgPrefix}CloseItem -Comment 'Shipped' -WhatIf"
     Assert-True "typed CloseItem with no id: the numbered card is the work item, run logs in archive/ change nothing" ($r.Text -match 'Auto-detected work item ID 4242' -and $r.Text -match 'EXIT=0') $r.Text
+    # A numbered card kept as .txt is the card the id is read from, when it is alone in current/.
+    Remove-Item -LiteralPath (Join-Path $cgCur 'Task4242-ship-the-widget.prompt.md'), (Join-Path $cgCur 'TaskCG9H-release-v1-11-0.prompt.md') -Force
+    [System.IO.File]::WriteAllText((Join-Path $cgCur 'Task4343-a-text-card.txt'), "# Task 4343: A text card`n", (New-Object System.Text.UTF8Encoding($false)))
+    $r = Invoke-TypedClose "${cfgPrefix}CloseItem -Comment 'Shipped' -WhatIf"
+    Assert-True "typed CloseItem with no id: a .txt card is read for its work item" ($r.Text -match 'Auto-detected work item ID 4343' -and $r.Text -match 'EXIT=0') $r.Text
 }
 catch {
     Assert-True "the typed cases ran to the end without a terminating error" $false $_.Exception.Message

@@ -272,6 +272,15 @@ try {
     Assert-True 'a second -Remove has nothing to remove, exit 0' ($out -match 'REMOVE2-EXIT=0' -and $out -match 'has no cover -- nothing removed') $out
     Assert-True 'and the archived round''s pictures and the mock are still there' ((Test-Path (Join-Path $keyDir 'cover.jpg')) -and (Test-Path (Join-Path $keyDir 'before.png')) -and (Test-Path $mock))
 
+    # A card kept as .txt, or with no extension, is a card by the one rule: it takes a cover too.
+    $txtDir = $round2[0].DirectoryName
+    [System.IO.File]::WriteAllText((Join-Path $txtDir 'TaskQ6R2-a-text-card.txt'), "# Task Q6R2: A text card`n`n---`n`n$created 2026-09-20`n", $utf8)
+    [System.IO.File]::WriteAllText((Join-Path $txtDir 'TaskQ7R3-no-extension'), "# Task Q7R3: No extension`n`n---`n`n$created 2026-09-20`n", $utf8)
+    $out = Invoke-Verbs ("${prefix}Cover Q6R2 ./after.png; 'TXT-EXIT=' + `$LASTEXITCODE; " +
+        "${prefix}Cover Q7R3 ./after.png; 'NOEXT-EXIT=' + `$LASTEXITCODE")
+    Assert-True 'Cover on a .txt card exits 0 and writes its line' ($out -match 'TXT-EXIT=0' -and [System.IO.File]::ReadAllText((Join-Path $txtDir 'TaskQ6R2-a-text-card.txt')) -match [regex]::Escape("$coverStamp ../assets/TaskQ6R2/cover.png")) $out
+    Assert-True 'Cover on a card with no extension exits 0 and writes its line' ($out -match 'NOEXT-EXIT=0' -and [System.IO.File]::ReadAllText((Join-Path $txtDir 'TaskQ7R3-no-extension')) -match [regex]::Escape("$coverStamp ../assets/TaskQ7R3/cover.png")) $out
+
     Write-Host ""
     Write-Host "-- NewPrompt -Cover / -Before: born with the picture --" -ForegroundColor Cyan
 

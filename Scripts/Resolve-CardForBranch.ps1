@@ -60,7 +60,8 @@ function Resolve-P20CardForBranch {
     # card folder or a card that is a link leading out of the hub is not read.
     . (Join-Path $PSScriptRoot 'Resolve-CardName.ps1')
     $hubRoot = Get-P20HubLinkRoot
-    $cardFiles = @(foreach ($d in $dirs) { (Get-P20HubFiles -Folder $d -Root $hubRoot -Filter '*.prompt.md').Files })
+    $cardTypes = Get-P20WorkItemTypes -Config $global:P20Config
+    $cardFiles = @(foreach ($d in $dirs) { Select-P20CardFiles -Files (Get-P20HubFiles -Folder $d -Root $hubRoot).Files -WorkItemTypes $cardTypes })
 
     # Match branch name to prompt filename
     # Branch: v-someone/223086-ms-teams-search-progress-...
@@ -96,7 +97,7 @@ function Resolve-P20CardForBranch {
     elseif ($Branch -cmatch ('/(' + $idShape + ')[-/]')) { $workItemId = $Matches[1] }
     if ($workItemId) {
         if (Test-P20IsWorkItemId $workItemId) { $workItemId = [string]([long]$workItemId) }
-        $idPattern = Get-P20CardIdPattern -WorkItemTypes (Get-P20WorkItemTypes -Config $global:P20Config)
+        $idPattern = Get-P20CardIdPattern -WorkItemTypes $cardTypes
         $candidates = @($cardFiles |
             Where-Object { (Get-P20CardId -Name $_.Name -Pattern $idPattern) -eq $workItemId })
         if ($candidates.Count -eq 1) {

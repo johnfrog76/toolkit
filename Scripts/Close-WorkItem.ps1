@@ -92,11 +92,12 @@ if ($Id -eq 0) {
         # Only a NUMBER is a work item -- a card with no work item (K7M2) has
         # nothing on a board to close, so it is not a candidate here.
         . (Join-Path $PSScriptRoot 'Resolve-CardName.ps1')
-        $idPattern = Get-P20CardIdPattern -WorkItemTypes (Get-P20WorkItemTypes -Config $global:P20Config)
+        $closeTypes = Get-P20WorkItemTypes -Config $global:P20Config
+        $idPattern = Get-P20CardIdPattern -WorkItemTypes $closeTypes
         # By the hub's link rule (Scripts/Resolve-HubLink.ps1), as the board lists: a card, or
         # current/, that is a link leading out of the hub is named and is not a candidate.
         if (-not (Test-Path Function:\Get-P20HubFiles)) { . (Join-Path $PSScriptRoot 'Resolve-HubLink.ps1') }
-        $candidates = @((Get-P20HubFiles -Folder $currentDir -Root (Get-P20HubLinkRoot) -Filter '*.prompt.md').Files |
+        $candidates = @((Select-P20CardFiles -Files (Get-P20HubFiles -Folder $currentDir -Root (Get-P20HubLinkRoot)).Files -WorkItemTypes $closeTypes) |
             ForEach-Object { Get-P20CardId -Name $_.Name -Pattern $idPattern } |
             Where-Object { Test-P20IsWorkItemId $_ } |
             ForEach-Object { [long]$_ })

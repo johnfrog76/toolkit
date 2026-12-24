@@ -224,7 +224,7 @@ $match = $resolved.Match
 if (-not $match) {
     $archivedHit = Resolve-P20CardArgument -Argument $File -Folder $archiveDir `
         -WorkItemTypes (Get-P20WorkItemTypes -Config $cfg) -AllowPath -PromptsRoot $promptsRoot
-    $archived = @($archivedHit.Match | Where-Object { $_.Name -like '*.prompt.md' })
+    $archived = @(Select-P20CardFiles -Files $archivedHit.Match -WorkItemTypes (Get-P20WorkItemTypes -Config $cfg) -Exact:$archivedHit.IsPath)
     if ($archived.Count -gt 0 -and -not $archivedHit.Fuzzy) {
         $rootForRel = ($promptsRoot -replace '\\', '/').TrimEnd('/')
         foreach ($a in $archived) {
@@ -279,11 +279,6 @@ if ($fuzzy) {
 $sourcePath = $match.FullName
 $fileName = $match.Name
 
-if ($fileName -notmatch '\.prompt\.md$') {
-    Write-Error "Move-P20PromptToArchive only handles *.prompt.md files; got '$fileName'. Round history relies on the .prompt.md convention."
-    return
-}
-
 $destPath = Join-Path $archiveDir $fileName
 $currentRel = $sourcePath.Replace('\', '/')
 $archiveRel = $destPath.Replace('\', '/')
@@ -309,10 +304,20 @@ if ($archiveRel.StartsWith($rootNorm, [System.StringComparison]::OrdinalIgnoreCa
 }
 
 # --- Round-aware archive: preserve prior rounds instead of overwriting ---
-# Guarded above: $fileName is known to end in .prompt.md.
-$null = $fileName -match '^(.+?)(\.prompt\.md)$'
-$baseName = $Matches[1]
-$ext = $Matches[2]
+# A card is a file by the card-file rule, so its extension is whatever it has: .prompt.md is the
+# tool's own, and a card kept as .txt or with no extension is archived under its own name too.
+if ($fileName -match '^(.+?)(\.prompt\.md)$') {
+    $baseName = $Matches[1]
+    $ext = $Matches[2]
+}
+else {
+    $ext = [System.IO.Path]::GetExtension($fileName)
+    $baseName = $fileName.Substring(0, $fileName.Length - $ext.Length)
+}
+# Round history counts archived copies named .prompt.md or .md, whatever the card in hand is called.
+# A card with another extension also counts the earlier rounds of its own name, so a second round of
+# it never lands on the first.
+$roundCounted = '\.(prompt\.)?md$'
 
 # A hub whose org folder has never archived anything has no archive/ yet --
 # which is every hub, the first time. Create it HERE, before the round scan
@@ -349,8 +354,8 @@ foreach ($n in $archiveNames) { [void]$takenNames.Add($n) }
 $belongsToCard = {
     param([string]$Name)
     ($Name -match "^$([regex]::Escape($stem))(-r\d+)?$([regex]::Escape($ext))$") -or
-    ($thisCardId -and $Name -match "$([regex]::Escape($ext))$" -and
-        (Get-P20CardId -Name ($Name -replace '-r\d+(?=\.prompt\.md$)', '') -Pattern $roundIdPattern) -eq $thisCardId)
+    ($thisCardId -and $Name -match $roundCounted -and
+        (Get-P20CardId -Name ($Name -replace '-r\d+(?=\.(prompt\.)?md$)', '') -Pattern $roundIdPattern) -eq $thisCardId)
 }
 # This card's names on disk, whatever holds them: a round that is a link leading out of the hub, or
 # a broken one, is not read or renamed below, but its name is taken, so it is never the destination
@@ -384,17 +389,24 @@ if (($existingRounds -and $existingRounds.Count -gt 0) -or $takenNames.Contains(
     # If an existing round has no round suffix, rename it to -r1 -- under ITS
     # OWN stem, so an earlier round keeps the title it was archived with.
     # On the NAME: BaseName only strips '.md', so '-r1.prompt' would read as plain.
-    $plainRounds = @($existingRounds | Where-Object { $_.Name -notmatch '-r\d+\.prompt\.md$' })
+    $plainRounds = @($existingRounds | Where-Object { $_.Name -notmatch '-r\d+(\.prompt)?\.md$' -and $_.Name -notmatch ('-r\d+' + [regex]::Escape($ext) + '$') })
     $plainArchive = $null
     $plainStem = $stem
+    $plainExt = $ext
     if ($plainRounds.Count -gt 0) {
         $plainArchive = $plainRounds[0].FullName
-        $null = $plainRounds[0].Name -match '^(.+?)(\.prompt\.md)$'
-        $plainStem = $Matches[1]
+        if ($plainRounds[0].Name -match '^(.+?)(\.prompt\.md|\.md)$') {
+            $plainStem = $Matches[1]
+            $plainExt = $Matches[2]
+        }
+        elseif ($ext -and $plainRounds[0].Name.EndsWith($ext, [System.StringComparison]::Ordinal)) {
+            $plainStem = $plainRounds[0].Name.Substring(0, $plainRounds[0].Name.Length - $ext.Length)
+        }
+        else { $plainStem = $plainRounds[0].Name }
     }
     $renameFailure = $null
     if ($plainArchive -and (Test-Path -LiteralPath $plainArchive)) {
-        $r1Name = "$plainStem-r1$ext"
+        $r1Name = "$plainStem-r1$plainExt"
         if ($takenNames.Contains($r1Name)) {
             Write-CliError -Message "$r1Name is already in $archiveDir, held by something this card's earlier round cannot be renamed over." `
                 -Hint "Nothing was moved. Rename or remove $r1Name (a link out of the hub, or a broken one, holds it), then run '$(Get-CliPrefix)Archive $File' again."

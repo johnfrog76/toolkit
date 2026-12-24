@@ -232,7 +232,8 @@ $findCard = {
             # By the hub's link rule (Scripts/Resolve-HubLink.ps1), as the board lists: a card, or
             # current/, that is a link leading out of the hub is named and is not the card.
             if (-not (Test-Path Function:\Get-P20HubFiles)) { . (Join-Path $PSScriptRoot 'Resolve-HubLink.ps1') }
-            $hits = @((Get-P20HubFiles -Folder $currentDir -Root (Get-P20HubLinkRoot) -Filter '*.prompt.md').Files | Where-Object {
+            . (Join-Path $PSScriptRoot 'Resolve-CardName.ps1')
+            $hits = @((Select-P20CardFiles -Files (Get-P20HubFiles -Folder $currentDir -Root (Get-P20HubLinkRoot)).Files -WorkItemTypes (Get-P20WorkItemTypes -Config $global:P20Config)) | Where-Object {
                 ([System.IO.File]::ReadAllText($_.FullName)) -match $prLineRx
             })
         }

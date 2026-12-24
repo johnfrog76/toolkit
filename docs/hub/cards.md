@@ -99,11 +99,29 @@ as a card. A picture named for a card stays where it is when the card is archive
 `agent/core/parsers.py` and held to it by one shared table, `Tests/fixtures/parsers/card-files.json`. The
 order files in `releases/` and `milestones/` are not cards and stay `.md`.
 
-The verbs that act on a card you name read every card file by the same rule: `Plan`, `Route`, `StartWork`, `Tag`,
-`Move`, `ThreadHash` (given the card) and the card-image verb's round check find a card kept as `.txt`, or with no
-extension, as the Backlog does (`Move -To Done` still refuses such a card, because `Archive` moves only `.prompt.md`), and `Plan`'s order reads (ranked, unranked, stale) list it. A verb that writes a new card still writes
-`.md`. The pull-request and closing verbs (`NewPR`, `PublishPR`, `GetPRComments`, `ReplyPR`, `CloseItem`, `Land`,
-`Archive`), and `ThreadHash` finding a card from the branch, still read `.prompt.md` cards only.
+The verbs that act on a card you name read every card file by the same rule, whatever its extension: `Plan`, `Route`,
+`StartWork`, `Tag`, `Move`, `ThreadHash` (named, or finding the card from the branch), `NewPR`, `PublishPR`, `GetPRComments`,
+`ReplyPR`, `CloseItem` (with no id), `Land`, `Archive` (its already-archived check too), `Cover`, `Billable` and
+`NewItem -FromCard`, the link repair `Sync` and `Archive -Relink` run, and the card counts `NewSpace`, `RetireSpace` and
+`RemoveSpace` print. A card kept as `.txt`, or with no extension, is found, shipped, closed, landed, archived and given a cover
+as an `.md` one is, and `Plan`'s order reads (ranked, unranked, stale) list it. A verb that writes a new card still writes `.md`.
+No verb keeps a list of extensions of its own: each lists the folder without a filter and keeps the files `Test-P20CardFileName`
+accepts (`Select-P20CardFiles`, `Scripts/Resolve-CardName.ps1`).
+
+**One id can name several files.** A text log of a test run named for a card (`TaskCG9H-run1-009f8b85.txt` beside
+`TaskCG9H-release-v1-11-0.prompt.md`) carries the card's id, so by the rule it is a card file too. A verb that has to choose one
+file reads the folders in the order it always did -- `current/` and `backlog/` before `archive/`, so the card in play outranks
+anything archived -- and, within one folder, prefers the tool's own: where a `.prompt.md` file carries the id, only the
+`.prompt.md` files carry it, and a file in another format counts for an id no `.prompt.md` file carries. Chosen per id, so one
+card kept as `.txt` beside others is not touched by it. A folder of `.prompt.md` cards therefore reads exactly as it did, and
+two files of the same id and no `.prompt.md` among them are still refused as ambiguous, naming each.
+
+**Archive's rounds count `.prompt.md` and `.md` copies only.** The `-r1`, `-r2` numbering of archived copies of a card counts
+the archived files of the same id named `.prompt.md` or `.md`. A log or a picture or any other file that carries the id is not a
+round, never renumbers one and never makes the card read as "already archived" while it is in `current/`. A card kept as
+`.txt` or with no extension is archived under its own name and extension, and its own earlier rounds (`-r1`, same name and
+extension) are counted too, so a second round never lands on the first. An earlier `.md` copy keeps its own extension when
+it is renamed `-r1`.
 
 ## Inside the file
 

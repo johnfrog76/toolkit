@@ -624,6 +624,12 @@ try {
     $out = (& pwsh -NoProfile -NonInteractive -Command ($preamble + "${prefix}ThreadHash; 'NOARG-EXIT=' + `$LASTEXITCODE") 2>&1 | ForEach-Object { "$_" }) -join "`n"
     Assert-True 'ThreadHash with no card, beside run logs in archive/, exits 0' ($out -match 'NOARG-EXIT=0') $out
     Assert-True 'and threads the commits into the branch''s card' ((Get-CardText $cgCard) -match "(?m)^- $($sb.CodeHashes[2])\b") $out
+    # The same card kept as .txt is the branch's card by the one rule, and takes the next commit.
+    $cgTxt = Join-Path $cgSpace 'current/TaskCG9H-release-v1-11-0.txt'
+    Move-Item -LiteralPath $cgCard -Destination $cgTxt
+    $h5 = Add-Commit -Repo $sb.Code -FileName 'five.txt' -Message 'fifth real change'
+    $out = (& pwsh -NoProfile -NonInteractive -Command ($preamble + "${prefix}ThreadHash; 'TXT-EXIT=' + `$LASTEXITCODE") 2>&1 | ForEach-Object { "$_" }) -join "`n"
+    Assert-True 'ThreadHash with no card threads into a .txt card too' ($out -match 'TXT-EXIT=0' -and (Get-CardText $cgTxt) -match "(?m)^- $h5\b") $out
 }
 catch {
     Assert-True 'the cases ran to the end without a terminating error' $false $_.Exception.Message

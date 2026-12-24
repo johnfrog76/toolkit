@@ -152,11 +152,6 @@ if (-not $label) { $label = $file.Name }
 
 # Done is Archive, exactly -- one implementation, and its refusals are its own.
 if ($target -eq $c.status.done) {
-    if (-not $file.Name.EndsWith('.prompt.md', [System.StringComparison]::OrdinalIgnoreCase)) {
-        Write-CliError -Message "$label is kept as '$($file.Name)', and Archive moves only .prompt.md cards for now, so it cannot be moved to Done." `
-            -Hint "Move it to another lane, or rename it to .prompt.md, then run '${p}Move $label -To Done'."
-        exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
-    }
     # A card named by its path is handed on by its path, so Archive finds it in its own Space.
     $handOn = if ($resolved.IsPath) { $file.FullName } else { $file.Name }
     & (Join-Path $PSScriptRoot 'Move-PromptToArchive.ps1') -File $handOn

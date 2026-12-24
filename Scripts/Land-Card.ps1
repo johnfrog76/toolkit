@@ -116,7 +116,7 @@ if ($Card -match '[\\/]') {
 }
 $inPlay = Resolve-P20CardArgument -Argument $Card -Folder @($folders.Current, $backlogDir) `
     -WorkItemTypes $types
-$found = @($inPlay.Match | Where-Object { $_.Name -like '*.prompt.md' })
+$found = @(Select-P20CardFiles -Files $inPlay.Match -WorkItemTypes $types)
 $resolved = $inPlay
 if ($inPlay.UnknownRepo) {
     Write-P20UnknownRepositoryRefusal -Result $inPlay -Argument $Card -Command 'Land'
@@ -125,7 +125,7 @@ if ($inPlay.UnknownRepo) {
 if ($found.Count -eq 0) {
     $resolved = Resolve-P20CardArgument -Argument $Card -Folder @($archiveDir) `
         -WorkItemTypes $types
-    $found = @($resolved.Match | Where-Object { $_.Name -like '*.prompt.md' })
+    $found = @(Select-P20CardFiles -Files $resolved.Match -WorkItemTypes $types)
 }
 if ($found.Count -eq 0) {
     if ($inPlay.IsId) {

@@ -230,8 +230,13 @@ try {
     # -- Adoption ----------------------------------------------------------------------------
     New-Item -ItemType Directory -Path (Join-Path $hubDir 'old-work/current'), (Join-Path $hubDir 'old-work/archive') -Force | Out-Null
     [System.IO.File]::WriteAllText((Join-Path $hubDir 'old-work/current/Task7-a-card.prompt.md'), "# Task 7`r`n", $utf8)
-    [System.IO.File]::WriteAllText((Join-Path $hubDir 'old-work/current/8-another.prompt.md'), "# 8`n", $utf8)
-    [System.IO.File]::WriteAllText((Join-Path $hubDir 'old-work/archive/Task3-done.prompt.md'), "# 3`n", $utf8)
+    # A card by the one card-file rule is counted whatever its extension (one with none, one kept as .txt);
+    # a backup copy, a picture and a file with no id in its name are not cards.
+    [System.IO.File]::WriteAllText((Join-Path $hubDir 'old-work/current/8-another'), "# 8`n", $utf8)
+    [System.IO.File]::WriteAllText((Join-Path $hubDir 'old-work/archive/Task3-done.txt'), "# 3`n", $utf8)
+    [System.IO.File]::WriteAllText((Join-Path $hubDir 'old-work/current/Task7-a-card.prompt.md.orig'), "# Task 7 before`n", $utf8)
+    [System.IO.File]::WriteAllText((Join-Path $hubDir 'old-work/current/README.md'), "# Notes`n", $utf8)
+    [System.IO.File]::WriteAllBytes((Join-Path $hubDir 'old-work/archive/Task3-diagram.png'), [byte[]](137, 80, 78, 71))
     $beforeCards = (Get-ChildItem (Join-Path $hubDir 'old-work') -Recurse -File | ForEach-Object { "$($_.Name)=$([System.IO.File]::ReadAllText($_.FullName))" }) -join '|'
     $ad = Invoke-NewSpace 'tkNewSpace old-work'
     Assert-True 'an existing folder is adopted, its cards counted' ($ad -match 'adopted as it is: 3 cards \(2 current, 1 archive\)') $ad

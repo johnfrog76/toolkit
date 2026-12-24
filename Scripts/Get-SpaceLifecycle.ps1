@@ -106,10 +106,13 @@ function Get-P20SpaceFolderCount {
     if ($exists) {
         $cur = Join-Path $folder ([string](Get-P20Consts).folders.current)
         $arc = Join-Path $folder ([string](Get-P20Consts).folders.archive)
-        if (Test-Path -LiteralPath $cur) { $current = @((Get-P20HubFiles -Folder $cur -Root $HubRoot -Filter '*.md' -Quiet:$Quiet).Files).Count }
-        if (Test-Path -LiteralPath $arc) { $archive = @((Get-P20HubFiles -Folder $arc -Root $HubRoot -Filter '*.md' -Quiet:$Quiet).Files).Count }
+        # Cards by the one card-file rule, whatever their extension: the count the Backlog and Status agree with.
+        if (-not (Test-Path Function:\Select-P20CardFiles)) { . (Join-Path $PSScriptRoot 'Resolve-CardName.ps1') }
+        $countTypes = Get-P20WorkItemTypes -Config $global:P20Config
+        if (Test-Path -LiteralPath $cur) { $current = @(Select-P20CardFiles -Files (Get-P20HubFiles -Folder $cur -Root $HubRoot -Quiet:$Quiet).Files -WorkItemTypes $countTypes -All).Count }
+        if (Test-Path -LiteralPath $arc) { $archive = @(Select-P20CardFiles -Files (Get-P20HubFiles -Folder $arc -Root $HubRoot -Quiet:$Quiet).Files -WorkItemTypes $countTypes -All).Count }
         $blg = Join-Path $folder 'backlog'
-        if (Test-Path -LiteralPath $blg) { $backlog = @((Get-P20HubFiles -Folder $blg -Root $HubRoot -Filter '*.md' -Quiet:$Quiet).Files).Count }
+        if (Test-Path -LiteralPath $blg) { $backlog = @(Select-P20CardFiles -Files (Get-P20HubFiles -Folder $blg -Root $HubRoot -Quiet:$Quiet).Files -WorkItemTypes $countTypes -All).Count }
     }
     # backlog/ is said only when it holds a card, so a Space without one reads as it always did.
     $breakdown = "$current current, $archive archive"
