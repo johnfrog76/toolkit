@@ -332,7 +332,10 @@ describe("the milestone and tag filters", () => {
 
 describe("adoLinkProject, against the table the CLI's NewPR reads too", () => {
   const table = JSON.parse(
-    fs.readFileSync(path.resolve(__dirname, "../../../../Tests/fixtures/ado-link/table.json"), "utf8"),
+    fs.readFileSync(
+      path.resolve(__dirname, "../../../../Tests/fixtures/ado-link/table.json"),
+      "utf8",
+    ),
   ) as { rows: { why: string; url: string; project: string | null }[] };
   it.each(table.rows.map((r) => [r.why, r.url, r.project] as const))("%s", (_why, url, project) => {
     expect(adoLinkProject(url)).toBe(project);
