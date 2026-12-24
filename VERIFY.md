@@ -1486,6 +1486,16 @@ The rows only a Windows console can prove stay open, and are a
   body while the tile keeps focus. Closes [#762](https://github.com/johnfrog76/toolkit/issues/762); the macOS host
   proved it in Chromium, where scroll bars overlay.
 
+- [ ] **A mistyped number states one refusal under Windows PowerShell 5.1.** From the package root in Windows
+  PowerShell 5.1 (`powershell -NoProfile`), with `$env:PSModulePath` set inside that shell to the package root and
+  the manifest imported by path, run `tkTestToolkit -ExitCodes` and `tkTestToolkit -Portability`. You should see
+  both finish with every case passed. The new `Test-ExitCodes` rows run in each shell the suite finds, so you should
+  see every one of them twice, named `[pwsh]` and `[powershell]`, the second run being PowerShell 5.1 itself: each
+  `'abc'` and past-the-range row of "A mistyped number states one refusal and exits 2", the `' 5 '`, `0x10`, `+5`, `3.5` and `-5` rows reaching the script as the value a typed
+  parameter gave, and Clause 26's rows. By hand, `tkLog -Days abc` prints exactly `Error: 'abc' is not a number of
+  days.` and the `Hint:` under it, with no "Cannot process argument transformation" line, and `$LASTEXITCODE` is `2`.
+  Closes [#1208](https://github.com/johnfrog76/toolkit/issues/1208); the macOS host proved it on PowerShell 7.
+
 #### Walked on a Mac: the real-service rows
 
 These rows need a real service -- a pull request, an organization, a session, a model or Docker -- and no Windows

@@ -54,6 +54,8 @@ if ($Help) {
   Clause 25 No direct folder listing in Scripts/, Config/ or the module that is not on a short
             allow-list of listings that are not of the hub or are deliberate: a hub folder is
             listed through Get-P20HubFiles (ratchet: the allow-list only shrinks)
+  Clause 26 No command wrapper types a parameter as a number: a bad value fails at binding, where a function cannot
+            state a refusal; the wrapper takes a [string] and Resolve-P20NumberArguments checks it
   Clause 16 No script in Scripts/ carries its own Get-CliPrefix or Write-CliError fallback;
             Scripts/Initialize-CliFallbacks.ps1 is the one copy
   Clause 18 Every Azure DevOps request takes its headers from Get-P20AdoHeaders -OrgUrl `$org
@@ -2668,6 +2670,94 @@ foreach ($case in $listCases) {
 }
 $listLine = @(Get-P20DirectListings "`$a = 1`n`$b = 2`n`$x = Get-ChildItem -LiteralPath `$planted")
 Assert-True "Clause 25: the sweep names the line and the name" (($listLine.Count -eq 1) -and ($listLine[0].Line -eq 3) -and ($listLine[0].Name -eq 'Get-ChildItem')) ("got: " + (($listLine | ForEach-Object { "$($_.Line) $($_.Name)" }) -join ', '))
+
+# -- Clause 26: a wrapper takes a number as a string ---------------------------
+# AGENTS.md, "The refusal contract". A [int] or [long] parameter that is handed
+# 'abc' fails at parameter binding, which a function cannot catch: the shell gets one
+# raw red line, nothing is logged and $LASTEXITCODE stays 0. A wrapper a person
+# types therefore declares the number a [string], and Resolve-P20NumberArguments
+# (Scripts/Invoke-CommandScript.ps1) checks it, states the refusal and hands the
+# script the typed value. Read as an AST: a wrapper is a `function global:` that is
+# a command's target -- a value of the command table in utilities.psm1, or of a
+# module's Config/*.commands.psd1 Commands table -- and any parameter of it typed
+# int, long, int32, int64, a uint, double, decimal, single, short or byte fails,
+# by file and line. A helper that is no command's target is exempt.
+Write-ClauseProgress 'Clause 26'
+function Test-P20NumberTypeName {
+    # A number, an array of numbers, or a Nullable of one, in any spelling of the name.
+    param($TypeName)
+    $numeric = '^(system\.)?(int|long|int16|int32|int64|uint16|uint32|uint64|uint|ulong|ushort|short|byte|sbyte|double|single|float|decimal|bigint|numerics\.biginteger|intptr|uintptr|nint|nuint)$'
+    if ($TypeName -is [System.Management.Automation.Language.ArrayTypeName]) { return (Test-P20NumberTypeName $TypeName.ElementType) }
+    if ($TypeName -is [System.Management.Automation.Language.GenericTypeName]) {
+        foreach ($arg in $TypeName.GenericArguments) { if (Test-P20NumberTypeName $arg) { return $true } }
+        return $false
+    }
+    return ($TypeName.Name -match $numeric)
+}
+function Get-P20TypedNumberParameters {
+    param([string]$Text, [string[]]$Targets)
+    $parsed = [System.Management.Automation.Language.Parser]::ParseInput($Text, [ref]$null, [ref]$null)
+    $hits = @()
+    foreach ($fn in $parsed.FindAll({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] }, $true)) {
+        $fnName = $fn.Name -replace '^(global|script):', ''
+        if ($Targets -notcontains $fnName) { continue }
+        # Parameters come from a param() block or from the function's own line: function X([int]$n) { }
+        $params = @()
+        if ($fn.Body.ParamBlock) { $params += $fn.Body.ParamBlock.Parameters }
+        if ($fn.Parameters) { $params += $fn.Parameters }
+        foreach ($prm in $params) {
+            foreach ($attr in $prm.Attributes) {
+                if ($attr -is [System.Management.Automation.Language.TypeConstraintAst] -and (Test-P20NumberTypeName $attr.TypeName)) {
+                    $hits += [PSCustomObject]@{ Line = $prm.Extent.StartLineNumber; Function = $fnName; Parameter = $prm.Name.VariablePath.UserPath; Type = $attr.TypeName.Extent.Text }
+                }
+            }
+        }
+    }
+    return $hits
+}
+$numModuleText = [System.IO.File]::ReadAllText((Join-Path $pkgRoot 'utilities.psm1'))
+$numTargets = @([regex]::Matches($numModuleText, "(?m)^\s*'[A-Za-z0-9]+'\s*=\s*'([A-Za-z]+-P20[A-Za-z]+)'") | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique)
+$numModuleFiles = @(Get-ChildItem (Join-Path $pkgRoot 'Config') -Filter '*.commands.psd1' -File)
+foreach ($psd in $numModuleFiles) {
+    $data = Import-PowerShellDataFile -LiteralPath $psd.FullName
+    foreach ($v in $data.Commands.Values) { $numTargets += [string]$v }
+}
+$numTargets = @($numTargets | Sort-Object -Unique)
+$numFiles = @(Get-Item -LiteralPath (Join-Path $pkgRoot 'utilities.psm1')) + @(Get-ChildItem (Join-Path $pkgRoot 'Config') -Filter '*.commands.ps1' -File)
+$numHits = @()
+foreach ($f in $numFiles) {
+    foreach ($h in @(Get-P20TypedNumberParameters ([System.IO.File]::ReadAllText($f.FullName)) $numTargets)) {
+        $numHits += "$(Get-RelPath $f):$($h.Line) $($h.Function) -$($h.Parameter) is [$($h.Type)]"
+    }
+}
+$numDetail = "read $($numFiles.Count) files, $($numTargets.Count) command targets"
+if ($numHits.Count -gt 0) {
+    $numDetail = "declare the parameter [string] and check it with Resolve-P20NumberArguments (Scripts/Invoke-CommandScript.ps1): " + ($numHits -join '; ')
+}
+Assert-True "Clause 26: no command wrapper types a parameter as a number" (($numHits.Count -eq 0) -and ($numTargets.Count -ge 60) -and ($numFiles.Count -ge 2)) $numDetail
+$numCases = @(
+    @{ Hit = $true;  Why = 'an [int] parameter on a target'; Body = "function global:Do-P20Thing {`n param([int]`$Days)`n}" }
+    @{ Hit = $true;  Why = 'a [long] parameter on a target, positional'; Body = "function global:Do-P20Thing {`n param([Parameter(Position = 0)][long]`$Id)`n}" }
+    @{ Hit = $true;  Why = 'a [double] parameter on a target'; Body = "function global:Do-P20Thing {`n param([double]`$Ratio = 1)`n}" }
+    @{ Hit = $true;  Why = 'an [int[]] parameter on a target'; Body = "function global:Do-P20Thing {`n param([int[]]`$Days)`n}" }
+    @{ Hit = $true;  Why = 'a [Nullable[int]] parameter on a target'; Body = "function global:Do-P20Thing {`n param([Nullable[int]]`$Days)`n}" }
+    @{ Hit = $true;  Why = 'a [System.Int32] parameter on a target'; Body = "function global:Do-P20Thing {`n param([System.Int32]`$Days)`n}" }
+    @{ Hit = $true;  Why = 'a [bigint] parameter on a target'; Body = "function global:Do-P20Thing {`n param([bigint]`$Days)`n}" }
+    @{ Hit = $true;  Why = 'a [decimal] parameter on a target'; Body = "function global:Do-P20Thing {`n param([decimal]`$Days)`n}" }
+    @{ Hit = $true;  Why = 'a number written on the function line'; Body = "function global:Do-P20Thing([int]`$Days) {`n}" }
+    @{ Hit = $false; Why = 'a [string[]] parameter on a target'; Body = "function global:Do-P20Thing {`n param([string[]]`$Days)`n}" }
+    @{ Hit = $false; Why = 'a string written on the function line'; Body = "function global:Do-P20Thing([string]`$Days) {`n}" }
+    @{ Hit = $false; Why = 'a [string] parameter on a target'; Body = "function global:Do-P20Thing {`n param([string]`$Days)`n}" }
+    @{ Hit = $false; Why = 'a [switch] parameter on a target'; Body = "function global:Do-P20Thing {`n param([switch]`$Help)`n}" }
+    @{ Hit = $false; Why = 'an [int] parameter on a helper that is no command target'; Body = "function global:Get-P20Helper {`n param([int]`$Days)`n}" }
+    @{ Hit = $false; Why = 'an [int] local that is no parameter'; Body = "function global:Do-P20Thing {`n param([string]`$Days)`n [int]`$n = 1`n}" }
+)
+foreach ($case in $numCases) {
+    $caseHits = @(Get-P20TypedNumberParameters $case.Body @('Do-P20Thing')).Count
+    Assert-True "Clause 26: the sweep $(if ($case.Hit) { 'finds' } else { 'leaves alone' }) $($case.Why)" (($caseHits -gt 0) -eq $case.Hit) "hits: $caseHits"
+}
+$numLine = @(Get-P20TypedNumberParameters "`$a = 1`nfunction global:Do-P20Thing {`n param(`n  [string]`$x,`n  [int]`$Days`n )`n}" @('Do-P20Thing'))
+Assert-True "Clause 26: the sweep names the line and the parameter" (($numLine.Count -eq 1) -and ($numLine[0].Line -eq 5) -and ($numLine[0].Parameter -eq 'Days')) ("got: " + (($numLine | ForEach-Object { "$($_.Line) $($_.Parameter)" }) -join ', '))
 
 # ── The scan exclusions are relative to the package root ─────────────────────
 # A checkout whose own path runs through an excluded name (an agent worktree

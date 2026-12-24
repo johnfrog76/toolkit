@@ -112,3 +112,78 @@ function Write-WrapperRefusal {
     $global:LASTEXITCODE = $script:StatedRefusalExitCode
     if ($env:TOOLKIT_QUIET_STARTUP) { throw $sentence }
 }
+
+# -- A number a person types ----------------------------------------------------
+# A wrapper's numeric parameter is declared [string]: a typed [int] or [long] that
+# is handed 'abc' fails at parameter binding, which a function cannot catch, so the
+# shell gets one raw "Cannot process argument transformation" line, nothing is
+# logged and $LASTEXITCODE stays 0. The wrapper declares the string, and this
+# checks it as its first statement, so the refusal is the contract's: one block,
+# logged, exit 2, re-raised for a non-interactive caller.
+#
+# It converts with PowerShell's own conversion (-as), the one binding used, so a
+# value that bound before still binds: ' 5 ', '0x10', '+5' and '3.5' (which rounds)
+# all convert exactly as they did. The converted number is written back into the
+# hashtable the wrapper forwards, so the script receives the typed value it always did.
+# Nothing here refuses a bound the script does not already refuse: the bound in
+# the table only words the hint, and the script's own refusal stays its own.
+#
+# Returns $true when every number converted (or none was given), $false after it
+# has stated a refusal. The table is inside the function: a global function in the
+# module cannot read a $script: name from a module-launched script (AGENTS.md).
+#
+#   $inv = Resolve-InvokedCommand $MyInvocation.InvocationName 'CloseItem'
+#   if (-not (Resolve-P20NumberArguments $PSBoundParameters 'CloseItem' $inv.Name)) { return }
+#
+# -Name is the prefixed name the wrapper already resolved, so the log and a
+# non-interactive caller read the verb as every other wrapper refusal names it.
+function Resolve-P20NumberArguments {
+    param(
+        [Parameter(Mandatory)][System.Collections.IDictionary]$Bound,
+        [Parameter(Mandatory)][string]$Verb,
+        [string]$Name
+    )
+    $item = 'an item number'
+    $pr = 'a pull request number'
+    $table = @{
+        'CloseItem'     = @(
+            @{ Param = 'Id'; Label = '<Id>'; Positional = $true; Type = [long]; Noun = $item; Bound = ''; Example = '12345' })
+        'EditItem'      = @(
+            @{ Param = 'Id'; Label = '<id>'; Positional = $true; Type = [long]; Noun = $item; Bound = ' of 1 or more'; Example = '67' })
+        'AddPRReview'   = @(
+            @{ Param = 'PullRequestId'; Label = '<PrId>'; Positional = $true; Type = [int]; Noun = $pr; Bound = ''; Example = '34' })
+        'GetPRComments' = @(
+            @{ Param = 'PullRequestId'; Label = '<PrId>'; Positional = $true; Type = [int]; Noun = $pr; Bound = ''; Example = '6789' })
+        'ReplyPR'       = @(
+            @{ Param = 'PullRequestId'; Label = '<PrId>'; Positional = $true; Type = [int]; Noun = $pr; Bound = ''; Example = '6789' },
+            @{ Param = 'ThreadId'; Label = '<ThreadId>'; Positional = $true; Type = [long]; Noun = 'a thread id'; Bound = ''; Example = '12' },
+            @{ Param = 'Comment'; Label = '-Comment'; Positional = $false; Type = [int]; Noun = 'a comment number'; Bound = ' of 1 or more'; Example = '2' })
+        'LogPeerReview' = @(
+            @{ Param = 'PullRequestId'; Label = '<PullRequestId>'; Positional = $true; Type = [int]; Noun = $pr; Bound = ''; Example = '6789' })
+        'Land'          = @(
+            @{ Param = 'Pr'; Label = '-Pr'; Positional = $false; Type = [int]; Noun = $pr; Bound = ''; Example = '123' })
+        'Log'           = @(
+            @{ Param = 'Days'; Label = '-Days'; Positional = $false; Type = [int]; Noun = 'a number of days'; Bound = ''; Example = '7' },
+            @{ Param = 'Count'; Label = '-Count'; Positional = $false; Type = [int]; Noun = 'a number of lines'; Bound = ''; Example = '20' })
+        'Agent'         = @(
+            @{ Param = 'Port'; Label = '-Port'; Positional = $false; Type = [int]; Noun = 'a port'; Bound = ''; Example = '4100' })
+        'NewItem'       = @(
+            @{ Param = 'Parent'; Label = '-Parent'; Positional = $false; Type = [long]; Noun = $item; Bound = ''; Example = '123' },
+            @{ Param = 'Priority'; Label = '-Priority'; Positional = $false; Type = [int]; Noun = 'a priority'; Bound = ''; Example = '2' },
+            @{ Param = 'Points'; Label = '-Points'; Positional = $false; Type = [int]; Noun = 'a number of points'; Bound = ' of 0 or more'; Example = '3' })
+    }
+    $name = if ($Name) { $Name } else { $Verb }
+    foreach ($row in @($table[$Verb])) {
+        if (@($Bound.Keys) -notcontains $row.Param) { continue }
+        $given = [string]$Bound[$row.Param]
+        $number = $given -as $row.Type
+        if ($null -eq $number) {
+            $example = if ($row.Positional) { $row.Example } else { "$($row.Label) $($row.Example)" }
+            Write-WrapperRefusal -Name $name -Message "'$given' is not $($row.Noun)." `
+                -Hint "$($row.Label) takes a whole number$($row.Bound) -- for example $example."
+            return $false
+        }
+        $Bound[$row.Param] = $number
+    }
+    return $true
+}

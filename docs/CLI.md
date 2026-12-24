@@ -1321,6 +1321,26 @@ readable sentence followed by a generic `Error: exit code 1` that says less than
 A refusal is a failure the caller can see. `tkArchive does-not-exist` leaves `$LASTEXITCODE = 2`,
 and through the agent it is `status: error` with the stated sentence -- never `success`.
 
+**A number a person types is checked by the wrapper, with one stated refusal.** A `[int]` or `[long]`
+parameter handed `abc` fails at parameter binding, which a function cannot catch: the shell would get one raw
+"Cannot process argument transformation" line, nothing logged, and `$LASTEXITCODE` still `0`; through the
+agent, .NET's own message. So a wrapper takes a number as a `[string]`, and `Resolve-P20NumberArguments`
+(`Scripts/Invoke-CommandScript.ps1`) checks it as the wrapper's first statement, with PowerShell's own
+conversion -- a value that bound before (`' 5 '`, `0x10`, `+5`, `3.5`, which rounds) binds the same -- and hands
+the script the typed value it always had. A value that is not a number, or is past the type's range, is one
+block, logged `ERR`, with `$LASTEXITCODE = 2` and, through the agent, `status: error` with the sentence:
+
+```text
+Error: 'abc' is not an item number.
+Hint:  -Parent takes a whole number -- for example -Parent 123.
+```
+
+The hint names a bound (`of 1 or more`, `of 0 or more`) only where the script already refuses below it, and the
+script's own refusal stays the script's. This covers `CloseItem` and `EditItem` `<Id>`, the pull request number of
+`AddPRReview`, `GetPRComments`, `ReplyPR` and `LogPeerReview`, `ReplyPR`'s `<ThreadId>` and `-Comment`, `Land -Pr`,
+`Log -Days` and `-Count`, `Agent -Port`, and `NewItem -Parent`, `-Priority` and `-Points`; a typed number on a
+command wrapper is a failure of `Test-Portability`'s Clause 26.
+
 **A message or a hint may run to several lines.** The block has one `Error:` label and one `Hint:`
 label. A message of several lines prints its first line after `Error:` -- the sentence -- and each
 further line, the cause, indented under it, aligned with the text; a hint of several lines prints
