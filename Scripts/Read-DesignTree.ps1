@@ -413,9 +413,18 @@ function Add-P20LineUnderTitleText {
 }
 
 function Get-P20StampValue {
-    # The text after a `**Stamp:**` line, '' when the file has none.
+    # The text after a `**Stamp:**` on its own line, '' when the file has none or nothing follows it there.
     param([string]$Text, [string]$Stamp)
-    $m = [regex]::Match($Text, '(?m)^' + [regex]::Escape($Stamp) + '\s*(.*?)\s*$')
+    $m = [regex]::Match($Text, '(?m)^' + [regex]::Escape($Stamp) + '[ \t]*([^\r\n]*?)[ \t]*\r?$')
+    if ($m.Success) { return $m.Groups[1].Value.Trim() }
+    return ''
+}
+
+function Get-P20DocsValue {
+    # The path a spec's `> Docs:` line names, '' when it has none or the line is empty.
+    param([string]$Text)
+    $consts = Get-P20Consts
+    $m = [regex]::Match($Text, [string]$consts.design.docsRegex)
     if ($m.Success) { return $m.Groups[1].Value.Trim() }
     return ''
 }
@@ -629,7 +638,6 @@ function Read-P20DesignTree {
     $archiveName = [string]$consts.folders.archive
     $states = @($consts.design.states)
     $threadRx = [regex]::new([string]$consts.studio.threadRegex)
-    $docsRx = [regex]::new([string]$consts.design.docsRegex)
 
     $rel = {
         param([string]$Path)
@@ -725,8 +733,7 @@ function Read-P20DesignTree {
         }
         $docs = ''
         if ($spec) {
-            $m = $docsRx.Match($specText)
-            if ($m.Success) { $docs = $m.Groups[1].Value }
+            $docs = Get-P20DocsValue -Text $specText
         }
 
         $noteRow = $null; $specRow = $null

@@ -4,6 +4,7 @@ reviews and the resume.
 Three hub-root folders, all of them the ENGINEER's rather than any one org's:
 
     <promptsRoot>/growth/current/    training, presentation and goal artifacts
+    <promptsRoot>/growth/archive/    the ones put away; read for the quarter line's hours only
     <promptsRoot>/reviews/<slugs>/   generated work reviews, per slug-set
     <promptsRoot>/resume/resume.md   the career record
 
