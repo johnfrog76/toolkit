@@ -15,7 +15,12 @@
 # The one exit code that means "I have already said why". A script that has
 # written its own Write-CliError block exits with this; anything else non-zero
 # is a failure that said nothing.
-$script:StatedRefusalExitCode = 2
+#
+# A function, not a variable: the guard and Write-WrapperRefusal run from a
+# script the module launched as often as from a prompt, and there a $script:
+# name binds to that script's scope and reads $null (AGENTS.md, "Traps worth
+# knowing"). A literal inside a function reads the same in every call shape.
+function Get-P20StatedRefusalExitCode { 2 }
 
 # -- One guard for every wrapper -----------------------------------------------
 # Runs a command's script and reads the exit code it left behind:
@@ -61,7 +66,7 @@ function Invoke-ToolkitScript {
         & $Path @Parameters @Arguments
 
         $code = $LASTEXITCODE
-        if ($code -eq $script:StatedRefusalExitCode) {
+        if ($code -eq (Get-P20StatedRefusalExitCode)) {
             $refusal = [string]$global:P20StatedError
             if (-not $refusal) { $refusal = "$Name refused the request." }
             Write-ToolkitLog -Type ERR -Source $Name -Detail $refusal
@@ -84,13 +89,13 @@ function Invoke-ToolkitScript {
         # success. The guard has just stated it, so it is exit 2, and a
         # non-interactive caller is told the same way a stated refusal tells it.
         if ($code) { $global:LASTEXITCODE = $code }
-        else { $global:LASTEXITCODE = $script:StatedRefusalExitCode }
+        else { $global:LASTEXITCODE = (Get-P20StatedRefusalExitCode) }
         if ($env:TOOLKIT_QUIET_STARTUP) { throw $failure }
         return
     }
 
     if ($refusal) {
-        $global:LASTEXITCODE = $script:StatedRefusalExitCode
+        $global:LASTEXITCODE = (Get-P20StatedRefusalExitCode)
         if ($env:TOOLKIT_QUIET_STARTUP) { throw $refusal }
     }
 }
@@ -109,7 +114,7 @@ function Write-WrapperRefusal {
     $sentence = [string]$global:P20StatedError
     if (-not $sentence) { $sentence = "$Name refused the request." }
     Write-ToolkitLog -Type ERR -Source $Name -Detail $sentence
-    $global:LASTEXITCODE = $script:StatedRefusalExitCode
+    $global:LASTEXITCODE = (Get-P20StatedRefusalExitCode)
     if ($env:TOOLKIT_QUIET_STARTUP) { throw $sentence }
 }
 
