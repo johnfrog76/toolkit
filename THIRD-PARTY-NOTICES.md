@@ -30,11 +30,11 @@ lockfile does not mark as development-only.
 <!-- markdownlint-disable MD001 -- the generator below names each license group a level-four heading under this level-two one -->
 <!-- notices:npm begin -->
 
-What ships in the browser bundle: 250 packages, besides the web package itself (`toolkit-web`, MIT). Every one is under a permissive license.
+What ships in the browser bundle: 249 packages, besides the web package itself (`toolkit-web`, MIT). Every one is under a permissive license.
 
 | License | Packages |
 | --- | --- |
-| MIT | 232 |
+| MIT | 231 |
 | ISC | 12 |
 | 0BSD | 1 |
 | Apache-2.0 | 1 |
@@ -43,7 +43,7 @@ What ships in the browser bundle: 250 packages, besides the web package itself (
 | BSD-3-Clause | 1 |
 | MIT AND ISC AND BSD-3-Clause | 1 |
 
-#### MIT (232)
+#### MIT (231)
 
 | Package | Version |
 | --- | --- |
@@ -147,7 +147,6 @@ What ships in the browser bundle: 250 packages, besides the web package itself (
 | `@types/react-dom` | 19.3.0 |
 | `@types/unist` | 2.0.11 |
 | `@types/unist` | 3.0.3 |
-| `@types/use-sync-external-store` | 0.0.6 |
 | `bail` | 2.0.2 |
 | `ccount` | 2.0.1 |
 | `character-entities` | 2.0.2 |
@@ -244,8 +243,8 @@ What ships in the browser bundle: 250 packages, besides the web package itself (
 | `react-dom` | 19.3.1 |
 | `react-is` | 19.2.6 |
 | `react-markdown` | 10.1.0 |
-| `react-redux` | 9.3.1 |
-| `react-router` | 8.5.4 |
+| `react-redux` | 9.3.2 |
+| `react-router` | 8.5.5 |
 | `recharts` | 3.11.3 |
 | `redux` | 5.0.1 |
 | `redux-thunk` | 3.1.0 |
