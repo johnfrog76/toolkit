@@ -522,6 +522,31 @@ describe("a thread drawn in two rounds keeps each block's own state", () => {
     expect((screen.getByLabelText("Reply to comment 2") as HTMLTextAreaElement).value).toBe("");
   });
 
+  it("Suggest a reply on each block fills its own draft and shows Drafting only on the asker", async () => {
+    const pending: Array<(v: unknown) => void> = [];
+    suggestReply.mockImplementation(() => ({
+      unwrap: () => new Promise((resolve) => pending.push(resolve)),
+    }));
+    mount({ hideGuide: true }, ROUNDS);
+    const buttons = () => screen.getAllByRole("button", { name: /suggest a reply|drafting/i });
+    fireEvent.click(buttons()[1]);
+    await waitFor(() => expect(screen.getAllByText("Drafting...")).toHaveLength(1));
+    expect(suggestReply.mock.calls[0][0].body.comment_text).toBe("Follow-up.");
+    fireEvent.click(buttons()[0]);
+    await waitFor(() => expect(pending).toHaveLength(2));
+    expect(screen.getAllByText("Drafting...")).toHaveLength(2);
+    pending[0]({ recommendation: "take", confidence: "high", draft_reply: "Second." });
+    await waitFor(() => expect(screen.getAllByText("Drafting...")).toHaveLength(1));
+    pending[1]({ recommendation: "take", confidence: "high", draft_reply: "First." });
+    await waitFor(() => expect(screen.queryByText("Drafting...")).toBeNull());
+    expect((screen.getByLabelText("Reply to comment 1") as HTMLTextAreaElement).value).toBe(
+      "First.",
+    );
+    expect((screen.getByLabelText("Reply to comment 2") as HTMLTextAreaElement).value).toBe(
+      "Second.",
+    );
+  });
+
   it("the blocks of one thread do not share a React key", () => {
     const spy = jest.spyOn(console, "error").mockImplementation(() => undefined);
     mount({ hideGuide: true }, ROUNDS);

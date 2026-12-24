@@ -406,18 +406,18 @@ export function PRCommentsDetail({
   const modelReady = Boolean(env?.anthropicConfigured);
   // The state below is per block, keyed by the comment number: one thread can
   // be drawn in more than one round, and an action on one round is its own.
-  const [resolvingThreads, setResolvingThreads] = useState<Set<number>>(new Set());
+  const [resolvingBlocks, setResolvingBlocks] = useState<Set<number>>(new Set());
   // Replies posted without closing the thread: said so, and the thread stays open.
-  const [postedThreads, setPostedThreads] = useState<Set<number>>(new Set());
+  const [postedBlocks, setPostedBlocks] = useState<Set<number>>(new Set());
   // Just-resolved comments, by block (the comment number): one thread can be
   // drawn in more than a round, and a block waiting for its own reply stays so.
   const [resolvedComments, setResolvedComments] = useState<Set<number>>(new Set());
   const [resolveErrors, setResolveErrors] = useState<Record<number, string>>({});
-  // The reply box: one draft per open thread, kept here until it is
+  // The reply box: one draft per block, kept here until it is
   // posted. Nothing is written until Post reply runs ReplyPR through the
   // bridge, which posts to the tracker and fills the card's Reply: slot.
   const [drafts, setDrafts] = useState<Record<number, ReplyDraft>>({});
-  const [suggestingThreads, setSuggestingThreads] = useState<Set<number>>(new Set());
+  const [suggestingBlocks, setSuggestingBlocks] = useState<Set<number>>(new Set());
 
   function draftFor(block: number): ReplyDraft {
     return drafts[block] ?? { reply: "", status: NO_STATUS_CHANGE };
@@ -453,7 +453,7 @@ export function PRCommentsDetail({
     if (!filename) return;
     const threadId = comment.thread_id;
     const block = comment.number;
-    setSuggestingThreads((prev) => new Set(prev).add(block));
+    setSuggestingBlocks((prev) => new Set(prev).add(block));
     setError(block, null);
     try {
       const answer = await suggestReply({
@@ -485,7 +485,7 @@ export function PRCommentsDetail({
       logWebError(`web/pr-comments/suggest/${filename}/${threadId}`, msg);
       setError(block, msg);
     } finally {
-      setSuggestingThreads((prev) => {
+      setSuggestingBlocks((prev) => {
         const next = new Set(prev);
         next.delete(block);
         return next;
@@ -499,7 +499,7 @@ export function PRCommentsDetail({
     const block = comment.number;
     const draft = draftFor(block);
     if (!draft.reply.trim()) return;
-    setResolvingThreads((prev: Set<number>) => new Set(prev).add(block));
+    setResolvingBlocks((prev: Set<number>) => new Set(prev).add(block));
     setError(block, null);
     try {
       await runCommand({
@@ -515,7 +515,7 @@ export function PRCommentsDetail({
       if (CLOSING_STATUSES.includes(draft.status)) {
         setResolvedComments((prev: Set<number>) => new Set(prev).add(comment.number));
       } else {
-        setPostedThreads((prev: Set<number>) => new Set(prev).add(block));
+        setPostedBlocks((prev: Set<number>) => new Set(prev).add(block));
       }
       refetch();
     } catch (e: unknown) {
@@ -523,7 +523,7 @@ export function PRCommentsDetail({
       logWebError(`web/pr-comments/reply/${filename}/${threadId}`, msg);
       setError(block, msg);
     } finally {
-      setResolvingThreads((prev: Set<number>) => {
+      setResolvingBlocks((prev: Set<number>) => {
         const next = new Set(prev);
         next.delete(block);
         return next;
@@ -547,7 +547,7 @@ export function PRCommentsDetail({
     const threadId = comment.thread_id;
     const block = comment.number;
 
-    setResolvingThreads((prev: Set<number>) => new Set(prev).add(block));
+    setResolvingBlocks((prev: Set<number>) => new Set(prev).add(block));
     setResolveErrors((prev) => {
       const next = { ...prev };
       delete next[block];
@@ -571,7 +571,7 @@ export function PRCommentsDetail({
       logWebError(`web/pr-comments/resolve/${filename}/${threadId}`, msg);
       setResolveErrors((prev) => ({ ...prev, [block]: msg }));
     } finally {
-      setResolvingThreads((prev: Set<number>) => {
+      setResolvingBlocks((prev: Set<number>) => {
         const next = new Set(prev);
         next.delete(block);
         return next;
@@ -641,8 +641,8 @@ export function PRCommentsDetail({
         const hasReply = comment.reply && comment.reply.trim().length > 0;
         const triaged = hasDecision && hasReply;
         const justResolved = resolvedComments.has(comment.number);
-        const resolving = resolvingThreads.has(comment.number);
-        const suggesting = suggestingThreads.has(comment.number);
+        const resolving = resolvingBlocks.has(comment.number);
+        const suggesting = suggestingBlocks.has(comment.number);
         const resolved = !comment.is_open || justResolved;
         const isBot =
           comment.reviewer.toLowerCase().includes("bot") ||
@@ -873,7 +873,7 @@ export function PRCommentsDetail({
                 </Button>
               )}
 
-              {postedThreads.has(comment.number) && !justResolved && (
+              {postedBlocks.has(comment.number) && !justResolved && (
                 <span className={styles.successText}>
                   <CheckmarkCircleRegular fontSize={14} />
                   Reply posted
