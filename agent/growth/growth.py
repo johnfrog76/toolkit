@@ -1,7 +1,10 @@
 """GET /growth, GET /growth/{filename}.
 
 The hub's ``growth/current/`` folder, read in the shape ``docs/hub/growth.md``
-documents. Nothing here writes one: a new growth item is ``NewGrowth`` through
+documents. ``growth/archive/`` is read for the quarter line's banked hours only
+(its complete trainings), never for the list or the detail route.
+
+Nothing here writes one: a new growth item is ``NewGrowth`` through
 the bridge (``POST /cmd/NewGrowth``), so the CLI's ``Scripts/New-GrowthItem.ps1``
 is the one writer and the browser and the terminal write the same file.
 
@@ -28,7 +31,8 @@ from ..core.parsers import _heading_value
 
 api = APIRouter()
 
-TYPES = ("training", "presentation", "goal")
+TRAINING = "training"
+TYPES = (TRAINING, "presentation", "goal")
 
 
 def growth_dir() -> Path:
@@ -205,8 +209,23 @@ def _status_word(raw: str) -> str:
 _STATUS_ORDER = {"new": 0, "active": 1, "complete": 2}
 
 
-def _read_all(directory: Path | None = None) -> list[GrowthItem]:
-    directory = directory or growth_dir()
+def _read_trainings(directory: Path) -> list[GrowthItem]:
+    """The trainings of one folder, unsorted. The type is read from the filename prefix
+    (``parse_growth_file``), so a file without it is never a training and is not opened."""
+    if not directory.exists():
+        return []
+    items = []
+    for path in hub_files(directory, hub_root()):
+        if not path.name.endswith(".prompt.md") or not path.stem.startswith(f"{TRAINING}-"):
+            continue
+        item = parse_growth_file(path)
+        if item and item.type == TRAINING:
+            items.append(item)
+    return items
+
+
+def _read_all() -> list[GrowthItem]:
+    directory = growth_dir()
     if not directory.exists():
         return []
     items = []
@@ -273,7 +292,7 @@ def training_quarter(
     held = {it.filename for it in items}
     kept = [it for it in (archived or []) if it.status == "complete" and it.filename not in held]
     for item in [*items, *kept]:
-        if item.type != "training" or not item.due_date:
+        if item.type != TRAINING or not item.due_date:
             continue
         try:
             due = date.fromisoformat(item.due_date)
@@ -299,7 +318,7 @@ async def get_growth():
     items = await asyncio.to_thread(_read_all)
     required = space_training_hours()
     # The archive feeds the quarter sum only; the page's list stays current/.
-    archived = await asyncio.to_thread(_read_all, growth_archive_dir()) if required else []
+    archived = await asyncio.to_thread(lambda: _read_trainings(growth_archive_dir())) if required else []
     return GrowthResponse(
         items=items,
         trainingQuarter=training_quarter(items, required, date.today(), archived),

@@ -581,7 +581,7 @@ And the modules', gated per request on their flag and 404 when it is off:
 
 | Route | Package | Reads | Writes |
 | --- | --- | --- | --- |
-| `GET /growth` | `growth/growth` | `{hub}/growth/current/` | — |
+| `GET /growth` | `growth/growth` | `{hub}/growth/current/`; the quarter line also reads `{hub}/growth/archive/` | — |
 | `GET /growth/{filename}` | `growth/growth` | one artifact | — |
 | `GET /resume` | `growth/resume` | `{hub}/resume/resume.md` | — |
 | `GET /resume-preview` | `growth/resume` | `UpdateResume -Preview`, through the bridge | — |
