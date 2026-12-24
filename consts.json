@@ -230,7 +230,7 @@
     "states": ["Design", "Spec", "Complete", "Archived"],
     "outcomes": ["shipped", "dropped"],
     "docsLine": "> Docs:",
-    "docsRegex": "(?m)^>\\s*Docs:\\s*(\\S.*?)\\s*$",
+    "docsRegex": "(?m)^>[ \\t]*Docs:[ \\t]*(\\S[^\\r\\n]*?)[ \\t]*\\r?$",
     "cardLineRegex": "(?m)^>[ \\t]*(Design|Spec):[ \\t]*(?:\\[([^\\]\\r\\n]*)\\]\\(([^)\\r\\n]*)\\))?[ \\t]*([^\\r\\n]*?)[ \\t]*\\r?$"
   },
 

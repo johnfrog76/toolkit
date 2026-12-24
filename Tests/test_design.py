@@ -32,7 +32,7 @@ from _skipguard import skip_module
 try:
     from fastapi.testclient import TestClient
 
-    from agent.ado import design
+    from agent.ado import design, repo_read
     from agent.app import app
     from agent.core.consts import env_agent_cache_dir
 except Exception as exc:  # pragma: no cover
@@ -337,6 +337,24 @@ class TheListing(unittest.TestCase):
         self.assertEqual(fake.kinds(), ["shape", "shape"])
         self.assertEqual(again.model_dump(), first.model_dump())
 
+        # A row parsed when a bare token took the next line's text was kept by blob
+        # sha under the old namespace. The listing reads the current namespace, so
+        # that row is never reused: the text is parsed again.
+        self.assertNotEqual(design.DESIGN_ROWS, "design-rows-2")
+        text = "# Dropped idea\n\n**Closed:** 2026-11-20\n**Outcome:**\nshipped\n"
+        fake = FakeRepo({"design/archive": {"idea.md": text}})
+        self._list(fake)
+        kept = repo_read._load_file(design.DESIGN_ROWS)[0]
+        self.assertEqual(len(kept), 1)
+        stale = {sha: {**row, "outcome": "shipped"} for sha, row in kept.items()}
+        design.clear_cache()
+        with self._own_cache():
+            repo_read._save_rows("design-rows-2", stale)
+            fresh = FakeRepo({"design/archive": {"idea.md": text}})
+            resp = self._list(fresh)
+            self.assertEqual(fresh.kinds(), ["shape"])  # nothing kept to reuse: the text came with it
+            self.assertEqual(resp.items[0].outcome, "")
+
     @staticmethod
     def _notes(n: int, prefix: str = "n") -> dict[str, dict[str, str]]:
         half = n // 2
@@ -568,8 +586,9 @@ class TheStateRule(unittest.TestCase):
         self.assertGreaterEqual(len(table["rows"]), 7)
         for row in table["rows"]:
             with self.subTest(row["name"]):
-                note_text = "# N\n\n" + "\n".join(row["noteLines"]) + "\n"
-                spec_text = "# S\n\n" + "\n".join(row["specLines"]) + "\n"
+                eol = "\r\n" if row.get("crlf") else "\n"
+                note_text = "# N" + eol + eol + eol.join(row["noteLines"]) + eol
+                spec_text = "# S" + eol + eol + eol.join(row["specLines"]) + eol
                 got = design.design_state(row["note"], row["spec"], note_text, spec_text)
                 e = row["expected"]
                 self.assertEqual(
@@ -581,6 +600,8 @@ class TheStateRule(unittest.TestCase):
                         "closed": e["closed"],
                     },
                 )
+                if "docs" in e:
+                    self.assertEqual(design.design_fields(spec_text)["docs"], e["docs"])
 
 
 class TheGrouping(unittest.TestCase):

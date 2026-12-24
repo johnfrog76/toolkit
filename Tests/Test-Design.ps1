@@ -108,8 +108,9 @@ try {
     foreach ($row in $table.rows) {
         $note = 'none'; if ($row.note) { $note = [string]$row.note }
         $spec = 'none'; if ($row.spec) { $spec = [string]$row.spec }
-        $noteText = "# N`n`n" + (@($row.noteLines) -join "`n") + "`n"
-        $specText = "# S`n`n" + (@($row.specLines) -join "`n") + "`n"
+        $eol = "`n"; if ($row.crlf) { $eol = "`r`n" }
+        $noteText = "# N$eol$eol" + (@($row.noteLines) -join $eol) + $eol
+        $specText = "# S$eol$eol" + (@($row.specLines) -join $eol) + $eol
         $r = Resolve-P20DesignState -Note $note -Spec $spec -NoteText $noteText -SpecText $specText
         $e = $row.expected
         $expectedOutcome = ''; if ($e.outcome) { $expectedOutcome = [string]$e.outcome }
@@ -117,6 +118,9 @@ try {
         Assert-Equal "$($row.name): outcome" $expectedOutcome $r.Outcome
         Assert-Equal "$($row.name): mismatch" ([bool]$e.mismatch) $r.Mismatch
         Assert-Equal "$($row.name): closed" ([string]$e.closed) $r.Closed
+        if ($null -ne $e.PSObject.Properties['docs']) {
+            Assert-Equal "$($row.name): docs" ([string]$e.docs) (Get-P20DocsValue -Text $specText)
+        }
     }
 
     # -- 1b. The title rule over the shared table -----------------------------

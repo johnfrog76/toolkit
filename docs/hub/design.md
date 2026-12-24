@@ -114,6 +114,14 @@ migration.
 | `**Outcome:** shipped` or `dropped` | the move verb, on a note archived WITHOUT a spec, and `dropped` on both files of a dropped spec (`consts.json` `stamps.outcome`, `design.outcomes`); a line already there is kept, and a move whose word differs from it is refused | a fact, read only on an Archived design: a deck design that shipped as written, or an idea that never made it. Any other word, or none, reads as plain Archived |
 | `## Journey` | the move verb, one dated line per move (L3, D-DL18) | nothing -- a record a person reads, never state |
 
+**A token's value is the rest of its own line.** `**Closed:**`, `**Outcome:**` and `> Docs:` are each read
+from what follows the token on the SAME line, trimmed (a trailing carriage return is not a value). A token
+with nothing after it, or only spaces and tabs, reads as no value: it never takes the next line's text, so a
+bare `**Outcome:**` above a line reading `shipped` is plain Archived, and an empty `> Docs:` above prose names
+no document. Both readers hold it to the rows of `Tests/fixtures/design/states.json`, in both line endings.
+The agent keeps parsed rows on disk by blob sha under a versioned name (`DESIGN_ROWS`, `agent/ado/design.py`),
+raised whenever the parse changes so every file is read again.
+
 ### How the title is read
 
 A note's or a spec's title -- what the list, the drawer and the reading room show it as -- is read from
