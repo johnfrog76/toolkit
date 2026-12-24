@@ -49,6 +49,26 @@ const read = (over: Partial<ReleasesResponse> = {}): ReleasesResponse => ({
     card("P4Q7-not-yet.prompt.md", "unreleased", "Not in a release yet"),
     card("104-gone.prompt.md", "notInClone", "Commits not in this clone"),
     card("Task103-no-commit.prompt.md", "noCommit", "No commit"),
+    // A fix on main and its backport: the release that holds the latest of its commits, and the
+    // other release that first holds a commit it misses.
+    {
+      ...card(
+        "Task81-fix-and-backport.prompt.md",
+        "shipped",
+        "Shipped in v2.0.0, also v1.9.1",
+        "v2.0.0",
+      ),
+      alsoIn: ["v1.9.1"],
+    },
+    {
+      ...card(
+        "Task84-three-lines.prompt.md",
+        "shipped",
+        "Shipped in v2.0.0, also v1.8.4, v1.9.1",
+        "v2.0.0",
+      ),
+      alsoIn: ["v1.8.4", "v1.9.1"],
+    },
   ],
   text: "",
   ...over,
@@ -61,6 +81,16 @@ describe("ShippedInLine", () => {
     ["unreleased", "P4Q7-not-yet.prompt.md", "Not in a release yet"],
     ["notInClone", "104-gone.prompt.md", "Commits not in this clone"],
     ["noCommit", "Task103-no-commit.prompt.md", "No commit"],
+    [
+      "shipped, and also on a maintenance line",
+      "Task81-fix-and-backport.prompt.md",
+      "Shipped in v2.0.0, also v1.9.1",
+    ],
+    [
+      "shipped, and also on two more",
+      "Task84-three-lines.prompt.md",
+      "Shipped in v2.0.0, also v1.8.4, v1.9.1",
+    ],
   ])("%s: draws the verb's line, never dropping the card", (_state, filename, line) => {
     response = { data: read() };
     render(<ShippedInLine filename={filename} folder="archive" />);

@@ -283,14 +283,18 @@ $refs = Read-P20TagRefs -Root $root -Windows:(-not ([bool]$CardsOnly -or [bool]$
 $tags = @($refs.tags)
 $checkpoints = @($refs.checkpoints)
 $readStatus = New-P20ReleaseReadStatus
-$firstIn = Read-P20ReleaseFirstIn -Root $root -Tags $tags -Status $readStatus
+$ancestry = Read-P20TagAncestry -Root $root
+$firstIn = Read-P20ReleaseFirstIn -Root $root -Tags $tags -Status $readStatus -Merged $ancestry
 $asked = @()
 foreach ($c in $cards) { $asked += @($c.squash) + @($c.bullets) }
 $known = Find-P20RepoHashes -Root $root -Hashes $asked -Status $readStatus
 # A range or a hash read that failed is said, never a quiet "not shipped": the release is read by its tag name alone.
 $read.releasesReason = Format-P20ReleaseReadReason -Status $readStatus
 
-$fill = Invoke-P20ReleasesFill -Cards $cards -Tags $tags -FirstIn $firstIn -Known $known
+# Where a card's release misses one of its commits, the release that holds it is named too: asked of the tags' ancestry, then of one rev-list a release.
+$holds = $null
+if ($tags.Count -gt 1 -and $cards.Count -gt 0) { $holds = New-P20ReleaseHolds -Root $root -Merged $ancestry }
+$fill = Invoke-P20ReleasesFill -Cards $cards -Tags $tags -FirstIn $firstIn -Known $known -Holds $holds -AlsoFor $only
 
 # -- Each release's page and notes, and the release in progress after the last tag ---
 foreach ($t in @($fill.tags)) {

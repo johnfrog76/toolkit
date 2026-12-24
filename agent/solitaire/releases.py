@@ -251,6 +251,9 @@ class ReleaseCard(BaseModel):
     folder: str = ""  # current or archive
     state: str = ""  # shipped, unreleased, notInClone or noCommit
     shippedIn: str | None = None
+    # The other releases that first hold a commit of the card its release does not (a fix and its
+    # backport), in cut order; empty when there are none. The CLI's rule (Get-P20CardAlsoIn).
+    alsoIn: list[str] = []
     hash: str | None = None
     hashSource: str | None = None  # squash or bullet
     line: str = ""  # the sentence a card's page shows, the verb's words
