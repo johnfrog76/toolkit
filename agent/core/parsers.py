@@ -120,7 +120,7 @@ def is_card_file(name: str, prefixes: list[str] | tuple[str, ...] = ()) -> bool:
     """Is this file name a card? Any name that does not start with a dot and carries a
     card id (``card_id``) and is neither a backup copy nor a picture (``is_non_card_file``); the extension
     does not decide. The one rule behind what
-    Releases and the Backlog list, held to ``Test-P20CardFileName`` in
+    Releases, the Backlog and the standup list, held to ``Test-P20CardFileName`` in
     ``Scripts/Resolve-CardName.ps1`` by ``Tests/fixtures/parsers/card-files.json``."""
     return not name.startswith(".") and not is_non_card_file(name) and card_id(name, prefixes) is not None
 

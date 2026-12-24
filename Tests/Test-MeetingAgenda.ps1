@@ -741,7 +741,7 @@ Write-Host "-- The wrapper -------------------------------------------" -Foregro
 $stubs = @"
 function global:Show-CommandHelp { param([string]`$CommandName) Write-Host "HELP:`$CommandName" }
 function global:Write-ToolkitLog { param(`$Type, `$Source, `$Detail) Write-Host "LOG:`$Type/`$Source/`$Detail" }
-function global:Write-CliError { param(`$Message, `$Hint) Write-Host "ERR:`$Message" }
+function global:Write-CliError { param(`$Message, `$Hint) `$global:P20StatedError = (`$Message -split "\r?\n")[0]; Write-Host "ERR:`$Message" }
 function global:Get-CliPrefix { return 'tk' }
 # The refusal contract's guard, the real one -- the loader dot-sources it too.
 . '$guardFile'
@@ -760,6 +760,11 @@ $result = Invoke-P20TestHost -Command "$stubs; Get-P20MeetingAgenda '## Agenda' 
 Assert-Contains "a positional argument is refused with an explanation" $result 'takes only named flags'
 Assert-Contains "the refusal shows what was passed" $result '## Agenda'
 Assert-Contains "the refusal is logged" $result 'LOG:ERR'
+
+# An argument holding a line break must not cut the stated sentence short: the log
+# carries the whole sentence, explanation included.
+$result = Invoke-P20TestHost -Command "$stubs; Get-P20MeetingAgenda ""## Agenda`nline two""" | Out-String
+Assert-True "a line break in a refused argument stays out of the logged sentence" ($result -match 'LOG:ERR/tkMeetingAgenda/Unexpected positional argument\(s\): ''## Agenda line two''\. tkMeetingAgenda takes only named flags') $result
 
 $result = Invoke-P20TestHost -Command "$stubs; (Get-Command Get-P20MeetingAgenda).Parameters.Keys -join ','" | Out-String
 foreach ($flag in @('Date', 'Type', 'Plan', 'Prep', 'Retro', 'Close', 'DryRun')) {

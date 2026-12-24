@@ -27,7 +27,9 @@
     THE INPUT is resolved the one way every verb resolves one
     (Resolve-P20CardArgument): a card in current/ -- an id matches that id and
     never a substring. Then, for a work-item number no card in current/
-    carries, the Space's GitHub issue of that number. Refused, each a stated
+    carries, the Space's GitHub issue of that number -- on a GitHub Space,
+    <repo>#<n> reads it from the repository named, whatever the Space's other
+    repositories are. Refused, each a stated
     refusal: an Azure DevOps Space (its board holds the rituals), an archived
     card or a closed issue (the work is done), a card in backlog/ (planned, not
     in play: Move <id> -To Active is the decision), an id that matches nothing, a
@@ -69,7 +71,10 @@
     an issue's labels.
 
 .PARAMETER Id
-    The card's id (or its filename), or a GitHub issue number.
+    The card's id (or its filename), or a GitHub issue number. On a GitHub Space,
+    <repo>#<n> or <owner>/<repo>#<n> names the repository the issue is read from
+    (and, with -Launch, the clone to start in); a bare number on a Space that
+    reads more than one repository is refused with the repositories to name.
 .PARAMETER Clip
     Put the block on the clipboard and say so in one line, instead of printing it.
 .PARAMETER Prompt
@@ -300,7 +305,14 @@ $pattern = Get-P20CardIdPattern -WorkItemTypes $types
 
 # -- The item: a card in current/, else the issue of that number ---------------
 $item = $null
-$resolved = Resolve-P20CardArgument -Argument $wanted -Folder $currentDir -WorkItemTypes $types
+# The repositories THIS Space reads, so <repo>#<n> is checked against the Space asked
+# for (-Space), not the one you are in.
+$spaceRepos = @{ Github = ($tracker -eq 'github'); Repos = @() }
+if ($spaceRepos.Github) { $spaceRepos.Repos = @(Get-P20TrackerRepos -OrgUrl $org -Projects $resolvedSpace.projects) }
+$resolved = Resolve-P20CardArgument -Argument $wanted -Folder $currentDir -WorkItemTypes $types -Space $spaceRepos
+# The repository the argument names, '' for an id that names none.
+$namedRepo = ''
+if ($resolved.RepoForm -and $resolved.Repo) { $namedRepo = [string]$resolved.Repo }
 $found = @($resolved.Match | Where-Object { Test-P20CardFileName -Name $_.Name -Pattern $pattern })
 if ($resolved.UnknownRepo) {
     Write-P20UnknownRepositoryRefusal -Result $resolved -Argument $wanted -Command 'StartWork'
@@ -344,7 +356,7 @@ else {
     # decision a person makes -- Move <id> -To Active -- not one StartWork makes
     # for them. An id, or a whole file name; never a partial one.
     $backlogDir = Join-Path $spaceRoot ([string]$c.folders.backlog)
-    $plannedHit = Resolve-P20CardArgument -Argument $wanted -Folder $backlogDir -WorkItemTypes $types
+    $plannedHit = Resolve-P20CardArgument -Argument $wanted -Folder $backlogDir -WorkItemTypes $types -Space $spaceRepos
     $planned = @($plannedHit.Match | Where-Object { Test-P20CardFileName -Name $_.Name -Pattern $pattern })
     if ($planned.Count -gt 0 -and -not $plannedHit.Fuzzy) {
         $plannedId = Get-P20CardId -Name $planned[0].Name -Pattern $pattern
@@ -355,7 +367,7 @@ else {
     }
     # An archived card is Done -- said as such, not as "no card".
     if ($resolved.IsId) {
-        $archivedHit = Resolve-P20CardArgument -Argument $wanted -Folder $archiveDir -WorkItemTypes $types
+        $archivedHit = Resolve-P20CardArgument -Argument $wanted -Folder $archiveDir -WorkItemTypes $types -Space $spaceRepos
         $archived = @($archivedHit.Match | Where-Object { Test-P20CardFileName -Name $_.Name -Pattern $pattern })
         if ($archived.Count -gt 0) {
             Write-CliError -Message "Card $wanted is archived: $(Get-P20RelativeTo -Path $archived[0].FullName -Root $hubRoot) is Done." `
@@ -363,8 +375,17 @@ else {
             exit 2  # stated refusal
         }
     }
-    $number = $wanted.TrimStart('#')
-    if (-not ($resolved.IsId -or $wanted.StartsWith('#')) -or -not (Test-P20IsWorkItemId $number)) {
+    if ($resolved.RepoForm) {
+        # <repo>#<n>: the repository it names is the one the issue is read from.
+        if (-not $resolved.Number) {
+            Write-CliError -Message "'$wanted' names no issue: an issue number starts at 1." `
+                -Hint "Pass the issue's own number: ${p}StartWork <repo>#<n>."
+            exit 2  # stated refusal
+        }
+        $number = [string]$resolved.Number
+    }
+    else { $number = $wanted.TrimStart('#') }
+    if (-not $namedRepo -and (-not ($resolved.IsId -or $wanted.StartsWith('#')) -or -not (Test-P20IsWorkItemId $number))) {
         if ($resolved.IsId) {
             Write-CliError -Message "No card with id '$wanted' in current/." `
                 -Hint "'$wanted' has the shape of an ID, and an ID is not a partial name. Run '${p}Status' to see the cards."
@@ -382,12 +403,18 @@ else {
         Write-CliError -Message "No card with id '$number' in current/, and $why" -Hint "Run '${p}Status' to see the cards."
         exit 2  # stated refusal
     }
-    $target = Resolve-P20TrackerRepo -OrgUrl $org -Projects $resolvedSpace.projects -CliPrefix $p
-    if (-not $target.Repo) {
-        Write-CliError -Message "No card with id '$number' in current/. $($target.Reason)" -Hint $target.Hint
-        exit 2  # stated refusal
+    if ($namedRepo) { $repo = $namedRepo }
+    else {
+        $target = Resolve-P20TrackerRepo -OrgUrl $org -Projects $resolvedSpace.projects -CliPrefix $p
+        if (-not $target.Repo) {
+            $hint = $target.Hint
+            # A bare number, with or without its #, is an id here: the hint is the one every verb gives.
+            if ($target.Kind -eq 'manyRepos') { $hint = Get-P20RepositoryHint -Result @{ IsId = $true; Space = $spaceRepos } -Command 'StartWork' -Default $target.Hint }
+            Write-CliError -Message "No card with id '$number' in current/. $($target.Reason)" -Hint $hint
+            exit 2  # stated refusal
+        }
+        $repo = $target.Repo
     }
-    $repo = $target.Repo
     if (-not (Get-Command gh -ErrorAction SilentlyContinue)) {
         Write-CliError -Message "No card with id '$number' in current/, and gh is not installed, so issue #$number on $repo was not asked." `
             -Hint 'Install the GitHub CLI and sign in (gh auth login), or pass a card id.'
@@ -426,11 +453,13 @@ else {
     $body = ConvertTo-P20BlockText ([string]$issue.body)
     if (-not $body.Trim()) { $body = '(No description provided)' }
     # The two lines are the card template's own words (templates/*.template.md).
+    $issueRef = "#$number"
+    if ($namedRepo) { $issueRef = (($namedRepo -split '/')[-1]) + "#$number" }
     $issueText = @("# Issue #${number}: $($issue.title)", '', "Tags: $tags", "**Sprint:** $milestone", '', $body) -join "`n"
     $item = @{
         Kind   = 'Issue'
         Key    = 'issue'
-        Ref    = "#$number"
+        Ref    = $issueRef
         Title  = [string]$issue.title
         Source = [string]$issue.url
         Text   = $issueText
@@ -548,7 +577,8 @@ if ($Launch) {
 
     # 1. The repository you stand in is the Space's: its origin is the address.
     $spaceRepo = ''
-    if ($tracker -eq 'github') {
+    if ($namedRepo) { $spaceRepo = $namedRepo }
+    elseif ($tracker -eq 'github') {
         $repoTarget = Resolve-P20TrackerRepo -OrgUrl $org -Projects $resolvedSpace.projects -CliPrefix $p
         $spaceRepo = [string]$repoTarget.Repo
     }
