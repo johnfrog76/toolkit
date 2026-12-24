@@ -120,6 +120,46 @@ function Invoke-NewPrompt {
     return [pscustomobject]@{ Output = $output; ExitCode = $exitCode; Created = $created }
 }
 
+# -- No row can reach a real tracker ----------------------------------------------
+# A signed-in machine answers `az` and `gh` for real, and a verb that runs past its
+# existing-card check goes on to read, assign and move an issue there. So every child
+# this suite starts inherits a PATH with stub az and gh first: each appends what it
+# was asked to a log and exits 1. A row that wants a tracker scripts one itself, as a
+# function in the child (see the <repo>#<n> block), which answers before PATH is
+# asked. The last assertion of the suite reads the log: any line is a row that got
+# past its own stubs.
+$script:trackerStubDir = Join-Path ([System.IO.Path]::GetTempPath()) ("p20-np-notracker-" + [System.Guid]::NewGuid().Guid.Substring(0, 8))
+$script:trackerStubLog = Join-Path $script:trackerStubDir 'calls.log'
+$script:trackerStubPath = $env:PATH
+New-Item -ItemType Directory -Path $script:trackerStubDir -Force | Out-Null
+# The PATH is put back, and the stub folder removed, in the finally at the foot of the suite.
+try {
+foreach ($tool in @('az', 'gh')) {
+    if ([System.IO.Path]::DirectorySeparatorChar -eq '\') {
+        $stub = "@echo off`r`n>>`"$($script:trackerStubLog)`" echo $tool %*`r`nexit /b 1`r`n"
+        [System.IO.File]::WriteAllText((Join-Path $script:trackerStubDir "$tool.cmd"), $stub, (New-Object System.Text.UTF8Encoding $false))
+    }
+    else {
+        $stub = "#!/bin/sh`necho `"$tool `$*`" >> '$($script:trackerStubLog -replace "'", "'\''")'`nexit 1`n"
+        $stubPath = Join-Path $script:trackerStubDir $tool
+        [System.IO.File]::WriteAllText($stubPath, $stub, (New-Object System.Text.UTF8Encoding $false))
+        $null = & chmod +x $stubPath
+    }
+}
+$env:PATH = $script:trackerStubDir + [System.IO.Path]::PathSeparator + $env:PATH
+
+function Get-TrackerStubCalls {
+    if (-not (Test-Path -LiteralPath $script:trackerStubLog)) { return @() }
+    return @(Get-Content -LiteralPath $script:trackerStubLog -Encoding UTF8 | Where-Object { $_ })
+}
+
+Write-Host "-- The tracker stubs are first on PATH for every child --" -ForegroundColor Cyan
+$null = Invoke-P20TestHost -NonInteractive -Command "az account show; gh issue view 14"
+$probed = @(Get-TrackerStubCalls)
+Assert-True 'a child asking az and gh reaches the stubs, not a real tracker' ($probed.Count -eq 2 -and $probed[0] -match '^az account show' -and $probed[1] -match '^gh issue view 14') ($probed -join ' | ')
+Remove-Item -LiteralPath $script:trackerStubLog -ErrorAction SilentlyContinue
+Write-Host ""
+
 function Invoke-NewPromptNoTracker {
     # Like Invoke-NewPrompt, but az and gh are stub programs first on PATH that
     # log their call and fail, so a case cannot reach a real tracker. Calls is
@@ -356,8 +396,9 @@ Write-Host ""
 # -- The card is already here ----------------------------------------------------
 # NewPrompt <id> for a card that is already in the folder returns THAT card and
 # writes nothing. The check
-# runs before any ADO call, which is also what lets this suite cover the ID form
-# at all: nothing here stubs `az`, and nothing has to.
+# runs before any ADO call. A row that passes a DIFFERENT id carries on past that
+# check toward the tracker, so what keeps it off a real one is the stub az and gh
+# every child has first on PATH (top of this file).
 
 Write-Host "-- An existing card is returned, not overwritten ------" -ForegroundColor Cyan
 
@@ -826,6 +867,7 @@ try {
         $q = { param([string]$s) $s -replace "'", "''" }
         $pre = "`$env:PSModulePath = '$(& $q $pkgRoot)'; `$env:PROMPTS_ROOT = '$(& $q $bHub)'; `$env:P20_ACTIVE_SPACE = 'solo'; " +
             "`$env:P20_USAGE_LOG_DIR = '$(& $q $bLog)'; Set-Location -LiteralPath '$(& $q $bBase)'; " +
+            "function global:az { `$global:LASTEXITCODE = 1 }; " +
             "Import-Module '$(& $q $pkgRoot)/Prompt20Toolkit/Prompt20Toolkit.psd1' -Force 3>`$null 6>`$null; "
         return ((Invoke-P20TestHost -NonInteractive -Command ($pre + $Commands + "; 'EXIT=' + `$LASTEXITCODE") | ForEach-Object { "$_" }) -join "`n")
     }
@@ -1023,6 +1065,10 @@ param([string]$Sandbox, [string]$Script, [string]$Mode)
 $global:P20Config = [pscustomobject]@{
     Org = 'https://dev.azure.com/example'; PromptsRoot = $Sandbox; PromptsFolder = 'current'
     Tenant = ''; ActiveOrgName = 'example'; Projects = @(); BranchUser = 'someone'; CommandPrefix = 'tk'
+}
+function global:Invoke-RestMethod {
+    param($Uri, $Headers, $Method, $Body)
+    return [pscustomobject]@{ comments = @() }
 }
 function global:az {
     Add-Content -Path (Join-Path $Sandbox 'az-calls.txt') -Value ($args -join ' ')
@@ -1259,6 +1305,7 @@ function global:gh {
     }
     if ($args[0] -eq 'api') { return 'you' }
 }
+function global:az { $global:LASTEXITCODE = 1 }
 '@
     $rpGh = $rpGh.Replace('@@CALLS@@', ($rpCalls -replace "'", "''"))
     function Invoke-RepoIdVerb {
@@ -1353,6 +1400,19 @@ catch {
     Assert-True 'the <repo>#<n> cases ran to the end without a terminating error' $false $_.Exception.Message
 }
 finally { if (Test-Path $rpBase) { Remove-Item -Path $rpBase -Recurse -Force -ErrorAction SilentlyContinue } }
+
+Write-Host ""
+Write-Host "-- No row reached a tracker ---------------------------" -ForegroundColor Cyan
+$reached = @(Get-TrackerStubCalls)
+Assert-True 'no child of this suite called az or gh past its own stubs' ($reached.Count -eq 0) ($reached -join ' | ')
+}
+catch {
+    Assert-True 'the suite ran to the end without a terminating error' $false $_.Exception.Message
+}
+finally {
+    $env:PATH = $script:trackerStubPath
+    Remove-PromptSandbox $script:trackerStubDir
+}
 
 Write-Host ""
 Write-Host "=======================================================" -ForegroundColor Cyan
