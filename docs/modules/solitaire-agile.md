@@ -1914,7 +1914,7 @@ Those questions are grouped by pair of releases (the first release and the card'
 `git rev-list <first> --not <release>`, which lists what the first release has and the card's lacks -- **its output grows with
 how far apart the two lines are**: a few commits where a patch branch left a line lately, a whole line's worth where they
 parted long ago -- and the list is dropped as soon as the pair's commits are answered. So the processes are at most four
-per pair of releases asked about and never one per card, and what is kept is a yes or no per commit and release. Where the clone has a checkpoint, the
+per pair of releases asked about, and never more than the commits asked, and what is kept is a yes or no per commit and release. Where the clone has a checkpoint, the
 same range read runs once more over the releases and the checkpoints together, one `rev-list` per tag; a
 clone with none pays nothing for it. Each release's notes add one
 `git show <tag>:CHANGELOG.md` per tag, and the release in progress up to nine, below: the
