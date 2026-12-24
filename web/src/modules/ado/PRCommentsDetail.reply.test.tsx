@@ -158,7 +158,7 @@ describe("the reply box", () => {
     await waitFor(() => expect(runCommand).toHaveBeenCalledTimes(1));
     expect(runCommand).toHaveBeenCalledWith({
       name: "ReplyPR",
-      params: ["77", "5000002", "-Reply", "Done in abc1234."],
+      params: ["77", "5000002", "-Comment", "1", "-Reply", "Done in abc1234."],
     });
     // No status was sent: the thread is not resolved, stays open and stays counted.
     await waitFor(() => expect(screen.getByText("Reply posted")).toBeTruthy());
@@ -211,6 +211,8 @@ describe("the reply box", () => {
     expect(runCommand.mock.calls[0][0].params).toEqual([
       "77",
       "5000002",
+      "-Comment",
+      "1",
       "-Reply",
       "As is.",
       "-Status",
@@ -239,7 +241,7 @@ describe("the reply box", () => {
     await waitFor(() => expect(runCommand).toHaveBeenCalledTimes(1));
     expect(runCommand).toHaveBeenCalledWith({
       name: "ReplyPR",
-      params: ["77", "5000002", "-Reply", "Done.", "-Status", "fixed"],
+      params: ["77", "5000002", "-Comment", "1", "-Reply", "Done.", "-Status", "fixed"],
     });
   });
 
@@ -254,7 +256,32 @@ describe("the reply box", () => {
     await waitFor(() => expect(screen.getByText(/Suggested: reject/)).toBeTruthy());
     fireEvent.click(screen.getByRole("button", { name: /post reply/i }));
     await waitFor(() => expect(runCommand).toHaveBeenCalledTimes(1));
-    expect(runCommand.mock.calls[0][0].params).toEqual(["77", "5000002", "-Reply", "As is."]);
+    expect(runCommand.mock.calls[0][0].params).toEqual([
+      "77",
+      "5000002",
+      "-Comment",
+      "1",
+      "-Reply",
+      "As is.",
+    ]);
+  });
+
+  it("a thread that appears in two rounds posts to the comment it was typed under", async () => {
+    runCommand.mockReturnValue({ unwrap: () => Promise.resolve({ status: "success" }) });
+    mount({ hideGuide: true }, [OPEN, { ...OPEN, number: 2, comment_text: "Still wrong." }]);
+    fireEvent.change(screen.getByLabelText("Reply to comment 2"), {
+      target: { value: "Round 2." },
+    });
+    fireEvent.click(screen.getAllByRole("button", { name: /post reply/i })[1]);
+    await waitFor(() => expect(runCommand).toHaveBeenCalledTimes(1));
+    expect(runCommand.mock.calls[0][0].params).toEqual([
+      "77",
+      "5000002",
+      "-Comment",
+      "2",
+      "-Reply",
+      "Round 2.",
+    ]);
   });
 
   it("the status box opens on no change, listed first", () => {
@@ -395,7 +422,16 @@ describe("Resolve posts a reply triaged in the file", () => {
       await waitFor(() => expect(runCommand).toHaveBeenCalledTimes(1));
       expect(runCommand).toHaveBeenCalledWith({
         name: "ReplyPR",
-        params: ["77", "5000003", "-Reply", "Renamed in 1234567.", "-Status", status],
+        params: [
+          "77",
+          "5000003",
+          "-Comment",
+          "2",
+          "-Reply",
+          "Renamed in 1234567.",
+          "-Status",
+          status,
+        ],
       });
     },
   );

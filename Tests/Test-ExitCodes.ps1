@@ -691,6 +691,47 @@ try {
         Assert-True "[$sh] the card's Status: line carries the status" ($after -match '(?m)^Status: fixed$' -and $after -notmatch '(?m)^Status: active$')
         Assert-True "[$sh] the card says it recorded the reply" ($ok.Output -match 'Recorded in US-119-import-flow\.prompt\.md')
     }
+# -Comment, typed: a thread that appears in two rounds, the reply stamped into the named block.
+& {
+    $roundsCard = {
+        param($eol)
+        (@('# US-119: Import flow', '',
+            'PR URL: https://dev.azure.com/YOUR-ADO-ORG/YourProject/_git/your-repo/pullrequest/4242', '',
+            '## PR Review Comments (PR 4242)', '',
+            '### Comment 1 (Thread 777)', 'Comment: round one', 'Reply: ', 'Posted: ', 'Status: active', '', '---', '',
+            '### Comment 2 (Thread 777)', 'Comment: round two', 'Reply: ', 'Posted: ', 'Status: active', '', '---', '',
+            '### Comment 3 (Thread 888)', 'Comment: elsewhere', 'Reply: ', 'Posted: ', 'Status: active', '') -join $eol)
+    }
+    foreach ($sh in $shells) {
+        foreach ($eol in @("`n", "`r`n")) {
+            $eolName = if ($eol -eq "`n") { 'LF' } else { 'CRLF' }
+            $before = & $roundsCard $eol
+            [System.IO.File]::WriteAllText($replyCardPath, $before)
+            $ok = Invoke-ChildRun "$tier1Env`n$replyStub`n${cfgPrefix}ReplyPR 4242 777 -Comment 2 -Reply 'Round two done.' -Status fixed$replyTail" -Environment @{ PROMPTS_ROOT = $replyHub } -Shell $sh
+            $after = [System.IO.File]::ReadAllText($replyCardPath)
+            $b1 = $after.Substring(0, $after.IndexOf('### Comment 2'))
+            $b2 = $after.Substring($after.IndexOf('### Comment 2'), $after.IndexOf('### Comment 3') - $after.IndexOf('### Comment 2'))
+            Assert-True "[$sh/$eolName] -Comment 2 exits 0 (got $($ok.ExitCode))" ($ok.ExitCode -eq 0) $ok.Output
+            Assert-True "[$sh/$eolName] the reply and status are in Comment 2's block" ($b2 -match 'Reply: Round two done\.' -and $b2 -match 'Status: fixed' -and $b2 -match 'Posted: \d{4}-\d\d-\d\d')
+            Assert-True "[$sh/$eolName] Comment 1's block is as it was" ($b1 -ceq $before.Substring(0, $before.IndexOf('### Comment 2')))
+            Assert-True "[$sh/$eolName] the card keeps its line endings" ($(if ($eol -eq "`r`n") { ($after -replace "`r`n", '') -notmatch "`n" } else { $after -notmatch "`r" }))
+        }
+        $before = & $roundsCard "`n"
+        foreach ($case in @(
+                @{ Name = 'an unknown number'; Comment = 9; Pattern = 'Comment 9' },
+                @{ Name = "another thread's number"; Comment = 3; Pattern = 'belongs to thread 888' })) {
+            [System.IO.File]::WriteAllText($replyCardPath, $before)
+            $bad = Invoke-ChildRun "$tier1Env`n$replyStub`n${cfgPrefix}ReplyPR 4242 777 -Comment $($case.Comment) -Reply 'x'$replyTail" -Environment @{ PROMPTS_ROOT = $replyHub } -Shell $sh
+            Assert-True "[$sh] $($case.Name): one Error block, exit 2, nothing posted" ($bad.ExitCode -eq 2 -and (@([regex]::Matches($bad.Output, '(?m)^Error: ')).Count) -eq 1 -and $bad.Output -match $case.Pattern -and $bad.Output -notmatch 'STUB Post') $bad.Output
+            Assert-True "[$sh] $($case.Name): the card is unchanged" ([System.IO.File]::ReadAllText($replyCardPath) -ceq $before)
+        }
+        # No -Comment: the first open block of the thread, as before.
+        [System.IO.File]::WriteAllText($replyCardPath, $before)
+        $old = Invoke-ChildRun "$tier1Env`n$replyStub`n${cfgPrefix}ReplyPR 4242 777 -Reply 'Plain.'$replyTail" -Environment @{ PROMPTS_ROOT = $replyHub } -Shell $sh
+        $after = [System.IO.File]::ReadAllText($replyCardPath)
+        Assert-True "[$sh] no -Comment: the reply lands in the first open block of the thread" ($old.ExitCode -eq 0 -and $after.IndexOf('Reply: Plain.') -lt $after.IndexOf('### Comment 2') -and $after.IndexOf('Reply: Plain.') -gt 0) $old.Output
+    }
+}
 }
 catch {
     Assert-True "the ReplyPR cases ran to the end without a terminating error -- $($_.Exception.Message)" $false

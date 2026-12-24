@@ -708,6 +708,40 @@ foreach ($eol in @("`n", "`r`n")) {
     }
     finally { Remove-Item $tmp -Force -ErrorAction SilentlyContinue }
 }
+# -Comment names the block: a thread in two rounds, a reply for round 2 lands in round 2.
+foreach ($eol in @("`n", "`r`n")) {
+    $eolName = if ($eol -eq "`n") { 'LF' } else { 'CRLF' }
+    $mkRounds = {
+        param($r1, $r2)
+        (@('# Bug 1: a card', '', '## PR Review Comments (PR 9)', '',
+            '### Comment 1 (Thread 77)', 'Status: active', "Reply: $r1", 'Posted: ', '', '---', '',
+            '### Comment 2 (Thread 77)', 'Status: active', "Reply: $r2", 'Posted: ', '', '---', '',
+            '### Comment 3 (Thread 88)', 'Status: active', 'Reply: ', 'Posted: ', '', '---', '') -join $eol)
+    }
+    $tmp = Join-Path ([System.IO.Path]::GetTempPath()) ("comment-" + [guid]::NewGuid().ToString('N') + '.prompt.md')
+    try {
+        $before = & $mkRounds '' ''
+        # Without -Comment the first open block takes the reply: the behaviour the number exists to override.
+        [System.IO.File]::WriteAllText($tmp, $before, (New-Object System.Text.UTF8Encoding($false)))
+        $null = Set-P20CardReply -Path $tmp -ThreadId 77 -Reply 'R' -PostedDate '2026-12-22'
+        $wantFirst = (& $mkRounds 'R' '').Replace("Reply: R${eol}Posted: ", "Reply: R${eol}Posted: 2026-12-22")
+        Assert-True "[$eolName] no -Comment: the first open block of the thread is filled (unchanged behaviour)" `
+            ([System.IO.File]::ReadAllText($tmp) -ceq $wantFirst) ([System.IO.File]::ReadAllText($tmp))
+        [System.IO.File]::WriteAllText($tmp, $before, (New-Object System.Text.UTF8Encoding($false)))
+        Assert-True "[$eolName] -Comment 2 writes" (Set-P20CardReply -Path $tmp -ThreadId 77 -Reply 'R2' -Status fixed -PostedDate '2026-12-22' -Comment 2)
+        $got = [System.IO.File]::ReadAllText($tmp)
+        $want = (& $mkRounds '' 'R2').Replace("Reply: R2${eol}Posted: ", "Reply: R2${eol}Posted: 2026-12-22")
+        $want = $want.Replace("### Comment 2 (Thread 77)${eol}Status: active", "### Comment 2 (Thread 77)${eol}Status: fixed")
+        Assert-True "[$eolName] -Comment 2: block 2 is filled, block 1 and thread 88 are untouched, endings kept" ($got -ceq $want) $got
+        Assert-True "[$eolName] -Comment 2 again: the block is posted, nothing is written" ((-not (Set-P20CardReply -Path $tmp -ThreadId 77 -Reply 'again' -Comment 2)) -and ([System.IO.File]::ReadAllText($tmp) -ceq $got))
+        Assert-True "[$eolName] state of Comment 1 is still open, of Comment 2 posted" ((Get-P20CardReplyState -Path $tmp -ThreadId 77 -Comment 1).State -eq 'open' -and (Get-P20CardReplyState -Path $tmp -ThreadId 77 -Comment 2).State -eq 'posted')
+        Assert-True "[$eolName] Test-P20CardComment: ok" ((Test-P20CardComment -Path $tmp -ThreadId 77 -Comment 2).Result -eq 'ok')
+        Assert-True "[$eolName] Test-P20CardComment: unknown number" ((Test-P20CardComment -Path $tmp -ThreadId 77 -Comment 9).Result -eq 'missing')
+        $other = Test-P20CardComment -Path $tmp -ThreadId 77 -Comment 3
+        Assert-True "[$eolName] Test-P20CardComment: another thread's block names that thread" ($other.Result -eq 'otherThread' -and $other.Thread -eq '88')
+    }
+    finally { Remove-Item $tmp -Force -ErrorAction SilentlyContinue }
+}
 Assert-True "ReplyPR refuses a posted thread before it posts, naming the day, exit 2" `
     ((Get-Content (Join-Path $pkgRoot 'Scripts/Send-PRReply.ps1') -Raw) -match 'was already posted on \$\(\$state\.PostedDate\)')
 

@@ -71,6 +71,10 @@ param(
     [Parameter()]
     [string]$Reply,
 
+    # The card's comment number, when a thread appears in more than one round.
+    [Parameter()]
+    [int]$Comment,
+
     # No ValidateSet: the statuses are the contract's list (consts.json
     # replyStatuses.ado), checked below, so the verb and the PR Comments page's
     # status box accept the same words.
@@ -108,6 +112,9 @@ PARAMETERS:
     -PullRequestId <int>   PR number (positional, required).
     -ThreadId <long>       Thread ID to reply to (positional, required) -- the
                            (Thread N) GetPRComments wrote on the card.
+    -Comment <int>         The card's comment number (### Comment N (Thread T)) the
+                           reply belongs to, when a thread appears in more than one
+                           round. Left off, the first unposted block of the thread.
     -Reply <string>        Reply text -- supports markdown. Left off, the reply is the
                            one drafted in the thread's Reply: slot on the card.
     -Status <string>       Set thread status: $($replyStatuses -join ', ').
@@ -239,7 +246,15 @@ $gateOnCard = {
     $state = $null
     try {
         $cardPath = & $findCard
-        if ($cardPath) { $state = Get-P20CardReplyState -Path $cardPath -ThreadId $CardThread }
+        if ($cardPath -and $Comment -gt 0) {
+            $named = Test-P20CardComment -Path $cardPath -ThreadId $CardThread -Comment $Comment
+            if ($named.Result -ne 'ok') {
+                $why = if ($named.Result -eq 'otherThread') { "Comment $Comment on the card belongs to thread $($named.Thread), not thread $CardThread." } else { "The card has no Comment $Comment." }
+                Write-CliError -Message "-Comment $Comment does not name a comment of thread ${CardThread}: $why" -Hint "Nothing was posted. The comment numbers are the N of '### Comment N (Thread T)' on the card."
+                exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
+            }
+        }
+        if ($cardPath) { $state = Get-P20CardReplyState -Path $cardPath -ThreadId $CardThread -Comment $Comment }
     }
     catch { $state = $null }
     if ($state -and $state.State -eq 'posted') {
@@ -485,7 +500,7 @@ try {
     . (Join-Path $PSScriptRoot 'Set-CardReply.ps1')
     $card = & $findCard
     if ($card) {
-        if (Set-P20CardReply -Path $card -ThreadId $cardThreadId -Reply $Reply -Status $cardStatus) {
+        if (Set-P20CardReply -Path $card -ThreadId $cardThreadId -Reply $Reply -Status $cardStatus -Comment $Comment) {
             Write-Host "Recorded in $(Split-Path $card -Leaf): the reply, and the date it was posted." -ForegroundColor Green
         }
         else {

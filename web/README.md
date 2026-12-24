@@ -2028,7 +2028,7 @@ Routes: `/`, `/system`, `/pr-comments/:filename`, `/prompts/:filename`, `/review
 gets a reply box; **Suggest a reply** calls the agent's `suggest` route (offered only when `/env`
 says `anthropicConfigured`; otherwise the box names the variable) and fills the draft and marks the
 recommendation's status "(suggested)" in the status box, which opens on "no change" and sends no
-`-Status` until one is picked; comments are listed oldest first; **Post reply** is `ReplyPR` through `runCommand`, the one writer of the
+`-Status` until one is picked; comments are listed oldest first; **Post reply** is `ReplyPR <pr> <thread> -Comment <n>` through `runCommand` (the comment's own number, so a thread in two rounds fills the round it was typed under), the one writer of the
 card's `Reply:` slot, and the page re-reads the card. The page calls no native save route -- there is
 none -- and `PRCommentsDetail.reply.test.tsx` holds all of it. The status box offers the statuses the
 Space's tracker keeps (`consts.json` `replyStatuses`, by `/env`'s `tracker`): all six on Azure DevOps,

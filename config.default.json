@@ -323,11 +323,12 @@
     "ReplyPR": {
       "category": "pr",
       "description": "Reply to a PR thread and set its status",
-      "usage": "{cliPrefix}ReplyPR <PrId> <ThreadId> [-Reply \"...\"] [-Status <state>] [-Repository <r>] [-Project <p>] [-Help]",
+      "usage": "{cliPrefix}ReplyPR <PrId> <ThreadId> [-Comment <n>] [-Reply \"...\"] [-Status <state>] [-Repository <r>] [-Project <p>] [-Help]",
       "examples": [
         "{cliPrefix}ReplyPR 6789 12 'Fixed, please re-review'"
       ],
       "notes": [
+        "-Comment <n> names the card's comment (the N of '### Comment N (Thread T)') the reply belongs to; a thread that appears in more than one round has one block each, and without -Comment the first unposted one is filled. A number the card does not have, or one that belongs to another thread, is refused before anything is posted.",
         "-Reply may be left off when the card already holds the thread's drafted Reply:; that is the reply posted. The card's Posted: line then records the day, and a thread already posted is refused rather than posted twice.",
         "On a GitHub Space a thread is only resolved or unresolved: -Status fixed or closed resolves it, active reopens it, and byDesign, pending and wontFix are refused before anything is posted."
       ]

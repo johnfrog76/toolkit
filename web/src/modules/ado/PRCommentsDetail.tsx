@@ -503,6 +503,8 @@ export function PRCommentsDetail({
         params: [
           String(detail.pr_id),
           String(threadId),
+          "-Comment",
+          String(comment.number),
           "-Reply",
           draft.reply.trim(),
           ...(draft.status === NO_STATUS_CHANGE ? [] : ["-Status", draft.status]),
@@ -555,6 +557,8 @@ export function PRCommentsDetail({
         params: [
           String(detail.pr_id),
           String(threadId),
+          "-Comment",
+          String(comment.number),
           "-Reply",
           comment.reply,
           ...statusParams(resolveStatusFor(comment.decision, env?.tracker)),
