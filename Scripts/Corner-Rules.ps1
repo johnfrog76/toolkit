@@ -174,7 +174,7 @@ function Get-P20CornerClosed {
     $first = $from.ToString('yyyy-MM-dd', $inv)
     $last = $to.ToString('yyyy-MM-dd', $inv)
     # The join, blind to billing: a card that names an issue of the read is that issue's row.
-    $issueNumbers = @(@($Issues) | Where-Object { $null -ne $_ } | ForEach-Object { [int](Get-P20SuggestField $_ 'number') })
+    $issueNumbers = @(@($Issues) | Where-Object { $null -ne $_ } | ForEach-Object { [long](Get-P20SuggestField $_ 'number') })
     $unjoined = (Join-P20CardsToIssues -Cards $Cards -Numbers $issueNumbers).Alone
     $seen = @{}
     $out = New-Object System.Collections.ArrayList

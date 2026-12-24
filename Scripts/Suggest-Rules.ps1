@@ -316,7 +316,7 @@ function Get-P20SuggestionItems {
     }
     $sev = @(Get-P20SuggestSeverities -PackageRoot $PackageRoot)
     $formerly = Get-P20SuggestFormerly -PackageRoot $PackageRoot
-    $issueNumbers = @(@($Issues) | Where-Object { $null -ne $_ } | ForEach-Object { [int](Get-P20SuggestField $_ 'number') })
+    $issueNumbers = @(@($Issues) | Where-Object { $null -ne $_ } | ForEach-Object { [long](Get-P20SuggestField $_ 'number') })
     $currentName = [string]$c.folders.current
     $current = @($Cards | Where-Object { $null -ne $_ -and [string](Get-P20SuggestField $_ 'folder') -eq $currentName })
     # The join is blind to billing: a card that names an issue is that issue's, and

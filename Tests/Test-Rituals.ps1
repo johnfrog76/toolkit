@@ -541,7 +541,7 @@ function ConvertTo-JoinShape {
 }
 function ConvertTo-WantShape {
     param($Want)
-    $parts = @(@($Want.joined.PSObject.Properties | Sort-Object { [int]$_.Name }) | ForEach-Object { "$($_.Name)=" + ((@($_.Value | ForEach-Object { [string]$_ }) | Sort-Object) -join ',') })
+    $parts = @(@($Want.joined.PSObject.Properties | Sort-Object { [long]$_.Name }) | ForEach-Object { "$($_.Name)=" + ((@($_.Value | ForEach-Object { [string]$_ }) | Sort-Object) -join ',') })
     return ($parts -join ';') + '|alone:' + ((@($Want.alone | ForEach-Object { [string]$_ }) | Sort-Object) -join ',')
 }
 $cijCards = @($cijTable.cards | ForEach-Object {
@@ -556,8 +556,13 @@ Assert-True 'the join helper joins blind to billing: a not-billable card whose i
 foreach ($row in @($cijTable.idRule)) {
     $gotNumber = Get-P20CardIssueNumber ([string]$row.id)
     $wantNumber = $row.number
-    Assert-True ("the one id rule: '$($row.id)' names " + $(if ($null -eq $wantNumber) { 'no issue' } else { "issue $wantNumber" })) (($null -eq $wantNumber -and $null -eq $gotNumber) -or ($null -ne $wantNumber -and $null -ne $gotNumber -and [int]$gotNumber -eq [int]$wantNumber)) "got '$gotNumber'"
+    Assert-True ("the one id rule: '$($row.id)' names " + $(if ($null -eq $wantNumber) { 'no issue' } else { "issue $wantNumber" })) (($null -eq $wantNumber -and $null -eq $gotNumber) -or ($null -ne $wantNumber -and $null -ne $gotNumber -and [long]$gotNumber -eq [long]$wantNumber)) "got '$gotNumber'"
 }
+# Ids past 32 bits: the join keys are [long], and an [int] and a [long] key never meet.
+$wideCards = @($cijTable.wide.cards | ForEach-Object { [ordered]@{ id = [string]$_; file = "$_-x.prompt.md" } })
+$wideNumbers = @($cijTable.wide.numbers | ForEach-Object { [long]$_ })
+$wideJoin = Join-P20CardsToIssues -Cards $wideCards -Numbers $wideNumbers
+Assert-True 'the join joins an id past 32 bits to its issue, and one past 64 bits to none' ((ConvertTo-JoinShape $wideJoin.Joined $wideJoin.Alone) -ceq (ConvertTo-WantShape $cijTable.wide)) ((ConvertTo-JoinShape $wideJoin.Joined $wideJoin.Alone) + ' want ' + (ConvertTo-WantShape $cijTable.wide))
 $cijBillable = @(Select-P20BillableCards -Cards $cijCards)
 Assert-True 'the billing filter drops what says it is not billable and keeps the rest in order' ((@($cijBillable | ForEach-Object { $_.id }) -join ',') -ceq '141,143,160,K7M2') (@($cijBillable | ForEach-Object { $_.id }) -join ',')
 Assert-True 'the billing filter reads a row with no billable key as billable' (@(Select-P20BillableCards -Cards @(@{ id = '1' })).Count -eq 1)
