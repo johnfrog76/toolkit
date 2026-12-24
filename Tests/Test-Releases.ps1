@@ -816,6 +816,7 @@ $planned = Join-Path $scratch 'planned'
 $patched = Join-Path $scratch 'patched'
 $wrapped = Join-Path $scratch 'wrapped'
 $walks = Join-Path $scratch 'walks'
+$split = Join-Path $scratch 'split'
 $utf8 = New-Object System.Text.UTF8Encoding($false)
 
 function New-Clone {
@@ -893,7 +894,7 @@ function Invoke-Verb {
     if ($On) { $features = '{ "solitaireAgile": true }' }
     $local = "{ `"promptsRoot`": `"$($hub -replace '\\', '/')`", `"activeSpace`": `"widgets`", `"quietStart`": true, `"features`": $features, " +
     "`"spaceCheckouts`": { `"widgets`": { `"path`": `"$($clone -replace '\\', '/')`" }, `"plain`": { `"path`": `"$($plain -replace '\\', '/')`" }, `"trunk`": { `"path`": `"$($trunk -replace '\\', '/')`" }, " +
-    "`"mastered`": { `"path`": `"$($mastered -replace '\\', '/')`" }, `"behind`": { `"path`": `"$($behind -replace '\\', '/')`" }, `"nobranch`": { `"path`": `"$($nobranch -replace '\\', '/')`" }, `"planned`": { `"path`": `"$($planned -replace '\\', '/')`" }, `"patched`": { `"path`": `"$($patched -replace '\\', '/')`" }, `"wrapped`": { `"path`": `"$($wrapped -replace '\\', '/')`" }, `"walks`": { `"path`": `"$($walks -replace '\\', '/')`" } } }"
+    "`"mastered`": { `"path`": `"$($mastered -replace '\\', '/')`" }, `"behind`": { `"path`": `"$($behind -replace '\\', '/')`" }, `"nobranch`": { `"path`": `"$($nobranch -replace '\\', '/')`" }, `"planned`": { `"path`": `"$($planned -replace '\\', '/')`" }, `"patched`": { `"path`": `"$($patched -replace '\\', '/')`" }, `"wrapped`": { `"path`": `"$($wrapped -replace '\\', '/')`" }, `"walks`": { `"path`": `"$($walks -replace '\\', '/')`" }, `"split`": { `"path`": `"$($split -replace '\\', '/')`" } } }"
     [System.IO.File]::WriteAllText((Join-Path $pkg 'config.local.json'), $local, $utf8)
     $q = { param($p) $p -replace "'", "''" }
     $body = @"
@@ -950,6 +951,7 @@ try {
     { "slug": "patched", "name": "Patched", "status": "active", "promptsFolder": "patched", "org": "https://github.com/acme/patched" },
     { "slug": "wrapped", "name": "Wrapped", "status": "active", "promptsFolder": "wrapped", "org": "https://github.com/acme/wrapped" },
     { "slug": "walks", "name": "Walks", "status": "active", "promptsFolder": "walks", "org": "https://github.com/acme/walks" },
+    { "slug": "split", "name": "Split", "status": "active", "promptsFolder": "split", "org": "https://github.com/acme/split" },
     { "slug": "gadgets", "name": "Gadgets", "status": "active", "promptsFolder": "gadgets", "org": "https://github.com/acme/gadgets" },
     { "slug": "board", "name": "Board", "status": "active", "promptsFolder": "board", "org": "https://dev.azure.com/acme-org" }
   ]
@@ -1098,6 +1100,20 @@ try {
     $env:GIT_COMMITTER_DATE = $priorCommitterDate
     New-PlanCard 'patched' 'current' 'Task71-open-on-the-patch.prompt.md' 'Task 71: Open on the patch plan' 'v1.7.1'
     New-PlanCard 'patched' 'archive' 'Task73-shipped-in-the-minor.prompt.md' 'Task 73: Shipped in the minor' 'v1.8.0' -Lines @("- $p2 in v1.8.0")
+    # A fix on main and its backport on a maintenance branch, both on the card: v2.0.0 does not hold the
+    # backport and v1.9.1 does not hold the fix.
+    New-Clone -Path $split -Origin 'https://github.com/acme/split.git'
+    $null = Add-Commit $split 's0'
+    $null = Invoke-P20TestGit '-C' $split 'tag' 'v1.9.0'
+    $null = Invoke-P20TestGit '-C' $split 'checkout' '-q' '-b' 'maint' 'v1.9.0'
+    $sf = Add-Commit $split 'sf'
+    $null = Invoke-P20TestGit '-C' $split 'tag' 'v1.9.1'
+    $null = Invoke-P20TestGit '-C' $split 'checkout' '-q' 'main'
+    $sm = Add-Commit $split 'sm'
+    $null = Invoke-P20TestGit '-C' $split 'tag' 'v2.0.0'
+    New-Card 'split' 'archive' 'Task81-fix-and-backport.prompt.md' 'Task 81: Fix and backport' @("- $sm the fix", "- $sf the backport")
+    New-Card 'split' 'archive' 'Task82-backport-only.prompt.md' 'Task 82: Backport only' @("- $sf the backport")
+    New-Card 'split' 'archive' 'Task83-main-only.prompt.md' 'Task 83: Main only' @("- $sm the fix")
     # A plan named only by its file, in a clone with no tag: it is next, and no card names it.
     New-OrderFile 'plain' 'releases' 'v0-1-0.md' "# v0.1.0`n`n**Theme:** (not set)`n**Created:** 2026-10-01`n`n## Order`n`n- 999`n"
     New-PlanCard 'plain' 'backlog' 'Task202-later.prompt.md' 'Task 202: Two plans out' 'v0.2.0'
@@ -1323,6 +1339,116 @@ try {
             Assert-True "first in: $($fr.name): a card holding $cn reads $wantTag" ([string]$pick.tag -ceq $(if ($wantTag -ceq 'none') { '' } else { $wantTag })) "got '$($pick.tag)'"
         }
     }
+    # -- Also shipped in: the release that first holds each commit the card's release misses -----
+    # A table of histories. commits are made on main first; each branch is @(base, c1, c2, ...) on its own
+    # branch off that base; mainAfter goes on main last; tags are @(name, commit). A card is @(commits..., want
+    # shippedIn, want alsoIn joined by '+', want state).
+    $alsoRows = @(
+        @{ name = 'a fix on main and its backport on a maintenance branch'; commits = 'a'; branches = @(, @('a', 'f')); mainAfter = @('m1')
+           tags = @(@('v1.9.0', 'a'), @('v1.9.1', 'f'), @('v2.0.0', 'm1'))
+           cards = @(@('m1', 'f', 'v2.0.0', 'v1.9.1', 'shipped'), @('f', 'v1.9.1', '', 'shipped'), @('m1', 'v2.0.0', '', 'shipped'), @('a', 'm1', 'v2.0.0', '', 'shipped'), @('f', 'a', 'v1.9.1', '', 'shipped')) },
+        @{ name = 'the backport and the fix, the later release first in the card'; commits = 'a'; branches = @(, @('a', 'f')); mainAfter = @('m1')
+           tags = @(@('v1.9.0', 'a'), @('v1.9.1', 'f'), @('v2.0.0', 'm1'))
+           cards = @(, @('f', 'm1', 'v2.0.0', 'v1.9.1', 'shipped')) },
+        @{ name = 'two commits of the backport first in one release: it is named once'; commits = 'a'; branches = @(, @('a', 'f1', 'f2')); mainAfter = @('m1')
+           tags = @(@('v1.9.0', 'a'), @('v1.9.1', 'f2'), @('v2.0.0', 'm1'))
+           cards = @(, @('m1', 'f1', 'f2', 'v2.0.0', 'v1.9.1', 'shipped')) },
+        @{ name = 'three release lines: each missed release once, in cut order, a shared base held through the main release'; commits = 'a'; branches = @(@('a', 'g'), @('a', 'f')); mainAfter = @('m1')
+           tags = @(@('v1.8.4', 'g'), @('v1.9.1', 'f'), @('v2.0.0', 'm1'))
+           cards = @(@('m1', 'f', 'g', 'v2.0.0', 'v1.8.4+v1.9.1', 'shipped'), @('a', 'm1', 'g', 'v2.0.0', 'v1.8.4', 'shipped'), @('a', 'm1', 'v2.0.0', '', 'shipped')) },
+        @{ name = 'a commit in no release yet: the card is not in a release and names none'; commits = 'a'; branches = @(, @('a', 'f')); mainAfter = @('m1', 'u')
+           tags = @(@('v1.9.0', 'a'), @('v1.9.1', 'f'), @('v2.0.0', 'm1'))
+           cards = @(@('m1', 'f', 'u', '', '', 'unreleased'), @('u', '', '', 'unreleased')) },
+        @{ name = 'a straight history: the later release holds the earlier commits'; commits = 'a', 'b', 'c'; branches = @(); mainAfter = @()
+           tags = @(@('v1.0.0', 'a'), @('v1.1.0', 'b'), @('v1.2.0', 'c'))
+           cards = @(@('a', 'b', 'c', 'v1.2.0', '', 'shipped'), @('a', 'c', 'v1.2.0', '', 'shipped')) },
+        @{ name = 'a patch branch shorter than the line it left, its commit and the line''s'; commits = 'a', 'x'; branches = @(, @('x', 'f1')); mainAfter = @('m1')
+           tags = @(@('v1.9.0', 'a'), @('v1.9.1', 'f1'), @('v2.0.0', 'm1'))
+           cards = @(@('x', 'm1', 'v2.0.0', '', 'shipped'), @('x', 'f1', 'm1', 'v2.0.0', 'v1.9.1', 'shipped'), @('x', 'f1', 'v1.9.1', '', 'shipped')) })
+    $alsoN = 0
+    foreach ($ar in $alsoRows) {
+        $alsoN++
+        $ac = Join-Path $scratch ('also' + $alsoN)
+        New-Clone -Path $ac -Origin 'https://github.com/acme/also.git'
+        $ah = [ordered]@{}
+        foreach ($cn in @($ar.commits)) { $ah[$cn] = Add-Commit $ac $cn }
+        $bn = 0
+        foreach ($br in @($ar.branches)) {
+            $bn++
+            $null = Invoke-P20TestGit '-C' $ac 'checkout' '-q' '-b' "maint$bn" $ah[[string]$br[0]]
+            foreach ($cn in @($br | Select-Object -Skip 1)) { $ah[[string]$cn] = Add-Commit $ac ([string]$cn) }
+            $null = Invoke-P20TestGit '-C' $ac 'checkout' '-q' 'main'
+        }
+        foreach ($mn in @($ar.mainAfter)) { if ($mn) { $ah[[string]$mn] = Add-Commit $ac ([string]$mn) } }
+        foreach ($tg in @($ar.tags)) { $null = Invoke-P20TestGit '-C' $ac 'tag' $tg[0] $ah[$tg[1]] }
+        $aTags = @(Read-P20ReleaseTags -Root $ac)
+        $aFirst = Read-P20ReleaseFirstIn -Root $ac -Tags $aTags
+        $aKnown = Find-P20RepoHashes -Root $ac -Hashes @($ah.Values)
+        $aCards = @()
+        $aWant = @{}
+        $ci = 0
+        foreach ($cc in @($ar.cards)) {
+            $ci++
+            $wantState = [string]$cc[$cc.Count - 1]; $wantAlso = [string]$cc[$cc.Count - 2]; $wantTag = [string]$cc[$cc.Count - 3]
+            $names = @($cc | Select-Object -First ($cc.Count - 3) | Where-Object { $_ })
+            if ($wantState -ceq 'unreleased') { $wantTag = ''; $names = @($cc | Select-Object -First ($cc.Count - 3) | Where-Object { $_ }) }
+            $aCards += , @{ id = "T$ci"; file = "Task$ci-x.prompt.md"; title = "c$ci"; folder = 'archive'; squash = @(); bullets = @($names | ForEach-Object { $ah[$_] }) }
+            $aWant["Task$ci-x.prompt.md"] = @($wantTag, $wantAlso, $wantState, ($names -join '+'))
+        }
+        $aHolds = New-P20ReleaseHolds -Root $ac
+        $aFill = Invoke-P20ReleasesFill -Cards $aCards -Tags $aTags -FirstIn $aFirst -Known $aKnown -Holds $aHolds
+        $aPlain = Invoke-P20ReleasesFill -Cards $aCards -Tags $aTags -FirstIn $aFirst -Known $aKnown
+        foreach ($fc in @($aFill.cards)) {
+            $w = $aWant[[string]$fc.file]
+            $gotAlso = (@($fc.alsoIn) -join '+')
+            $label = "also in: $($ar.name): a card of $($w[3]) reads shipped in '$($w[0])', also '$($w[1])'"
+            Assert-True $label ([string]$fc.shippedIn -ceq $w[0] -or ($w[0] -ceq '' -and -not $fc.shippedIn)) "shippedIn '$($fc.shippedIn)'"
+            Assert-True "$label (alsoIn)" ($gotAlso -ceq $w[1] -and [string]$fc.state -ceq $w[2]) "alsoIn '$gotAlso' state $($fc.state)"
+            $wantLine = $(if ($w[0] -and $w[1]) { "Shipped in $($w[0]), also " + ($w[1] -replace '\+', ', ') } elseif ($w[0]) { "Shipped in $($w[0])" } else { 'Not in a release yet' })
+            Assert-True "$label (line)" ([string]$fc.line -ceq $wantLine) "line '$($fc.line)' want '$wantLine'"
+        }
+        # The release itself is the rule as it was: the same card, read with no ancestry to ask, has the same
+        # shippedIn, state and the plain "Shipped in" line, and an empty alsoIn.
+        $same = $true
+        for ($i = 0; $i -lt @($aFill.cards).Count; $i++) {
+            $x = @($aFill.cards)[$i]; $y = @($aPlain.cards)[$i]
+            if ([string]$x.shippedIn -cne [string]$y.shippedIn -or [string]$x.state -cne [string]$y.state -or @($y.alsoIn).Count -ne 0) { $same = $false }
+        }
+        Assert-True "also in: $($ar.name): the release and the state are those of the read with no also, to the card" $same
+        # The plan rows: a card of the plan whose shippedIn is the release's, drawn the same with and without the also.
+        $planRows = { param($Fill) @($Fill.cards | ForEach-Object { @{ id = [string]$_.id; file = [string]$_.file; folder = 'archive'; title = [string]$_.title; release = 'v2.0.0'; created = ''; status = 'Done'; state = [string]$_.state; shippedIn = [string]$_.shippedIn } }) }
+        $planA = Invoke-P20ReleasePlan -Cards (& $planRows $aFill) -Files @{} -Tags $aTags -Prefix 'tk'
+        $planB = Invoke-P20ReleasePlan -Cards (& $planRows $aPlain) -Files @{} -Tags $aTags -Prefix 'tk'
+        Assert-True "also in: $($ar.name): the plan's rows are identical with and without the also" ((($planA | ConvertTo-Json -Depth 8 -Compress)) -ceq (($planB | ConvertTo-Json -Depth 8 -Compress))) 'the plan read differs'
+        $firstShipped = @($aFill.cards | Where-Object { $_.shippedIn })[0]
+        if ($firstShipped) {
+            $pr = @($planA.cards | Where-Object { $_.id -ceq $firstShipped.id })[0]
+            if ($pr) { Assert-True "also in: $($ar.name): a plan row's own line is the plain 'Shipped in' of its release" ([string]$pr.shippedLine -ceq ('Shipped in ' + $firstShipped.shippedIn)) "$($pr.shippedLine)" }
+        }
+    }
+    # Pure: the rule over a hand-built ancestry, with no clone to ask.
+    $pureTags = @(ConvertFrom-P20TagRefs -Lines @("v1.8.4`t2026-01-01", "v1.9.1`t2026-01-02", "v2.0.0`t2026-01-03"))
+    $pureFirst = @{ 'm1' = 'v2.0.0'; 'f' = 'v1.9.1'; 'g' = 'v1.8.4'; 'u0' = '' }
+    $pureHolds = New-P20ReleaseHolds -Root '' -Merged @{ 'v1.8.4' = @('v1.8.4'); 'v1.9.1' = @('v1.9.1'); 'v2.0.0' = @('v2.0.0', 'v1.9.1') }
+    $pureApart = New-P20ReleaseHolds -Root '' -Merged @{ 'v1.8.4' = @('v1.8.4'); 'v1.9.1' = @('v1.9.1'); 'v2.0.0' = @('v2.0.0') }
+    foreach ($row in @(
+            @('the release holds the commit through a release it reaches: nothing', 'v2.0.0', @('m1', 'f'), '', $pureHolds),
+            @('two releases it does not reach, in cut order whatever the order of the commits', 'v2.0.0', @('f', 'g', 'm1'), 'v1.8.4,v1.9.1', $pureApart),
+            @('one of two it reaches and one it does not: the one it does not', 'v2.0.0', @('g', 'f', 'm1'), 'v1.8.4', $pureHolds),
+            @('a commit in no release names nothing', 'v2.0.0', @('m1', 'u0'), '', $pureApart),
+            @('a card in no release names nothing', '', @('m1', 'g'), '', $pureApart))) {
+        $pureGot = @(Get-P20CardAlsoIn -Release $row[1] -Fulls $row[2] -FirstIn $pureFirst -Tags $pureTags -Holds $row[4]) -join ','
+        Assert-True "also in, pure: $($row[0])" ($pureGot -ceq $row[3]) "got '$pureGot'"
+    }
+    Assert-True 'also in, pure: with no ancestry asked there is no also' (@(Get-P20CardAlsoIn -Release 'v2.0.0' -Fulls @('g') -FirstIn $pureFirst -Tags $pureTags -Holds $null).Count -eq 0)
+    # The verb: the card page's line and the -AsJson row, the plan's rows unchanged.
+    $rs = Invoke-Verb 'tkReleases -Space split -AsJson'
+    $js = ConvertFrom-RunJson $rs
+    $splitRows = @(if ($js) { $js.cards | ForEach-Object { "$($_.id)=$($_.shippedIn)|$(@($_.alsoIn) -join '+')|$($_.line)" } })
+    Assert-True 'the verb: a card of a fix and its backport reads Shipped in v2.0.0, also v1.9.1; the backport alone and the fix alone read as before' ($rs.Exit -eq '0' -and ($splitRows -join ' ; ') -ceq '81=v2.0.0|v1.9.1|Shipped in v2.0.0, also v1.9.1 ; 82=v1.9.1||Shipped in v1.9.1 ; 83=v2.0.0||Shipped in v2.0.0') ($splitRows -join ' ; ')
+    Assert-True 'the verb: v2.0.0 still lists the card once, and v1.9.1 only the backport alone' (((@($js.tags | ForEach-Object { "$($_.tag):" + (@($_.cards | ForEach-Object { $_.id }) -join '+') })) -join ' ') -ceq 'v2.0.0:81+83 v1.9.1:82 v1.9.0:') ((@($js.tags | ForEach-Object { "$($_.tag):" + (@($_.cards | ForEach-Object { $_.id }) -join '+') })) -join ' ')
+    $rt = Invoke-Verb 'tkReleases -Space split -Card 81'
+    Assert-True 'the verb, the text: the card line says the also' ($rt.Exit -eq '0' -and $rt.Inner -match '(?m)^81  Fix and backport -- Shipped in v2\.0\.0, also v1\.9\.1$') $rt.Inner
     $r = Invoke-Verb 'tkReleases -Card K7M2'
     Assert-True '-Card K7M2: each round of an archived card is said, in file order' ($r.Exit -eq '0' -and $r.Inner -match '(?m)^K7M2  Landed again -- Not in a release yet\nK7M2  Landed by Land -- Shipped in v1\.1\.0$') $r.Inner
     $r = Invoke-Verb 'tkReleases -Card Task103-no-commit.prompt.md -AsJson'
