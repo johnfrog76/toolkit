@@ -1038,7 +1038,7 @@ try {
 catch {
     $refusal = $_.Exception.Message
     if ($landedPaths.Count -gt 0) { $refusal = "$refusal $($landedPaths -join ', ') was written before it." }
-    Write-CliError -Message $refusal -Hint 'Close whatever has the file open, check that its folder can be written, then run the command again.'
+    Write-CliError -Message $refusal -Hint 'Close the program that has it open, or check that its folder can be written, then run the same command again.'
     exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
 }
 
