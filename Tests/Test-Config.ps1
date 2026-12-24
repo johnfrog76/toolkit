@@ -80,6 +80,23 @@ function Assert-Contains {
     Assert-True $TestName ($Haystack -like "*$Needle*") "'$Needle' not in: $Haystack"
 }
 
+# Children start in the host this suite runs in; tracker stubs first on PATH.
+. (Join-Path $PSScriptRoot 'Get-TestHost.ps1')
+# -- No row can reach a real tracker ------------------------------------------
+# A signed-in machine answers `az` and `gh` for real. Every child this suite starts inherits
+# a PATH with stub az and gh first (Tests/Get-TestHost.ps1): each logs what it was asked and
+# exits 1. A row that wants a tracker scripts its own. The last assertion reads the log.
+$script:trackerStubs = New-P20TrackerStubs -Prefix 'p20-config-notracker-'
+try {
+Write-Host "-- The tracker stubs are first on PATH for every child --" -ForegroundColor Cyan
+$null = Invoke-P20TestHost -NonInteractive -Command "az account show; gh auth status"
+$probed = @(Get-P20TrackerStubCalls $script:trackerStubs)
+Assert-True 'a child asking az and gh reaches the stubs, not a real tracker' ($probed.Count -eq 2 -and $probed[0] -match '^az account show' -and $probed[1] -match '^gh auth status') ($probed -join ' | ')
+Clear-P20TrackerStubCalls $script:trackerStubs
+# A shell that types Env, Menu or Status probes the tracker. Its child answers az and gh itself, signed out, before
+# PATH is asked, so a row is about the Space, the hub or the warning and never about what this machine is signed into.
+$noTracker = "function global:az { `$global:LASTEXITCODE = 1 }; function global:gh { `$global:LASTEXITCODE = 1 }; "
+
 # -- The sandbox ---------------------------------------------------------------
 
 function Invoke-LockRetry {
@@ -409,7 +426,7 @@ try {
         }
         $writeLocal = { [System.IO.File]::WriteAllText((Join-Path $nameBox 'config.local.json'), ($local | ConvertTo-Json -Depth 6)) }
         & $writeLocal
-        $probe = "`$env:PSModulePath = '$nameBox'; `$env:TOOLKIT_QUIET_STARTUP = '1'; Import-Module '$nameBox/Prompt20Toolkit/Prompt20Toolkit.psd1' -Force"
+        $probe = "`$env:PSModulePath = '$nameBox'; `$env:TOOLKIT_QUIET_STARTUP = '1'; " + $noTracker + "Import-Module '$nameBox/Prompt20Toolkit/Prompt20Toolkit.psd1' -Force"
         $out = (& pwsh -NoProfile -Command "$probe; tkGood | Out-Null; (Get-Location).Path" 2>&1 3>&1 | Out-String)
         Assert-True 'a hostile alias key in the file runs nothing' (-not (Test-Path -LiteralPath $marker)) $out
         Assert-Contains 'and is skipped, by name' $out 'is not a command name'
@@ -1171,7 +1188,7 @@ try {
     $module = (Join-Path $staleCfgPkg 'utilities.psm1') -replace "'", "''"
     $alphaFile = "{ `"promptsRoot`": `"$hubPath`", `"quietStart`": true, `"activeSpace`": `"alpha`" }"
     Invoke-LockRetry 'write of a scratch file' { Set-Content -Path $localPath -Value $alphaFile -Encoding UTF8 }
-    $pre = "`$env:PSModulePath = '$pkgQ'; `$env:PROMPTS_ROOT = '$hubPath'; Remove-Item Env:P20_ACTIVE_SPACE -ErrorAction SilentlyContinue; " +
+    $pre = "`$env:PSModulePath = '$pkgQ'; `$env:PROMPTS_ROOT = '$hubPath'; Remove-Item Env:P20_ACTIVE_SPACE -ErrorAction SilentlyContinue; " + $noTracker +
         "Import-Module '$module' -Force -DisableNameChecking 3>`$null 6>`$null; "
     # The second shell is the verb typed in a child that imports the same package.
     $second = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($pre + "${prefix}Config -Set activeSpace=beta | Out-Null"))
@@ -1246,7 +1263,7 @@ try {
     $hubBQ = $envOvHubB -replace "'", "''"
     $module = (Join-Path $envOvPkg 'utilities.psm1') -replace "'", "''"
     Invoke-LockRetry 'write of a scratch file' { Set-Content -Path $localPath -Value "{ `"promptsRoot`": `"$hubAPath`", `"quietStart`": true, `"activeSpace`": `"alpha`" }" -Encoding UTF8 }
-    $typed = "`$env:PSModulePath = '$pkgQ'; Remove-Item Env:PROMPTS_ROOT -ErrorAction SilentlyContinue; Remove-Item Env:P20_ACTIVE_SPACE -ErrorAction SilentlyContinue; " +
+    $typed = "`$env:PSModulePath = '$pkgQ'; Remove-Item Env:PROMPTS_ROOT -ErrorAction SilentlyContinue; Remove-Item Env:P20_ACTIVE_SPACE -ErrorAction SilentlyContinue; " + $noTracker +
         "Import-Module '$module' -Force -DisableNameChecking 3>`$null 6>`$null; " +
         "'H1=' + `$global:P20Config.PromptsRoot; " +
         "`$env:PROMPTS_ROOT = '$hubBQ'; " +
@@ -1308,7 +1325,7 @@ try {
 
     # Through the module: the loader warns at import, a verb that reads the file again adds nothing.
     $module = (Join-Path $badCfgPkg 'utilities.psm1') -replace "'", "''"
-    $typed = "`$env:PSModulePath = '$badQ'; `$w = Import-Module '$module' -Force -DisableNameChecking 3>&1; " +
+    $typed = "`$env:PSModulePath = '$badQ'; " + $noTracker + "`$w = Import-Module '$module' -Force -DisableNameChecking 3>&1; " +
         "'IMPORT-WARN=' + @(`$w | Where-Object { `$_ -is [System.Management.Automation.WarningRecord] -and `$_.Message -match 'Failed to parse config.local.json' }).Count; " +
         "`$l = & { ${shippedPrefix}Menu } 3>&1 6>&1; " +
         "'LATER-WARN=' + @(`$l | Where-Object { `$_ -is [System.Management.Automation.WarningRecord] -and `$_.Message -match 'Failed to parse' }).Count"
@@ -1527,7 +1544,7 @@ try {
     Assert-True 'and the agent port still comes from the shipped file' ($outA -match 'A-PORT=\d+') $outA
 
     # (b) the writers refuse a file they cannot read, and leave it as it was.
-    $cmdB = "`$env:PSModulePath = '$p405Q'; `$env:P20_USAGE_LOG_DIR = '$p405LogsQ'; Import-Module '$p405Q/utilities.psm1' -Force -DisableNameChecking 3>`$null; " +
+    $cmdB = "`$env:PSModulePath = '$p405Q'; `$env:P20_USAGE_LOG_DIR = '$p405LogsQ'; " + $noTracker + "Import-Module '$p405Q/utilities.psm1' -Force -DisableNameChecking 3>`$null; " +
         "`$r = & { ${p405Prefix}Menu -Reset } 3>&1 6>&1 2>&1 | Out-String; 'RESET-OUT=' + (`$r -replace '\s+', ' '); " +
         "`$l = & { ${p405Prefix}Log -Ack } 3>&1 6>&1 2>&1 | Out-String; 'ACK-OUT=' + (`$l -replace '\s+', ' ')"
     $outB = & pwsh -NoProfile -Command $cmdB 2>&1 | Out-String
@@ -1538,7 +1555,7 @@ try {
 
     # (c) a file that parses, with a bad date: the warning names the key, never "Failed to parse".
     Invoke-LockRetry 'write of a scratch file' { [System.IO.File]::WriteAllText($p405Local, '{ "menuResetTimestamp": "when it feels right", "errorsAckedAt": "nope" }') }
-    $cmdC = "`$env:PSModulePath = '$p405Q'; `$env:P20_USAGE_LOG_DIR = '$p405LogsQ'; `$w = Import-Module '$p405Q/utilities.psm1' -Force -DisableNameChecking 3>&1; " +
+    $cmdC = "`$env:PSModulePath = '$p405Q'; `$env:P20_USAGE_LOG_DIR = '$p405LogsQ'; " + $noTracker + "`$w = Import-Module '$p405Q/utilities.psm1' -Force -DisableNameChecking 3>&1; " +
         "`$l = & { ${p405Prefix}Menu } 3>&1 6>&1; `$l2 = & { ${p405Prefix}Menu } 3>&1 6>&1; " +
         "`$all = @(@(`$w) + @(`$l) + @(`$l2) | Where-Object { `$_ -is $isWarn } | ForEach-Object { `$_.Message }); " +
         "'C-KEY-RESET=' + @(`$all | Where-Object { `$_ -match 'menuResetTimestamp is not a date \(when it feels right\)' }).Count; " +
@@ -1551,7 +1568,7 @@ try {
 
     # (d) SwitchSpace is the third writer: with a malformed file it states a refusal (exit 2) and writes nothing.
     Invoke-LockRetry 'write of a scratch file' { [System.IO.File]::WriteAllText($p405Local, $badBytes) }
-    $cmdD = "`$env:PSModulePath = '$p405Q'; `$env:P20_USAGE_LOG_DIR = '$p405LogsQ'; Import-Module '$p405Q/utilities.psm1' -Force -DisableNameChecking 3>`$null; " +
+    $cmdD = "`$env:PSModulePath = '$p405Q'; `$env:P20_USAGE_LOG_DIR = '$p405LogsQ'; " + $noTracker + "Import-Module '$p405Q/utilities.psm1' -Force -DisableNameChecking 3>`$null; " +
         "`$r = & { ${p405Prefix}SwitchSpace azure-demo } 3>&1 6>&1 2>&1 | Out-String; 'SWITCH-CODE=' + `$LASTEXITCODE; 'SWITCH-OUT=' + (`$r -replace '\s+', ' ')"
     $outD = & pwsh -NoProfile -Command $cmdD 2>&1 | Out-String
     Assert-True 'SwitchSpace on a malformed file exits 2' ($outD -match 'SWITCH-CODE=2\b') $outD
@@ -1605,6 +1622,13 @@ try {
 }
 catch { Assert-True 'the cases ran to the end without a terminating error' $false $_.Exception.Message }
 finally { Remove-Item $p405 -Recurse -Force -ErrorAction SilentlyContinue }
+
+Write-Host "-- No row reached a tracker --" -ForegroundColor Cyan
+$reached = @(Get-P20TrackerStubCalls $script:trackerStubs)
+Assert-True 'no child of this suite called az or gh past its own stubs' ($reached.Count -eq 0) ($reached -join ' | ')
+}
+catch { Assert-True 'the suite ran to the end without a terminating error' $false $_.Exception.Message }
+finally { Remove-P20TrackerStubs $script:trackerStubs }
 
 # -- Summary -------------------------------------------------------------------
 
