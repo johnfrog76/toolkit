@@ -1256,6 +1256,53 @@ try {
     $firstInRows = @(@($c1, $c2, $c3, $c4) | ForEach-Object { $h = $_; $full = @($firstInRead.Keys | Where-Object { $_.StartsWith($h) })[0]; if ($full) { [string]$firstInRead[$full] } else { 'none' } })
     Assert-True 'the range read: each commit kept with its earliest release, a commit after the last none' (($firstInRows -join ',') -ceq 'v1.0.0,v1.1.0,v1.1.0,none') ($firstInRows -join ',')
     Assert-True 'the range read: each commit listed once' ($firstInRead.Count -eq 3) "$($firstInRead.Count)"
+    # -- First in, by the order the tags were cut: a table of histories -------------------
+    # Each row builds a clone: commits a, b, c, ... and the tags, in the order they are made.
+    # A tag is @(name, the commit it points at, 'light' or 'note'); want is each commit's first release.
+    $firstRows = @(
+        @{ name = 'a patch tagged after a later minor on a straight history'; commits = 'a', 'b', 'c'
+           tags = @(@('v1.7.0', 'a', 'light'), @('v1.8.0', 'b', 'light'), @('v1.7.1', 'c', 'light')); want = 'a=v1.7.0,b=v1.8.0,c=v1.7.1' },
+        @{ name = 'the same history with the minor annotated and the patch lightweight'; commits = 'a', 'b', 'c'
+           tags = @(@('v1.7.0', 'a', 'light'), @('v1.8.0', 'b', 'note'), @('v1.7.1', 'c', 'light')); want = 'a=v1.7.0,b=v1.8.0,c=v1.7.1' },
+        @{ name = 'a patch cut on a branch from the earlier minor'; commits = 'a', 'b'; branch = @('a', 'p')
+           tags = @(@('v1.7.0', 'a', 'light'), @('v1.8.0', 'b', 'light'), @('v1.7.1', 'p', 'light')); want = 'a=v1.7.0,b=v1.8.0,p=v1.7.1' },
+        @{ name = 'two tags on one commit: the lower version holds it'; commits = 'a', 'b'
+           tags = @(@('v1.1.0', 'b', 'light'), @('v1.0.0', 'a', 'light'), @('v1.0.1', 'a', 'note')); want = 'a=v1.0.0,b=v1.1.0' },
+        @{ name = 'tags on one commit, the higher version made first'; commits = 'a'
+           tags = @(@('v1.0.1', 'a', 'note'), @('v1.0.0', 'a', 'light')); want = 'a=v1.0.0' },
+        @{ name = 'a straight history in version order reads as before'; commits = 'a', 'b', 'c', 'd'
+           tags = @(@('v1.0.0', 'a', 'light'), @('v1.1.0', 'b', 'light'), @('v1.2.0', 'c', 'note')); want = 'a=v1.0.0,b=v1.1.0,c=v1.2.0,d=none' })
+    $firstN = 0
+    foreach ($fr in $firstRows) {
+        $firstN++
+        $fc = Join-Path $scratch ("first" + $firstN)
+        New-Clone -Path $fc -Origin 'https://github.com/acme/first.git'
+        $fh = [ordered]@{}
+        foreach ($cn in @($fr.commits)) { $fh[$cn] = Add-Commit $fc $cn }
+        if ($fr.branch) {
+            $null = Invoke-P20TestGit '-C' $fc 'checkout' '-q' '-b' 'maint' $fh[[string]$fr.branch[0]]
+            $fh[[string]$fr.branch[1]] = Add-Commit $fc ([string]$fr.branch[1])
+        }
+        foreach ($tg in @($fr.tags)) {
+            if ($tg[2] -ceq 'note') { $null = Invoke-P20TestGit '-C' $fc 'tag' '-a' '-m' $tg[0] $tg[0] $fh[$tg[1]] }
+            else { $null = Invoke-P20TestGit '-C' $fc 'tag' $tg[0] $fh[$tg[1]] }
+        }
+        $fTags = @(Read-P20ReleaseTags -Root $fc)
+        $fRead = Read-P20ReleaseFirstIn -Root $fc -Tags $fTags
+        $fKnown = Find-P20RepoHashes -Root $fc -Hashes @($fh.Values)
+        $fGot = @()
+        foreach ($cn in @($fh.Keys | Sort-Object)) {
+            $hit = @($fRead.Keys | Where-Object { $_.StartsWith([string]$fh[$cn]) })[0]
+            $fGot += ($cn + '=' + $(if ($hit) { [string]$fRead[$hit] } else { 'none' }))
+        }
+        Assert-True "first in: $($fr.name)" (($fGot -join ',') -ceq [string]$fr.want) "got $($fGot -join ',') want $($fr.want)"
+        # The card's line: Get-P20CardRelease over the same read, the latest of its hashes' earliest releases.
+        foreach ($cn in @($fh.Keys)) {
+            $wantTag = [regex]::Match(",$($fr.want),", ",$cn=([^,]*),").Groups[1].Value
+            $pick = Get-P20CardRelease -Squash @() -Bullets @($fh[$cn]) -Known $fKnown -FirstIn $fRead -Tags $fTags
+            Assert-True "first in: $($fr.name): a card holding $cn reads $wantTag" ([string]$pick.tag -ceq $(if ($wantTag -ceq 'none') { '' } else { $wantTag })) "got '$($pick.tag)'"
+        }
+    }
     $r = Invoke-Verb 'tkReleases -Card K7M2'
     Assert-True '-Card K7M2: each round of an archived card is said, in file order' ($r.Exit -eq '0' -and $r.Inner -match '(?m)^K7M2  Landed again -- Not in a release yet\nK7M2  Landed by Land -- Shipped in v1\.1\.0$') $r.Inner
     $r = Invoke-Verb 'tkReleases -Card Task103-no-commit.prompt.md -AsJson'

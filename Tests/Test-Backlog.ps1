@@ -256,6 +256,42 @@ $planRows = @(
 $planCards = @(Get-P20BacklogPlanCards -Plans $planRows -Root $gitBase -Tags $shipTags)
 $gotStates = (@($planCards | ForEach-Object { "$($_.release)=$($_.state)" }) -join ' ; ')
 Assert-Equal 'a card whose commits a release holds is shipped; one past it, one in a checkpoint only, or one half past it is not; a commit the clone lacks is skipped; no commit is not shipped' 'v1.2.0=shipped ; v1.3.0= ; v1.3.0= ; v1.4.0= ; v1.5.0=shipped ; v1.6.0=' $gotStates
+# A patch tagged after a later minor on the same straight history (v1.7.0, v1.8.0, v1.7.1): the
+# first-in read puts each commit in the release it was cut for, and a card whose commits are
+# all in a release is shipped, one past the last tag is not.
+$straight = Join-Path ([System.IO.Path]::GetTempPath()) ("p20-backlog-straight-" + [System.Guid]::NewGuid().Guid.Substring(0, 8))
+New-Item -ItemType Directory -Path $straight -Force | Out-Null
+foreach ($gitArgs in @(
+        @('-C', $straight, 'init', '-q'),
+        @('-C', $straight, 'symbolic-ref', 'HEAD', 'refs/heads/main'),
+        @('-C', $straight, 'config', 'user.name', 'Backlog Test'),
+        @('-C', $straight, 'config', 'user.email', 'backlog-test@example.com'),
+        @('-C', $straight, 'config', 'core.autocrlf', 'false'),
+        @('-C', $straight, 'config', 'commit.gpgsign', 'false'),
+        @('-C', $straight, 'config', 'tag.gpgsign', 'false'))) {
+    $null = Invoke-P20TestGit @gitArgs
+}
+$st = @{}
+foreach ($name in @('minor7', 'minor8', 'patch', 'after')) {
+    [System.IO.File]::WriteAllText((Join-Path $straight "$name.txt"), "$name`n", (New-Object System.Text.UTF8Encoding($false)))
+    $null = Invoke-P20TestGit '-C' $straight 'add' '-A'
+    $null = Invoke-P20TestGit '-C' $straight 'commit' '-q' '-m' $name
+    $st[$name] = ([string](Invoke-P20TestGit '-C' $straight 'rev-parse' '--short=7' 'HEAD').Out[0]).Trim()
+    if ($name -eq 'minor7') { $null = Invoke-P20TestGit '-C' $straight 'tag' 'v1.7.0' }
+    if ($name -eq 'minor8') { $null = Invoke-P20TestGit '-C' $straight 'tag' '-a' '-m' 'v1.8.0' 'v1.8.0' }
+    if ($name -eq 'patch') { $null = Invoke-P20TestGit '-C' $straight 'tag' 'v1.7.1' }
+}
+$stTags = Read-P20BacklogTags -Root $straight
+$stRead = Read-P20ReleaseFirstIn -Root $straight -Tags $stTags
+$stKnown = Find-P20RepoHashes -Root $straight -Hashes @($st.Values)
+$stReleases = @('minor7', 'minor8', 'patch', 'after' | ForEach-Object { $full = $stKnown[$st[$_]]; $_ + '=' + $(if ($stRead.ContainsKey($full)) { $stRead[$full] } else { 'none' }) }) -join ','
+Assert-Equal 'a patch tagged after a later minor on a straight history: each commit is first in the release it was cut for' 'minor7=v1.7.0,minor8=v1.8.0,patch=v1.7.1,after=none' $stReleases
+$stRows = @(
+    @{ release = 'v1.8.0'; squash = @(); bullets = @($st.minor8) },
+    @{ release = 'v1.7.1'; squash = @(); bullets = @($st.patch) },
+    @{ release = 'v1.9.0'; squash = @(); bullets = @($st.after) })
+$stStates = (@(Get-P20BacklogPlanCards -Plans $stRows -Root $straight -Tags $stTags) | ForEach-Object { "$($_.release)=$($_.state)" }) -join ' ; '
+Assert-Equal 'the same history: a card in the minor or the patch is shipped, one past the last tag is not' 'v1.8.0=shipped ; v1.7.1=shipped ; v1.9.0=' $stStates
 $none = @(Get-P20BacklogPlanCards -Plans $planRows -Root '' -Tags $null)
 Assert-True 'with no clone nothing is shipped' (@($none | Where-Object { $_.state }).Count -eq 0 -and $none.Count -eq $planRows.Count)
 Remove-Item -LiteralPath $gitBase -Recurse -Force -ErrorAction SilentlyContinue

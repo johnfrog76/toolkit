@@ -1865,25 +1865,43 @@ function Format-P20ReleaseReadReason {
 
 function Read-P20ReleaseFirstIn {
     <#
-      Each commit a release tag holds, mapped to the EARLIEST release (by
-      version) that holds it: a Dictionary of full hash -> tag. Oldest release
-      first, each read as `<previous release>..<release>` (the oldest whole), so
-      a commit is listed once on a straight history. A commit listed again --
-      a release cut from a branch -- keeps the release it was first seen in,
-      which is the earliest: a commit in a release and not in the one before it
-      is listed by that release's range. One rev-list per release. A range that fails
-      adds nothing and its tag is added to -Status's failed list (New-P20ReleaseReadStatus),
-      as the agent's walk does: the release holds nothing known.
+      Each commit a release tag holds, mapped to the EARLIEST release that holds
+      it: a Dictionary of full hash -> tag. "Earliest" is the order the tags were cut
+      in, which a history says by itself: a tag whose commit is an ancestor of
+      another's was cut first. So the tags are read in that order -- by how many
+      commits each reaches (`rev-list --count`), which an ancestor always has fewer
+      of than its descendant, ties (tags on one commit) by version -- and each is
+      read as `<tag> --not <every tag read before it>`: the commits it adds. A
+      patch tagged after a later minor on the same line (v1.7.0, v1.8.0, v1.7.1)
+      holds nothing the minor already held, where `<previous version>..<tag>` gave
+      it every commit made for the minor; a patch cut on a branch from v1.7.0 is
+      disjoint from the minor and reads the same either way. No clock is read, so a
+      lightweight tag (dated by its commit) and an annotated one order alike. Two
+      rev-lists per release. A release whose count or range fails adds nothing
+      (a count that fails is read last) and its tag is added to -Status's failed list
+      (New-P20ReleaseReadStatus), as the agent's walk does: the release holds nothing
+      known. The agent reads only the union of the releases, which this order does
+      not change (agent/core/git_history.py release_hash_read).
     #>
     param([string]$Root, $Tags = @(), $Status = $null)
     $first = New-Object 'System.Collections.Generic.Dictionary[string,string]'
-    $oldestFirst = @(@($Tags) | Sort-Object -Property @{ Expression = { $_.version } })
-    $prev = ''
-    foreach ($t in $oldestFirst) {
+    $byVersion = @(@($Tags) | Sort-Object -Property @{ Expression = { $_.version } })
+    $sized = @()
+    $at = 0
+    foreach ($t in $byVersion) {
+        $count = [long]::MaxValue
+        $size = Invoke-P20TrackerRead 'git' @('-C', $Root, 'rev-list', '--count', ('refs/tags/' + [string]$t.tag))
+        if ($size.Code -eq 0) { $parsed = 0L; if ([long]::TryParse(("$(@($size.Out) | Select-Object -First 1)").Trim(), [ref]$parsed)) { $count = $parsed } }
+        $sized += , @{ tag = [string]$t.tag; count = $count; at = $at }
+        $at++
+    }
+    $cutOrder = @($sized | Sort-Object -Property @{ Expression = { $_.count } }, @{ Expression = { $_.at } })
+    $before = @()
+    foreach ($t in $cutOrder) {
         $tag = [string]$t.tag
-        $range = 'refs/tags/' + $tag
-        if ($prev) { $range = 'refs/tags/' + $prev + '..' + $range }
-        $read = Invoke-P20TrackerRead 'git' @('-C', $Root, 'rev-list', $range)
+        $walkArgs = @('-C', $Root, 'rev-list', ('refs/tags/' + $tag))
+        if ($before.Count -gt 0) { $walkArgs += '--not'; $walkArgs += @($before | ForEach-Object { 'refs/tags/' + $_ }) }
+        $read = Invoke-P20TrackerRead 'git' $walkArgs
         if ($read.Code -eq 0) {
             foreach ($line in @($read.Out)) {
                 $h = "$line".Trim()
@@ -1891,7 +1909,7 @@ function Read-P20ReleaseFirstIn {
             }
         }
         elseif ($null -ne $Status) { $Status.failed.Add($tag) }
-        $prev = $tag
+        $before += $tag
     }
     return $first
 }

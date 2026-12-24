@@ -1878,10 +1878,15 @@ The cards are the Space's `current/` and `archive/`, each file taken by the hub'
 record is not a card. An archived card's rounds (`-r1`, `-r2`) are each a card.
 
 **The git reads**, every one through `Invoke-P20TrackerRead`: one `git for-each-ref` for the tags; one
-`git rev-list <previous release>..<release>` per release tag, oldest first and the oldest read whole
-(`Read-P20ReleaseFirstIn`), so each commit is listed once and kept with the earliest release that holds it;
+`git rev-list --count <release>` and one `git rev-list <release> --not <every release read before it>` per
+release tag (`Read-P20ReleaseFirstIn`), the tags read in the order they were cut -- a tag whose commit is an
+ancestor of another's first, which is the one with fewer commits, tags on one commit by version -- so each commit
+is listed once and kept with the earliest-cut release that holds it. A patch tagged after a later minor on the
+same line (v1.7.0, v1.8.0, v1.7.1) holds nothing the minor held; a patch cut on a branch from v1.7.0 holds its own
+commits, read the same either way. The agent reads only the union of the releases, which this order does not
+change;
 and one `git rev-list --no-walk --ignore-missing` per hundred card hashes to learn which the clone has. The
-cost is a process per release, and the lines read are the repository's commits once rather than once per
+cost is two processes per release, and the lines read are the repository's commits once rather than once per
 release: over eleven release tags and about two hundred cards the verb answers in about one and a half
 seconds after the import, the range reads a quarter of a second of it. Where the clone has a checkpoint, the
 same range read runs once more over the releases and the checkpoints together, one `rev-list` per tag; a
