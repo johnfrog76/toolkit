@@ -1321,6 +1321,12 @@ readable sentence followed by a generic `Error: exit code 1` that says less than
 A refusal is a failure the caller can see. `tkArchive does-not-exist` leaves `$LASTEXITCODE = 2`,
 and through the agent it is `status: error` with the stated sentence -- never `success`.
 
+The same holds when a verb is typed from a script the module itself launched (`& (Get-Module utilities) { & ./probe.ps1 }`):
+the guard and a wrapper's own refusal read the code `2` from one function, `Get-P20StatedRefusalExitCode`
+(`Scripts/Invoke-CommandScript.ps1`), not from a `$script:` variable, which such a script would read as empty --
+leaving `$LASTEXITCODE` blank after a wrapper refusal and printing a second `Error: exit code 2` block after a
+script's own. `tkTestToolkit -Environment` drives a refusing verb in both call shapes.
+
 **A number a person types is checked by the wrapper, with one stated refusal.** A `[int]` or `[long]`
 parameter handed `abc` fails at parameter binding, which a function cannot catch: the shell would get one raw
 "Cannot process argument transformation" line, nothing logged, and `$LASTEXITCODE` still `0`; through the

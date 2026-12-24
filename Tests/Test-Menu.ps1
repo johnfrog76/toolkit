@@ -926,8 +926,19 @@ Assert-True "The wrapper guard ships with the package" (Test-Path $guardPath)
 $guardText = Get-Content $guardPath -Raw
 Assert-True "The guard logs ERR on a failure" ($guardText -match 'Write-ToolkitLog -Type ERR')
 Assert-True "The guard states that failure through Write-CliError" ($guardText -match 'Write-CliError -Message')
-Assert-True "The guard declares the stated-refusal exit code" ($guardText -match '\$script:StatedRefusalExitCode = 2')
-Assert-True "The guard prints nothing extra for a stated refusal" ($guardText -match 'StatedRefusalExitCode')
+Assert-True "The guard declares the stated-refusal exit code" ($guardText -match 'function Get-P20StatedRefusalExitCode \{ 2 \}')
+# A function body that reads a script:-scoped name binds it to the launching
+# script's scope when reached from a module-launched script, and reads $null.
+$guardAst = [System.Management.Automation.Language.Parser]::ParseFile($guardPath, [ref]$null, [ref]$null)
+$guardDefined = @($guardAst.FindAll({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Get-P20StatedRefusalExitCode' }, $true))
+Assert-True "The guard file defines Get-P20StatedRefusalExitCode" ($guardDefined.Count -eq 1)
+$guardScriptReads = @($guardAst.FindAll({ param($n) $n -is [System.Management.Automation.Language.VariableExpressionAst] -and $n.VariablePath.IsScript }, $true) |
+    Where-Object {
+        $p = $_.Parent
+        while ($p -and $p -isnot [System.Management.Automation.Language.FunctionDefinitionAst]) { $p = $p.Parent }
+        [bool]$p
+    })
+Assert-True "No function in the guard file reads a script: scoped variable" ($guardScriptReads.Count -eq 0) (($guardScriptReads | ForEach-Object { '$' + $_.VariablePath.UserPath + ' line ' + $_.Extent.StartLineNumber }) -join '; ')
 
 $oldShape = @($moduleText -split "`n" | Where-Object { $_ -like '*Write-ToolkitLog -Type ERR -Source $inv.Name*' })
 Assert-True "No registered wrapper re-types the guard's catch" ($oldShape.Count -eq 0)
