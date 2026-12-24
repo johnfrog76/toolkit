@@ -52,7 +52,10 @@ Write-Host ""
 Write-Host "-- The bucket rule and the snooze, from the shared table --" -ForegroundColor Cyan
 . (Join-Path $pkgRoot 'Scripts/Resolve-CardName.ps1')
 . (Join-Path $pkgRoot 'Scripts/Reminder-Rules.ps1')
-$table = Get-Content (Join-Path $scriptDir 'fixtures/reminders/buckets.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+# -DateKind String where it exists: PowerShell 7 would turn an ISO due with seconds into a [datetime]
+# and lose its offset; 5.1 never does.
+$tableJson = Get-Content (Join-Path $scriptDir 'fixtures/reminders/buckets.json') -Raw -Encoding UTF8
+if ((Get-Command ConvertFrom-Json).Parameters.ContainsKey('DateKind')) { $table = $tableJson | ConvertFrom-Json -DateKind String } else { $table = $tableJson | ConvertFrom-Json }
 $fmt = 'yyyy-MM-ddTHH:mm'
 foreach ($row in $table.buckets) {
     $now = [datetime]::ParseExact($row.now, $fmt, [System.Globalization.CultureInfo]::InvariantCulture)
@@ -67,10 +70,72 @@ foreach ($row in $table.snooze) {
 Assert-True 'a word the contract does not list is no snooze' ($null -eq (Get-P20SnoozeDue -Word 'later' -Now (Get-Date)))
 $at = [datetime]::ParseExact('2026-09-23T10:15', $fmt, [System.Globalization.CultureInfo]::InvariantCulture)
 Assert-True '-Due takes a date' ((ConvertTo-P20DueValue -Text '2026-10-01' -Now $at) -eq '2026-10-01')
-Assert-True '-Due takes a date and time, with a T or a space' ((ConvertTo-P20DueValue -Text '2026-10-01 14:30' -Now $at) -eq '2026-10-01T14:30')
-Assert-True '-Due takes a snooze word' ((ConvertTo-P20DueValue -Text 'tomorrow' -Now $at) -eq '2026-09-24T09:00')
+$wantOffset = Format-P20StoredDue -Wall ([datetime]'2026-10-01T14:30') -Offset (Get-P20ZoneOffset -Wall ([datetime]'2026-10-01T14:30'))
+Assert-True '-Due takes a date and time, with a T or a space, and writes this machine''s offset for that wall time' ((ConvertTo-P20DueValue -Text '2026-10-01 14:30' -Now $at) -ceq $wantOffset -and $wantOffset -cmatch '^2026-10-01T14:30:00[+-]\d{2}:\d{2}$') $wantOffset
+Assert-True '-Due takes a snooze word, written with an offset' ((ConvertTo-P20DueValue -Text 'tomorrow' -Now $at) -cmatch '^2026-09-24T09:00:00[+-]\d{2}:\d{2}$')
+Assert-True '-Due takes a typed offset as typed' ((ConvertTo-P20DueValue -Text '2026-10-01T14:30:00+05:30' -Now $at) -ceq '2026-10-01T14:30:00+05:30')
+Assert-True '-Due refuses an offset out of range' ($null -eq (ConvertTo-P20DueValue -Text '2026-10-01T14:30:00+25:00' -Now $at))
 Assert-True '-Due refuses a date that is not one' ($null -eq (ConvertTo-P20DueValue -Text '2026-02-30' -Now $at))
 Assert-True '-Due refuses words it does not know' ($null -eq (ConvertTo-P20DueValue -Text 'yesterday' -Now $at))
+
+# -- The offset rule, from the same table ---------------------------------------
+Write-Host ""
+Write-Host "-- The offset rule: one instant, read on the reader's clock --" -ForegroundColor Cyan
+$inv = [System.Globalization.CultureInfo]::InvariantCulture
+function ConvertTo-TestOffset { param([string]$Text) $sign = 1; if ($Text[0] -eq '-') { $sign = -1 }; return (New-TimeSpan -Hours ($sign * [int]$Text.Substring(1, 2)) -Minutes ($sign * [int]$Text.Substring(4, 2))) }
+foreach ($row in $table.offsets) {
+    $dto = [datetimeoffset]::ParseExact($row.now, 'yyyy-MM-ddTHH:mmzzz', $inv)
+    $got = Get-P20ReminderBucket -Due $row.due -Now $dto.DateTime -ReaderOffset $dto.Offset
+    Assert-True "offset: $($row.why)" ($got -eq $row.bucket) "due $($row.due) at $($row.now): got $got, want $($row.bucket)"
+}
+$readDir = Join-Path ([System.IO.Path]::GetTempPath()) ("p20-remread-" + [guid]::NewGuid().ToString('N').Substring(0, 8))
+New-Item -ItemType Directory -Path $readDir -Force | Out-Null
+try {
+    $k = 0
+    foreach ($row in $table.reads) {
+        $k++
+        $f = Join-Path $readDir ("K7M{0}-read.md" -f $k)
+        [System.IO.File]::WriteAllText($f, "# Read`n`n---`n`n$($row.line)`n**Source:** manual`n")
+        $r = Read-P20Reminder -File (Get-Item $f) -ReaderOffset (ConvertTo-TestOffset $row.reader)
+        Assert-True "read: $($row.why)" ($r.Due -ceq $row.stored -and $r.DueLocal -ceq $row.local) "line $($row.line) reader $($row.reader): stored '$($r.Due)' local '$($r.DueLocal)'; want '$($row.stored)' '$($row.local)'"
+    }
+    foreach ($row in $table.mixed) {
+        $m = [regex]::Match($row.line + "`n", $table.legacyDueLine)
+        $old = $m.Groups[1].Value
+        if ($m.Groups[2].Success -and $m.Groups[2].Value) { $old = "$old" + 'T' + $m.Groups[2].Value }
+        Assert-True "mixed version: $($row.why)" ($old -ceq $row.legacyDue) "the old pattern read '$old', want '$($row.legacyDue)'"
+    }
+}
+catch { Assert-True 'the cases ran to the end without a terminating error' $false $_.Exception.Message }
+finally { Remove-Item $readDir -Recurse -Force -ErrorAction SilentlyContinue }
+foreach ($row in $table.sort) {
+    $ro = ConvertTo-TestOffset $row.reader
+    $shuffled = @($row.order)
+    [array]::Reverse($shuffled)
+    $got = @($shuffled | Sort-Object @{ Expression = { Get-P20DueSortKey -Due $_ -ReaderOffset $ro } })
+    Assert-True "sort: $($row.why)" (($got -join '|') -ceq (@($row.order) -join '|')) "got $($got -join '|')"
+}
+# The writer's DST rule, in a zone built here from the table's rules (no IANA name, so 5.1 runs it too).
+$zone = $table.dstZone
+$hm = $zone.start.time.Split(':')
+$time = New-Object System.DateTime -ArgumentList 1, 1, 1, ([int]$hm[0]), ([int]$hm[1]), 0
+$startRule = [System.TimeZoneInfo+TransitionTime]::CreateFloatingDateRule($time, [int]$zone.start.month, [int]$zone.start.week, [System.DayOfWeek]$zone.start.day)
+$endRule = [System.TimeZoneInfo+TransitionTime]::CreateFloatingDateRule($time, [int]$zone.end.month, [int]$zone.end.week, [System.DayOfWeek]$zone.end.day)
+$adjust = [System.TimeZoneInfo+AdjustmentRule]::CreateAdjustmentRule([datetime]::MinValue.Date, [datetime]::MaxValue.Date, [timespan]::Parse($zone.save), $startRule, $endRule)
+$testZone = [System.TimeZoneInfo]::CreateCustomTimeZone('p20-test-zone', (ConvertTo-TestOffset $zone.standard), 'p20 test', 'p20 standard', 'p20 daylight', [System.TimeZoneInfo+AdjustmentRule[]]@($adjust))
+foreach ($row in $table.dst) {
+    $wall = [datetime]::ParseExact($row.wall, 'yyyy-MM-ddTHH:mm', $inv)
+    $got = Format-P20StoredDue -Wall $wall -Offset (Get-P20ZoneOffset -Wall $wall -Zone $testZone)
+    $want = $row.wall + ':00' + $row.offset
+    Assert-True "write offset: $($row.why)" ($got -ceq $want) "got $got, want $want"
+    Assert-True "write offset, through -Due: $($row.wall)" ((ConvertTo-P20DueValue -Text $row.wall -Now $at -Zone $testZone) -ceq $want)
+}
+foreach ($row in $table.dstSnooze) {
+    $now = [datetime]::ParseExact($row.now, 'yyyy-MM-ddTHH:mm', $inv)
+    $got = Get-P20SnoozeDueStored -Word $row.word -Now $now -Zone $testZone
+    Assert-True "snooze offset $($row.word): $($row.why)" ($got -ceq $row.due) "got $got, want $($row.due)"
+}
+Assert-True 'a date-only due is written as the day, with no offset' ((ConvertTo-P20StoredDue -Wall '2026-12-24' -Zone $testZone) -ceq '2026-12-24')
 
 # -- The scratch package and hub -------------------------------------------------
 $scratch = Join-Path ([System.IO.Path]::GetTempPath()) ("p20-reminders-" + [guid]::NewGuid().ToString('N').Substring(0, 8))
@@ -119,6 +184,23 @@ try {
     Assert-True 'the source and ref are the row tag' ($out -match '\[goal Clean Architecture\]' -and $out -match '\[manual\]') $out
     Assert-True 'the ledger exits 0' ($out -match 'L=0') $out
 
+    # The writer, pinned: a timed -Due is written as the wall time typed plus the offset in force for it.
+    # On a host with a tz database the child's zone is pinned through TZ (a fixed -08:00); on Windows
+    # it cannot be, and the offset is held to this machine's own for that wall time.
+    $zoneProbe = (-not ($IsWindows -or $PSVersionTable.PSVersion.Major -lt 6))
+    if ($zoneProbe) { $env:TZ = 'Etc/GMT+8' }
+    try { $out = Invoke-Verbs "tkNewReminder -Title 'Offset check' -Due 2026-12-24T09:00; 'WANT=' + [System.TimeZoneInfo]::Local.GetUtcOffset([datetime]'2026-12-24T09:00').ToString()" }
+    finally { if ($zoneProbe) { Remove-Item Env:\TZ -ErrorAction SilentlyContinue } }
+    $offsetFile = @(Get-ChildItem $current -Filter '*offset-check*' -File)[0]
+    $offsetText = [System.IO.File]::ReadAllText($offsetFile.FullName)
+    $wantSpan = [timespan]::Parse(([regex]::Match($out, 'WANT=(\S+)')).Groups[1].Value)
+    $wantOff = (Format-P20StoredDue -Wall ([datetime]'2026-12-24T09:00') -Offset $wantSpan)
+    Assert-True 'NewReminder -Due writes the wall time plus this zone''s offset' ($offsetText -match '(?m)^\*\*Due:\*\* 2026-12-24T09:00:00[+-]\d{2}:\d{2}$' -and $offsetText.Contains("**Due:** $wantOff")) "$wantOff in $offsetText"
+    if ($zoneProbe) { Assert-True 'and with the zone pinned to -08:00 it is exactly that' ($offsetText.Contains('**Due:** 2026-12-24T09:00:00-08:00')) $offsetText }
+    $out = Invoke-Verbs "tkReminders"
+    Assert-True 'Reminders prints the due on the reader''s clock, not the stored text' ($out -match 'Offset check' -and $out -match '2026-12-24 \d{2}:\d{2}\s' -and $out -notmatch '2026-12-24[ T]\d{2}:\d{2}:\d{2}') $out
+    Remove-Item $offsetFile.FullName -Force
+
     $review = @($files | Where-Object { $_.Name -like '*review-sprint-goals*' })[0]
     $text = [System.IO.File]::ReadAllText($review.FullName)
     Assert-True 'the file is an H1 and the house footer, and stores nothing derived' ($text -match '(?m)^# Review sprint goals$' -and $text -match '(?m)^\*\*Due:\*\* 2020-01-01$' -and $text -match '(?m)^\*\*Source:\*\* manual$' -and $text -match '(?m)^\*\*Created:\*\* \d{4}-\d{2}-\d{2}$' -and $text -notmatch '(?i)overdue') $text
@@ -146,7 +228,7 @@ try {
     $out = Invoke-Verbs "tkReminders $id -Due '2026-10-01 14:00'; 'E=' + `$LASTEXITCODE"
     $after = [System.IO.File]::ReadAllText($review.FullName)
     Assert-True '-Due says what it changed and exits 0' ($out -match "Updated $id-.*due 2026-10-01T14:00" -and $out -match 'E=0') $out
-    Assert-True '-Due rewrote the Due line, a space read as the T' ($after -match '(?m)^\*\*Due:\*\* 2026-10-01T14:00\r?$') $after
+    Assert-True '-Due rewrote the Due line, a space read as the T' ($after -match '(?m)^\*\*Due:\*\* 2026-10-01T14:00:00[+-]\d{2}:\d{2}\r?$') $after
     $beforeRest = ($before -split "`r`n" | Where-Object { $_ -notmatch '^\*\*Due:\*\*' }) -join '|'
     $afterRest = ($after -split "`r`n" | Where-Object { $_ -notmatch '^\*\*Due:\*\*' }) -join '|'
     Assert-True 'and nothing else: the title, source and Created kept' ($beforeRest -eq $afterRest) $after

@@ -201,7 +201,7 @@ def attend_plan(now: datetime, open_reminders: list[tuple[str, str, str]]) -> At
 
 
 def _now() -> datetime:
-    """The local clock, no offset -- a reminder's times have none. One seam for the tests."""
+    """The local clock, naive: a reminder's ``due`` is served on the reader's clock. One seam for the tests."""
     return datetime.now().replace(second=0, microsecond=0)
 
 

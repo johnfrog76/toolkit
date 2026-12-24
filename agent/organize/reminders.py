@@ -9,8 +9,14 @@ Ref and Created -- whose labels come from ``consts.json`` and are never typed he
 The bucket -- overdue, today, upcoming -- is DERIVED here, against the local
 clock, and never stored: a file that stored it would be wrong by morning. The
 CLI's ``Reminders`` works it out the same way, and the two are held to one table,
-``Tests/fixtures/reminders/buckets.json``. Times are local with no offset; a due
-date with no time is due at the end of its day.
+``Tests/fixtures/reminders/buckets.json``. A timed due is stored with the writer's
+offset (``YYYY-MM-DDTHH:MM:SS-08:00``) and is one instant: it is converted to the
+reader's clock -- ``now``'s zone when ``now`` is aware, else this machine's -- and the
+bucket rule runs on that wall clock. A due with no offset is local, as it always was; a
+malformed offset reads as the local ``HH:MM`` before it. A due date with no time is a
+floating local day, due at the end of it. ``due`` in the response is the reader-local
+``YYYY-MM-DD`` or ``YYYY-MM-DDTHH:MM``, never the stored text, and the list sorts by the
+instant. The agent never writes a due (docs/hub/reminders.md, "Times, offsets and zones").
 
 A reminder's ``ref`` is free text. When the WHOLE of it has the shape of a card's
 id (``regex.cardId``) and a card in the active Space's ``current/`` or
@@ -22,11 +28,11 @@ plain text it was (docs/modules/organize.md, "A ref that names a card").
 from __future__ import annotations
 
 import re
-from datetime import date, datetime
+from datetime import UTC, date, datetime, timedelta, timezone, tzinfo
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from ..core.config import card_types, hub_files, hub_folder, hub_root, load_config, resolve_dirs
 from ..core.consts import (
@@ -66,28 +72,114 @@ def _footer(text: str, stamp: str) -> str:
     return m.group(1).strip() if m else ""
 
 
+_STORED_DUE = re.compile(r"^(\d{4}-\d{2}-\d{2})(?:T(\d{2}:\d{2})(?::(\d{2}))?(Z|[+-]\d{2}:\d{2})?)?$")
+_MAX_OFFSET_MINUTES = 14 * 60
+
+
+def _offset(text: str) -> timedelta | None:
+    """``Z`` or ``+HH:MM`` -> the offset, or None when it is out of range."""
+    if text == "Z":
+        return timedelta(0)
+    hours, minutes = int(text[1:3]), int(text[4:6])
+    if minutes > 59 or hours * 60 + minutes > _MAX_OFFSET_MINUTES:
+        return None
+    delta = timedelta(hours=hours, minutes=minutes)
+    return -delta if text[0] == "-" else delta
+
+
+def parse_stored_due(text: str) -> tuple[datetime, timedelta | None, bool] | None:
+    """A stored due -> (wall clock, offset or None, has a time), or None.
+
+    The wall clock is the one written; the offset is None for a date, a due with
+    no offset, and an offset out of range (then the local prefix stands).
+    """
+    m = _STORED_DUE.match((text or "").strip())
+    if not m:
+        return None
+    try:
+        if not m.group(2):
+            return datetime.strptime(m.group(1), "%Y-%m-%d"), None, False
+        wall = datetime.strptime(f"{m.group(1)}T{m.group(2)}:{m.group(3) or '00'}", "%Y-%m-%dT%H:%M:%S")
+    except ValueError:
+        return None
+    if m.group(4):
+        offset = _offset(m.group(4))
+        if offset is None:
+            return None
+        return wall, offset, True
+    return wall, None, True
+
+
+def stored_due(m: re.Match) -> str:
+    """The due a ``regex.dueLine`` match stands for. A valid offset is kept; a
+    malformed one (or seconds) reads as the legacy local prefix, never refused."""
+    if not m.group(2):
+        return m.group(1)
+    legacy = f"{m.group(1)}T{m.group(2)}"
+    if m.group(4):
+        full = f"{legacy}:{m.group(3) or '00'}{m.group(4)}"
+        if parse_stored_due(full) is not None:
+            return full
+    return legacy
+
+
+def _reader_wall(parsed: tuple[datetime, timedelta | None, bool], reader: tzinfo | None) -> datetime:
+    """The wall clock the reader sees. ``reader`` None is this machine's zone."""
+    wall, offset, _ = parsed
+    if offset is None:
+        return wall
+    return wall.replace(tzinfo=timezone(offset)).astimezone(reader).replace(tzinfo=None)
+
+
+def local_due(due: str, reader: tzinfo | None = None) -> str:
+    """A stored due as the reader sees it: ``YYYY-MM-DD`` or ``YYYY-MM-DDTHH:MM``."""
+    parsed = parse_stored_due(due)
+    if parsed is None:
+        return due
+    if not parsed[2]:
+        return parsed[0].strftime("%Y-%m-%d")
+    return _reader_wall(parsed, reader).strftime("%Y-%m-%dT%H:%M")
+
+
+def due_sort_key(due: str, reader: tzinfo | None = None) -> tuple[int, datetime]:
+    """What a list sorts by: the instant. A due with no offset sorts as its local wall
+    time, a date as the start of its day; none, or none readable, last."""
+    parsed = parse_stored_due(due)
+    if parsed is None:
+        return 1, datetime.max.replace(tzinfo=UTC)
+    wall, offset, _ = parsed
+    if offset is not None:
+        aware = wall.replace(tzinfo=timezone(offset))
+    elif reader is not None:
+        aware = wall.replace(tzinfo=reader)
+    else:
+        aware = wall.astimezone()
+    return 0, aware.astimezone(UTC)
+
+
 def reminder_bucket(due: str, now: datetime) -> str:
     """overdue | today | upcoming for a stored due value against ``now``.
 
     No due -> upcoming. A date alone is due at the END of that day. A time is
-    overdue only once its minute has passed.
+    overdue only once its minute has passed; a due with an offset is converted to the
+    reader's clock first -- ``now``'s zone when ``now`` is aware, else this machine's.
     """
     overdue, today, upcoming = reminder_buckets()
     if not due:
         return upcoming
-    try:
-        if "T" in due:
-            at = datetime.strptime(due, "%Y-%m-%dT%H:%M")
-        else:
-            day = datetime.strptime(due, "%Y-%m-%d").date()
-            if day < now.date():
-                return overdue
-            return today if day == now.date() else upcoming
-    except ValueError:
+    parsed = parse_stored_due(due)
+    if parsed is None:
         return upcoming
-    if at < now.replace(second=0, microsecond=0):
+    day_now = now.replace(tzinfo=None)
+    if not parsed[2]:
+        day = parsed[0].date()
+        if day < day_now.date():
+            return overdue
+        return today if day == day_now.date() else upcoming
+    at = _reader_wall(parsed, now.tzinfo).replace(second=0, microsecond=0)
+    if at < day_now.replace(second=0, microsecond=0):
         return overdue
-    return today if at.date() == now.date() else upcoming
+    return today if at.date() == day_now.date() else upcoming
 
 
 class ReminderCard(BaseModel):
@@ -106,8 +198,10 @@ class Reminder(BaseModel):
     id: str
     filename: str
     title: str
-    # The stored value exactly: "YYYY-MM-DD", "YYYY-MM-DDTHH:MM", or "".
+    # The reader's clock: "YYYY-MM-DD", "YYYY-MM-DDTHH:MM", or "". Never the stored text.
     due: str
+    # The text as stored, offset and all: what the list sorts by. Never served.
+    stored: str = Field(default="", exclude=True)
     bucket: str
     source: str
     ref: str
@@ -132,16 +226,17 @@ def read_reminder(path: Path, now: datetime) -> Reminder | None:
         return None  # not a reminder: no id
     text = path.read_text(encoding="utf-8-sig", errors="replace")
     h1 = _H1.search(text)
-    due = ""
+    stored = ""
     dm = re_due_line().search(text)
     if dm:
-        due = dm.group(1) + (f"T{dm.group(2)}" if dm.group(2) else "")
+        stored = stored_due(dm)
     return Reminder(
         id=m.group(1),
         filename=path.name,
         title=h1.group(1).strip() if h1 else path.stem,
-        due=due,
-        bucket=reminder_bucket(due, now),
+        due=local_due(stored, now.tzinfo),
+        stored=stored,
+        bucket=reminder_bucket(stored, now),
         source=_footer(text, stamp_source()),
         ref=_footer(text, stamp_ref()),
         created=_footer(text, stamp_created()),
@@ -200,7 +295,7 @@ def list_reminders(now: datetime | None = None) -> RemindersResponse:
     resolve_refs(items)
     order = {b: i for i, b in enumerate(reminder_buckets())}
     # Bucket order, then soonest due first, then undated last, then title.
-    items.sort(key=lambda r: (order.get(r.bucket, 9), r.due or "9999", r.title.lower()))
+    items.sort(key=lambda r: (order.get(r.bucket, 9), due_sort_key(r.stored, now.tzinfo), r.title.lower()))
     counts = {b: 0 for b in reminder_buckets()}
     for r in items:
         counts[r.bucket] = counts.get(r.bucket, 0) + 1

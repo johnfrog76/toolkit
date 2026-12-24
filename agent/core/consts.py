@@ -408,7 +408,9 @@ def re_release_tag() -> re.Pattern:
 
 
 def re_due_line() -> re.Pattern:
-    """``**Due:** YYYY-MM-DD`` or ``YYYY-MM-DDTHH:MM``: group 1 the date, group 2 the time."""
+    """``**Due:** YYYY-MM-DD``, or a time after it: group 1 the date, group 2 ``HH:MM``,
+    group 3 the seconds, group 4 the offset (``Z`` or ``+HH:MM``). Groups 2-4 may be absent;
+    an offset it cannot capture (``-8:00``) leaves group 4 empty and the due reads as local."""
     return pattern("regex", "dueLine")
 
 

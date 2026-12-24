@@ -129,7 +129,7 @@ if ($PSBoundParameters.ContainsKey('Due')) {
     $newDueValue = ConvertTo-P20DueValue -Text $Due -Now $now
     if (-not $newDueValue) {
         Write-CliError -Message "'$Due' is not a due date." `
-            -Hint "-Due takes YYYY-MM-DD, YYYY-MM-DDTHH:MM, or one of: $(@($consts.reminders.snooze) -join ', '). -NoDue removes it."
+            -Hint "-Due takes YYYY-MM-DD, YYYY-MM-DDTHH:MM (your clock; stored with its offset), or one of: $(@($consts.reminders.snooze) -join ', '). -NoDue removes it."
         exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
     }
 }
@@ -181,7 +181,7 @@ if ($Id) {
     $file = $hits[0]
 
     if ($Snooze) {
-        $newDue = Get-P20SnoozeDue -Word $Snooze -Now $now
+        $newDue = Get-P20SnoozeDueStored -Word $Snooze -Now $now
         if (-not $newDue) {
             Write-CliError -Message "'$Snooze' is not a snooze." -Hint "-Snooze takes one of: $(@($consts.reminders.snooze) -join ', ')."
             exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
@@ -189,7 +189,7 @@ if ($Id) {
         # **Due:** and nothing else: same id, same file, same origin.
         $null = Set-P20CardLine -Path $file.FullName -Stamp $consts.stamps.due -Value $newDue
         $bucket = Get-P20ReminderBucket -Due $newDue -Now $now
-        Write-Host "Snoozed $($file.Name): due $newDue ($bucket)." -ForegroundColor Green
+        Write-Host "Snoozed $($file.Name): due $(ConvertTo-P20LocalDue -Due $newDue) ($bucket)." -ForegroundColor Green
         exit 0
     }
 
@@ -198,7 +198,7 @@ if ($Id) {
         # writes nothing, so the file's modified time only moves for a change.
         $changed = @()
         if ($null -ne $newDueValue) {
-            if (Set-P20CardLine -Path $file.FullName -Stamp $consts.stamps.due -Value $newDueValue) { $changed += "due $newDueValue" }
+            if (Set-P20CardLine -Path $file.FullName -Stamp $consts.stamps.due -Value $newDueValue) { $changed += "due $(ConvertTo-P20LocalDue -Due $newDueValue)" }
         }
         if ($NoDue) {
             if (Set-P20CardLine -Path $file.FullName -Stamp $consts.stamps.due -Remove) { $changed += 'no due date' }
@@ -262,14 +262,14 @@ if ($open.Count -eq 0) {
     Write-Host "  ${p}NewReminder -Title ""..."" -Due tomorrow adds one." -ForegroundColor DarkGray
 }
 foreach ($bucket in $order) {
-    $rows = @($open | Where-Object { $_.Bucket -eq $bucket } | Sort-Object @{ Expression = { if ($_.Due) { $_.Due } else { '9999' } } }, @{ Expression = { $_.Title } })
+    $rows = @($open | Where-Object { $_.Bucket -eq $bucket } | Sort-Object @{ Expression = { Get-P20DueSortKey -Due $_.Due } }, @{ Expression = { $_.Title } })
     if ($rows.Count -eq 0) { continue }
     $colour = 'Gray'
     if ($bucket -eq $order[0]) { $colour = 'Red' } elseif ($bucket -eq $order[1]) { $colour = 'Yellow' }
     Write-Host ("  {0} ({1})" -f $bucket.ToUpperInvariant(), $rows.Count) -ForegroundColor $colour
     foreach ($r in $rows) {
         $when = '-'
-        if ($r.Due) { $when = $r.Due -replace 'T', ' ' }
+        if ($r.Due) { $when = $r.DueLocal -replace 'T', ' ' }
         $tag = $r.Source
         if ($r.Ref) { $tag = "$tag $($r.Ref)" }
         Write-Host ("    {0,-5} {1,-16} {2}  [{3}]" -f $r.Id, $when, $r.Title, $tag)

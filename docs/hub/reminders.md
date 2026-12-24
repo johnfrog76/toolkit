@@ -22,7 +22,7 @@ reminders/current/K7M2-review-sprint-goals.md
 
 ---
 
-**Due:** 2026-09-24T14:00
+**Due:** 2026-09-24T14:00:00-07:00
 **Source:** ado
 **Ref:** 41
 **Created:** 2026-09-23
@@ -32,7 +32,7 @@ reminders/current/K7M2-review-sprint-goals.md
 | --- | --- |
 | The filename | `<ID>-<slug>.md`. The id is the short id a card with no work item gets -- four characters, at least one letter and one digit, uppercase, `consts.json` `regex.cardId` -- read by the ONE id rule, no type prefix. A file whose name carries no id is not a reminder |
 | The H1 | the title. No H1: the filename stands in |
-| `**Due:**` | `YYYY-MM-DD` (a day, due at its end) or `YYYY-MM-DDTHH:MM` (a moment), **local, no offset**. Absent: no due date. `consts.json` `stamps.due`, pattern `regex.dueLine` |
+| `**Due:**` | `YYYY-MM-DD` (a floating local day, due at its end) or `YYYY-MM-DDTHH:mm:ss±HH:MM` (a moment: the writer's wall clock and the offset in force for it, so one instant on every machine). A line written before the offset existed, `YYYY-MM-DDTHH:MM`, still reads as local. Absent: no due date. `consts.json` `stamps.due`, pattern `regex.dueLine`; [Times, offsets and zones](#times-offsets-and-zones) |
 | `**Source:**` | where it came from, a free tag -- `manual` by default. Shown as the row's tag, **never followed** |
 | `**Ref:**` | an optional pointer inside that source (a card's id, a meeting date), free text. When the whole of it is the id of a card in the active Space, the reader resolves it to that card and the web links to it; anything else is shown as written ([the module's document](../modules/organize.md#a-ref-that-names-a-card)) |
 | `**Created:**` | the day it was written |
@@ -60,7 +60,48 @@ morning. The bucket rule is implemented twice -- `Get-P20ReminderBucket` in `Scr
 | a time later today, or this very minute | today |
 | a time on a later day (midnight included) | upcoming |
 
-Times are **local, with no offset**. That is the simplest honest answer for one engineer's hub.
+A due with an offset is converted to the reader's clock first, and the table is applied to that wall clock
+([Times, offsets and zones](#times-offsets-and-zones)).
+
+## Times, offsets and zones
+
+A reminder is due at the same moment on every machine that reads the hub.
+
+**What is written.** Every writer of a timed due -- `NewReminder -Due`, `Reminders -Due`, `Reminders -Snooze` in
+every form, and the standup's reminder through them -- writes `YYYY-MM-DDTHH:mm:ss±HH:MM`: the writer's
+**local wall clock**, and the offset in force for that wall time on that date (`TimeZoneInfo.GetUtcOffset`).
+Never `Z`, never UTC, and the wall clock is never shifted, so a reader that has not learned the offset still shows
+the time that was typed. A date alone stays `YYYY-MM-DD`. `-Due` accepts what it always did (a date, a date and time
+with `T` or a space, a snooze word) and the writer adds the offset; a value typed with its own offset
+(`2026-12-24T09:00:00+05:30`, or `Z`) is accepted and stored as typed. `tomorrow` and `nextweek` are 09:00 with
+THAT day's offset; `1h` is an hour on the instant, so it stays an hour across a clock change.
+
+**What is read** -- by both halves, one rule, `Tests/fixtures/reminders/buckets.json`:
+
+- an offset (or `Z`) makes the due an INSTANT. It is converted to the reader's local time and the bucket table above
+  is applied to the converted wall clock. A due whose converted time falls on another day buckets by that day;
+- no offset: local, exactly as before. Every reminder written before the offset existed reads this way, and
+  **still floats**: it is due at the same wall time in whatever zone reads it, until it is edited or snoozed;
+- a date alone: a floating local day, unchanged;
+- a malformed offset (`-8:00`, `+25:00`, minutes past 59) is not an instant: the line reads as the local `HH:MM`
+  before it, never refused and never hidden. Seconds are optional on read and dropped for a local value;
+- the ledger and `GET /api/reminders` **sort by the instant**; an offset-less due sorts as its local wall time and a
+  date as the start of its day, so a hub read in one zone orders exactly as it did;
+- what is DISPLAYED is the reader's clock, never the stored text: `Reminders` prints `YYYY-MM-DD HH:MM`, and the
+  route serves `due` as `YYYY-MM-DD` or `YYYY-MM-DDTHH:MM` -- the shape it always had, so the web is unchanged. The
+  Edit dialog sends `-Due` only when its local value changed, and an unchanged reminder keeps its stored line.
+
+**Daylight saving.** A wall time that does not exist (the hour skipped in spring) and one that happens twice
+(the hour repeated in autumn) both take the zone's **standard** offset -- what .NET's `GetUtcOffset` answers for an
+invalid or ambiguous time. So `2026-03-08T02:30` in a US Pacific zone is written `-08:00`, which is 03:30 after
+the change. Only the CLI writes, so only it has this rule; the agent holds the same instants by reading the
+offset it finds. The fixture's `dst` and `dstSnooze` rows pin the writer in a zone built from fixed rules (never an
+IANA name, which Windows PowerShell 5.1 has none of), and the `offsets` rows pin the reader of a gap-written and an
+overlap-written line.
+
+**Mixed versions.** A line written with an offset, read by a build from before it, gives `YYYY-MM-DDTHH:MM`, the
+wall time as typed: that build's pattern stops before the seconds and never looks past them. The fixture keeps that
+pattern (`legacyDueLine`) as a constant and both suites assert the result.
 
 ## Samples and fixtures
 

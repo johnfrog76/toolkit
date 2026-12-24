@@ -10,11 +10,12 @@ Run:  python3 -m pytest Tests/test_reminders.py
 
 import json
 import os
+import re
 import shutil
 import sys
 import tempfile
 import unittest
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest import mock
 
@@ -39,6 +40,60 @@ FIXTURE_HUB = REPO_ROOT / "Tests" / "fixtures" / "hub"
 
 def _at(text: str) -> datetime:
     return datetime.strptime(text, "%Y-%m-%dT%H:%M")
+
+
+def _zone(text: str) -> timezone:
+    """A fixed-offset reader, '+01:00' -> tzinfo. Never the machine's zone, never an IANA name."""
+    sign = -1 if text[0] == "-" else 1
+    return timezone(sign * timedelta(hours=int(text[1:3]), minutes=int(text[4:6])))
+
+
+def _aware(text: str) -> datetime:
+    return datetime.fromisoformat(text)
+
+
+class TheOffsetRule(unittest.TestCase):
+    """A stored due with an offset is one instant, read on the reader's clock."""
+
+    def test_every_offset_row_of_the_shared_table(self):
+        for row in TABLE["offsets"]:
+            with self.subTest(why=row["why"]):
+                self.assertEqual(reminders.reminder_bucket(row["due"], _aware(row["now"])), row["bucket"])
+
+    def test_every_read_row_of_the_shared_table(self):
+        pattern = reminders.re_due_line()
+        for row in TABLE["reads"]:
+            with self.subTest(line=row["line"], reader=row["reader"], why=row["why"]):
+                m = pattern.search(row["line"] + "\n")
+                self.assertIsNotNone(m)
+                stored = reminders.stored_due(m)
+                self.assertEqual(stored, row["stored"])
+                self.assertEqual(reminders.local_due(stored, _zone(row["reader"])), row["local"])
+
+    def test_every_sort_row_of_the_shared_table(self):
+        for row in TABLE["sort"]:
+            with self.subTest(why=row["why"]):
+                reader = _zone(row["reader"])
+                shuffled = list(reversed(row["order"]))
+                self.assertEqual(sorted(shuffled, key=lambda d: reminders.due_sort_key(d, reader)), row["order"])
+
+    def test_the_old_reader_gives_the_wall_time_as_typed(self):
+        # The rule before the offset existed, kept as the fixture's own constant: a line a
+        # new CLI wrote must still show the time that was typed to a reader that never learned the offset.
+        legacy = re.compile(TABLE["legacyDueLine"])
+        for row in TABLE["mixed"]:
+            with self.subTest(why=row["why"]):
+                m = legacy.search(row["line"] + "\n")
+                self.assertIsNotNone(m)
+                self.assertEqual(m.group(1) + (f"T{m.group(2)}" if m.group(2) else ""), row["legacyDue"])
+
+    def test_the_new_rule_reads_every_old_line_as_before(self):
+        # An offset-less line, read by the current pattern, is the same value the old pattern gave.
+        legacy = re.compile(TABLE["legacyDueLine"])
+        for line in ("**Due:** 2026-09-23", "**Due:** 2026-09-23T14:00"):
+            old = legacy.search(line + "\n")
+            was = old.group(1) + (f"T{old.group(2)}" if old.group(2) else "")
+            self.assertEqual(reminders.stored_due(reminders.re_due_line().search(line + "\n")), was)
 
 
 class TheBucketRule(unittest.TestCase):
@@ -103,6 +158,22 @@ class TheRoute(unittest.TestCase):
             (q.title, q.due, q.source, q.ref, q.created),
             ("Review the sprint goals", "2026-09-23T14:00", "ado", "41", "2026-09-20"),
         )
+
+    def test_a_due_with_an_offset_is_served_on_the_readers_clock(self):
+        path = self.hub / "reminders" / "current" / "A2CD-offset.md"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("# Offset\n\n---\n\n**Due:** 2026-12-24T09:00:00-08:00\n**Source:** manual\n", encoding="utf-8")
+        r = reminders.read_reminder(path, _aware("2026-12-25T05:00+13:00"))
+        self.assertEqual((r.due, r.bucket), ("2026-12-25T06:00", "today"))
+        self.assertNotIn("stored", r.model_dump())
+
+    def test_the_list_sorts_by_instant_within_a_bucket(self):
+        folder = self.hub / "reminders" / "current"
+        for name, due in (("A2AA-a.md", "2026-12-24T09:00:00-08:00"), ("C3DD-b.md", "2026-12-24T17:30:00+01:00")):
+            (folder / name).write_text(f"# {name}\n\n---\n\n**Due:** {due}\n**Source:** manual\n", encoding="utf-8")
+        body = reminders.list_reminders(now=_aware("2026-12-20T10:00-08:00"))
+        ids = [r.id for r in body.items if r.id in ("A2AA", "C3DD")]
+        self.assertEqual(ids, ["C3DD", "A2AA"])
 
     def test_a_file_with_no_id_is_not_a_reminder(self):
         body = self.client.get("/api/reminders").json()
@@ -229,6 +300,22 @@ class TheGate(TheRoute):
 
     def test_a_reminder_carries_its_fields_as_stored(self):
         pass
+
+    def test_a_due_with_an_offset_is_served_on_the_readers_clock(self):
+        path = self.hub / "reminders" / "current" / "A2CD-offset.md"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("# Offset\n\n---\n\n**Due:** 2026-12-24T09:00:00-08:00\n**Source:** manual\n", encoding="utf-8")
+        r = reminders.read_reminder(path, _aware("2026-12-25T05:00+13:00"))
+        self.assertEqual((r.due, r.bucket), ("2026-12-25T06:00", "today"))
+        self.assertNotIn("stored", r.model_dump())
+
+    def test_the_list_sorts_by_instant_within_a_bucket(self):
+        folder = self.hub / "reminders" / "current"
+        for name, due in (("A2AA-a.md", "2026-12-24T09:00:00-08:00"), ("C3DD-b.md", "2026-12-24T17:30:00+01:00")):
+            (folder / name).write_text(f"# {name}\n\n---\n\n**Due:** {due}\n**Source:** manual\n", encoding="utf-8")
+        body = reminders.list_reminders(now=_aware("2026-12-20T10:00-08:00"))
+        ids = [r.id for r in body.items if r.id in ("A2AA", "C3DD")]
+        self.assertEqual(ids, ["C3DD", "A2AA"])
 
     def test_a_file_with_no_id_is_not_a_reminder(self):
         pass
