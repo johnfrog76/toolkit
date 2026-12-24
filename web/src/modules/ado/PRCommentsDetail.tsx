@@ -407,7 +407,9 @@ export function PRCommentsDetail({
   const [resolvingThreads, setResolvingThreads] = useState<Set<number>>(new Set());
   // Replies posted without closing the thread: said so, and the thread stays open.
   const [postedThreads, setPostedThreads] = useState<Set<number>>(new Set());
-  const [resolvedThreads, setResolvedThreads] = useState<Set<number>>(new Set());
+  // Just-resolved comments, by block (the comment number): one thread can be
+  // drawn in more than a round, and a block waiting for its own reply stays so.
+  const [resolvedComments, setResolvedComments] = useState<Set<number>>(new Set());
   const [resolveErrors, setResolveErrors] = useState<Record<number, string>>({});
   // The reply box: one draft per open thread, kept here until it is
   // posted. Nothing is written until Post reply runs ReplyPR through the
@@ -507,7 +509,7 @@ export function PRCommentsDetail({
         ],
       }).unwrap();
       if (CLOSING_STATUSES.includes(draft.status)) {
-        setResolvedThreads((prev: Set<number>) => new Set(prev).add(threadId));
+        setResolvedComments((prev: Set<number>) => new Set(prev).add(comment.number));
       } else {
         setPostedThreads((prev: Set<number>) => new Set(prev).add(threadId));
       }
@@ -558,7 +560,7 @@ export function PRCommentsDetail({
           ...statusParams(resolveStatusFor(comment.decision, env?.tracker)),
         ],
       }).unwrap();
-      setResolvedThreads((prev: Set<number>) => new Set(prev).add(threadId));
+      setResolvedComments((prev: Set<number>) => new Set(prev).add(comment.number));
     } catch (e: unknown) {
       const msg = e instanceof Error ? e.message : "Resolve failed";
       logWebError(`web/pr-comments/resolve/${filename}/${threadId}`, msg);
@@ -596,7 +598,7 @@ export function PRCommentsDetail({
   if (!detail) return null;
 
   const openCount = detail.comments.filter(
-    (c) => c.is_open && !resolvedThreads.has(c.thread_id),
+    (c) => c.is_open && !resolvedComments.has(c.number),
   ).length;
 
   return (
@@ -633,7 +635,7 @@ export function PRCommentsDetail({
         const hasDecision = comment.decision && comment.decision !== "take / reject / modify";
         const hasReply = comment.reply && comment.reply.trim().length > 0;
         const triaged = hasDecision && hasReply;
-        const justResolved = resolvedThreads.has(comment.thread_id);
+        const justResolved = resolvedComments.has(comment.number);
         const resolving = resolvingThreads.has(comment.thread_id);
         const suggesting = suggestingThreads.has(comment.thread_id);
         const resolved = !comment.is_open || justResolved;
