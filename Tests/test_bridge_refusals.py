@@ -152,5 +152,32 @@ class ARefusalIsStillNotARejection(unittest.TestCase):
         self.assertNotEqual(r.json()["status"], "rejected", r.json())
 
 
+@unittest.skipUnless(HAVE_PWSH, "needs pwsh to run the CLI")
+class AMistypedNumberIsAnErrorWithItsSentence(unittest.TestCase):
+    """A bad number reaches the browser as the stated sentence, not as .NET's.
+
+    A wrapper parameter typed ``[int]`` fails at binding on ``abc`` with
+    "Cannot process argument transformation ...", which is what the bridge used
+    to hand back. The wrapper takes the number as a string and states the refusal.
+    Each call is refused before anything else runs, so none of them writes.
+    """
+
+    CASES = (
+        ("Log", ["-Days", "abc"], "'abc' is not a number of days."),
+        ("GetPRComments", ["abc"], "'abc' is not a pull request number."),
+        ("ReplyPR", ["5", "99999999999999999999"], "'99999999999999999999' is not a thread id."),
+    )
+
+    def test_each_is_an_error_carrying_the_sentence(self):
+        for name, params, sentence in self.CASES:
+            with self.subTest(name=name, params=params):
+                body = client.post(f"/api/cmd/{name}", json={"params": params}).json()
+                self.assertEqual(body["status"], "error", body)
+                self.assertNotEqual(body["exit_code"], 0, body)
+                error = body.get("error") or ""
+                self.assertIn(sentence, error, body)
+                self.assertNotIn("Cannot process argument transformation", error)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

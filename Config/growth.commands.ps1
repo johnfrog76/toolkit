@@ -95,11 +95,13 @@ function global:Set-P20WorkReview {
 function global:Write-P20PeerReviewLog {
     [CmdletBinding()]
     param(
-        [Parameter(Position = 0)][int]$PullRequestId,
+        [Parameter(Position = 0)][string]$PullRequestId,
         [string]$Title,
         [string]$Notes,
         [switch]$Help
     )
+    if (-not (Resolve-P20NumberArguments $PSBoundParameters 'LogPeerReview' $MyInvocation.InvocationName)) { return }
+    if ($PSBoundParameters.ContainsKey('PullRequestId')) { $PullRequestId = $PSBoundParameters['PullRequestId'] }
     $inv = Resolve-InvokedCommand $MyInvocation.InvocationName 'LogPeerReview'
     if ($Help) { Show-CommandHelp 'LogPeerReview'; return }
     $pkgRoot = (Get-P20ModuleState).PackageRoot

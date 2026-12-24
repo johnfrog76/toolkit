@@ -1803,7 +1803,7 @@ function global:Close-P20WorkItem {
     [CmdletBinding()]
     param(
         [Parameter(Position = 0)]
-        [long]$Id,
+        [string]$Id,
         [string]$Comment,
         # No ValidateSet here either: the script passes unknown reasons through so
         # the project's process template decides. See Scripts/Close-WorkItem.ps1.
@@ -1811,6 +1811,7 @@ function global:Close-P20WorkItem {
         [switch]$WhatIf,
         [switch]$Help
     )
+    if (-not (Resolve-P20NumberArguments $PSBoundParameters 'CloseItem' $MyInvocation.InvocationName)) { return }
     $inv = Resolve-InvokedCommand $MyInvocation.InvocationName 'CloseItem'
     Write-P20DeprecationHint $MyInvocation.InvocationName
     # -Help falls through to the script, which carries the fuller help -- and it is
@@ -1824,7 +1825,7 @@ function global:Edit-P20WorkItem {
     [CmdletBinding()]
     param(
         [Parameter(Position = 0)]
-        [long]$Id,
+        [string]$Id,
         [string]$Title,
         [string]$Description,
         [string]$Sprint,
@@ -1836,6 +1837,7 @@ function global:Edit-P20WorkItem {
         [switch]$WhatIf,
         [switch]$Help
     )
+    if (-not (Resolve-P20NumberArguments $PSBoundParameters 'EditItem' $MyInvocation.InvocationName)) { return }
     $inv = Resolve-InvokedCommand $MyInvocation.InvocationName 'EditItem'
     Write-P20DeprecationHint $MyInvocation.InvocationName
     if (-not $Help -and -not (Test-AdoAvailable $inv.Name)) { return }
@@ -1868,13 +1870,14 @@ function global:Invoke-P20PRReview {
     [CmdletBinding()]
     param(
         [Parameter(Position = 0)]
-        [int]$PullRequestId,
+        [string]$PullRequestId,
         [string]$Repository,
         [string]$Project,
         [string]$Model,
         [switch]$DryRun,
         [switch]$Help
     )
+    if (-not (Resolve-P20NumberArguments $PSBoundParameters 'AddPRReview' $MyInvocation.InvocationName)) { return }
     $inv = Resolve-InvokedCommand $MyInvocation.InvocationName 'AddPRReview'
     if ($Help) { Show-CommandHelp 'AddPRReview'; return }
     if (-not (Test-AdoAvailable $inv.Name)) { return }
@@ -1961,13 +1964,14 @@ function global:Get-P20PromptStatus {
 function global:Get-P20PRComments {
     [CmdletBinding()]
     param(
-        [Parameter(Position = 0)][int]$PullRequestId,
+        [Parameter(Position = 0)][string]$PullRequestId,
         [string]$BranchName,
         [string]$Repository,
         [string]$Project,
         [string]$OutputFile,
         [switch]$Help
     )
+    if (-not (Resolve-P20NumberArguments $PSBoundParameters 'GetPRComments' $MyInvocation.InvocationName)) { return }
     $inv = Resolve-InvokedCommand $MyInvocation.InvocationName 'GetPRComments'
     # -Help answers before the tier is asked: help is not an ADO call.
     if ($Help) { & "$toolkitRoot\Scripts\Get-PRComments.ps1" -Help; return }
@@ -1979,16 +1983,17 @@ function global:Get-P20PRComments {
 function global:Send-P20PRReply {
     [CmdletBinding()]
     param(
-        [Parameter(Position = 0)][int]$PullRequestId,
-        # A [long]: a GitHub thread id is past the 32-bit range.
-        [Parameter(Position = 1)][long]$ThreadId,
+        [Parameter(Position = 0)][string]$PullRequestId,
+        # Checked as a long: a GitHub thread id is past the 32-bit range.
+        [Parameter(Position = 1)][string]$ThreadId,
         [string]$Reply,
-        [int]$Comment,
+        [string]$Comment,
         [string]$Status,
         [string]$Repository,
         [string]$Project,
         [switch]$Help
     )
+    if (-not (Resolve-P20NumberArguments $PSBoundParameters 'ReplyPR' $MyInvocation.InvocationName)) { return }
     $inv = Resolve-InvokedCommand $MyInvocation.InvocationName 'ReplyPR'
     if ($Help) { & "$toolkitRoot\Scripts\Send-PRReply.ps1" -Help; return }
     if (-not (Test-AdoAvailable $inv.Name)) { return }
@@ -2056,15 +2061,16 @@ function global:Get-P20ToolkitLog {
     param(
         [switch]$Errors,
         [switch]$Today,
-        [int]$Days,
+        [string]$Days,
         [string]$Command,
         [ValidateSet('CMD', 'ERR', 'WARN', 'INFO')][string]$Type,
         [switch]$Clear,
         [switch]$Tail,
         [switch]$Ack,
         [switch]$Help,
-        [int]$Count
+        [string]$Count
     )
+    if (-not (Resolve-P20NumberArguments $PSBoundParameters 'Log' $MyInvocation.InvocationName)) { return }
     # No success line: a CMD line for every read would be a new entry in the
     # very log being read, and -Clear would leave one behind in the fresh file.
     $inv = Resolve-InvokedCommand $MyInvocation.InvocationName 'Log'
@@ -2345,11 +2351,12 @@ function global:Invoke-P20Land {
     param(
         [Parameter(Position = 0)]
         [string]$Card,
-        [int]$Pr,
+        [string]$Pr,
         [string]$Comment,
         [switch]$WhatIf,
         [switch]$Help
     )
+    if (-not (Resolve-P20NumberArguments $PSBoundParameters 'Land' $MyInvocation.InvocationName)) { return }
     # The script logs its own CMD line (with what it wrote).
     $inv = Resolve-InvokedCommand $MyInvocation.InvocationName 'Land'
     Invoke-ToolkitScript -Path "$toolkitRoot\Scripts\Land-Card.ps1" -Parameters $PSBoundParameters `
@@ -2409,9 +2416,10 @@ function global:Start-P20Agent {
         [switch]$Stop,
         [switch]$Status,
         [switch]$Dev,
-        [int]$Port,
+        [string]$Port,
         [switch]$Help
     )
+    if (-not (Resolve-P20NumberArguments $PSBoundParameters 'Agent' $MyInvocation.InvocationName)) { return }
     if ($Help) { Show-CommandHelp 'Agent'; return }
     # Forwarded, not wrapped in a try/catch that re-reports. This script owns
     # its own failures: it calls Write-CliError, logs ERR and exits non-zero,
@@ -2468,11 +2476,11 @@ function global:New-P20AdoItem {
         [string]$Title,
         [string]$Description,
         [string]$Project,
-        [long]$Parent = 0,
+        [string]$Parent,
         [string]$Sprint,
         [string]$AssignTo,
-        [int]$Priority = 0,
-        [int]$Points = 0,
+        [string]$Priority,
+        [string]$Points,
         [string]$AcceptanceCriteria,
         [string]$ReproSteps,
         [string]$Tags,
@@ -2482,6 +2490,7 @@ function global:New-P20AdoItem {
         [switch]$WhatIf,
         [switch]$Help
     )
+    if (-not (Resolve-P20NumberArguments $PSBoundParameters 'NewItem' $MyInvocation.InvocationName)) { return }
     $inv = Resolve-InvokedCommand $MyInvocation.InvocationName 'NewItem'
     Write-P20DeprecationHint $MyInvocation.InvocationName
     if ($Help) { & "$toolkitRoot\Scripts\New-AdoItem.ps1" -Help; return }
