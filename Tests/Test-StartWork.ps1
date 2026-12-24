@@ -121,11 +121,11 @@ function Invoke-Verb {
     # -PathPrefix puts a folder (the stub claude's) first on PATH; -PathOnly
     # replaces PATH outright (the no-claude case: git's folder and nothing else).
     # -Extension is this machine's agenticExtensionPath, '' for none.
-    param([string]$Snippet, [bool]$On = $true, [string]$Prompts = '{}', [switch]$Quiet, [string]$PathPrefix = '', [string]$PathOnly = '', [string]$Extension = '')
+    param([string]$Snippet, [bool]$On = $true, [string]$Prompts = '{}', [switch]$Quiet, [string]$PathPrefix = '', [string]$PathOnly = '', [string]$Extension = '', [string]$Active = 'widgets')
     $features = '{}'
     if ($On) { $features = '{ "solitaireAgile": true }' }
     [System.IO.File]::WriteAllText((Join-Path $pkg 'config.local.json'),
-        "{ `"promptsRoot`": `"$($hub -replace '\\', '/')`", `"activeSpace`": `"widgets`", `"quietStart`": true, `"features`": $features, `"startWork`": { `"prompts`": $Prompts }, `"agenticExtensionPath`": `"$($Extension -replace '\\', '/')`" }", $utf8)
+        "{ `"promptsRoot`": `"$($hub -replace '\\', '/')`", `"activeSpace`": `"$Active`", `"quietStart`": true, `"features`": $features, `"startWork`": { `"prompts`": $Prompts }, `"agenticExtensionPath`": `"$($Extension -replace '\\', '/')`" }", $utf8)
     if (Test-Path -LiteralPath $ghLog) { Remove-Item -LiteralPath $ghLog -Force }
     $q = { param($p) $p -replace "'", "''" }
     $quietLine = ''
@@ -190,7 +190,7 @@ function Get-HubSnapshot {
 }
 
 try {
-    New-Item -ItemType Directory -Path $pkg, $logDir, $current, $archive, (Join-Path $hub 'board/current') -Force | Out-Null
+    New-Item -ItemType Directory -Path $pkg, $logDir, $current, $archive, (Join-Path $hub 'board/current'), (Join-Path $hub 'multi/current') -Force | Out-Null
     foreach ($item in @('utilities.psm1', 'config.default.json', 'consts.json')) { Copy-Item (Join-Path $pkgRoot $item) $pkg -Force }
     # agentic/ too: the shipped rows name agentic/org/build.prompt.md, and the block carries it.
     foreach ($folder in @('Scripts', 'Config', 'Prompt20Toolkit', 'templates', 'agentic')) { Copy-Item (Join-Path $pkgRoot $folder) $pkg -Recurse -Force }
@@ -203,7 +203,8 @@ try {
   "hub": 1,
   "spaces": [
     $spaceJson,
-    { "slug": "board", "name": "Board", "status": "active", "promptsFolder": "board", "org": "https://dev.azure.com/acme-org" }
+    { "slug": "board", "name": "Board", "status": "active", "promptsFolder": "board", "org": "https://dev.azure.com/acme-org" },
+    { "slug": "multi", "name": "Multi", "status": "active", "promptsFolder": "multi", "org": "https://github.com/acme", "howIWork": "agents", "projects": [ { "name": "A", "repo": "a" }, { "name": "B", "repo": "b" } ] }
   ]
 }
 "@, $utf8)
@@ -287,6 +288,46 @@ try {
     Assert-True 'one gh read: issue view on the Space''s repo' ($i.Calls.Count -eq 1 -and $i.Calls[0].StartsWith("issue${sep}view${sep}41${sep}--repo${sep}acme/widgets${sep}--json")) ($i.Calls -join ' / ')
     $hash = Invoke-Verb "tkStartWork '#41'"
     Assert-True 'a number with its # is the same issue' ($hash.Exit -eq '0' -and $hash.Inner -ceq $wantIssue) $hash.All
+
+    # -- 4b. A Space that reads more than one repository ---------------------------
+    Write-Host ""
+    Write-Host "-- <repo>#<n> on a Space that reads two repositories ---" -ForegroundColor Cyan
+    [System.IO.File]::WriteAllText((Join-Path $scratch 'issue-12.json'), '{ "number": 12, "title": "Issue in b", "state": "OPEN", "labels": [], "milestone": null, "body": "", "url": "https://github.com/acme/b/issues/12" }', $utf8)
+    $rb = Invoke-Verb 'tkStartWork b#12' -Active 'multi'
+    Assert-True 'b#12 with no card prints the block for issue 12' ($rb.Exit -eq '0' -and $rb.Inner.Contains('Issue in b')) $rb.All
+    Assert-True 'and the issue is read from b, and from no other repository' ($rb.Calls.Count -eq 1 -and $rb.Calls[0].StartsWith("issue${sep}view${sep}12${sep}--repo${sep}acme/b${sep}--json")) ($rb.Calls -join ' / ')
+    $ra = Invoke-Verb 'tkStartWork a#12' -Active 'multi'
+    Assert-True 'a#12 asks repository a, not b' ($ra.Calls.Count -eq 1 -and $ra.Calls[0].Contains("${sep}--repo${sep}acme/a${sep}") -and $ra.Calls[0] -notmatch 'acme/b') ($ra.Calls -join ' / ')
+    $rn = Invoke-Verb 'tkStartWork 12' -Active 'multi'
+    Assert-True 'a bare number there is refused with the Name the repository hint, listing a and b, and reads nothing' ((Test-OneRefusal $rn) -and $rn.Calls.Count -eq 0 -and $rn.All -match 'Name the repository: tkStartWork <repo>#<n>, where <repo> is one of: a, b\.') $rn.All
+    $ru = Invoke-Verb 'tkStartWork z#12' -Active 'multi'
+    Assert-True 'a repository the Space does not read is refused by name, nothing read' ((Test-OneRefusal $ru) -and $ru.Calls.Count -eq 0 -and $ru.All -match 'names a repository this Space does not read') $ru.All
+
+    $hintTail = 'Name the repository: tkStartWork <repo>#<n>, where <repo> is one of: a, b\.'
+    $rh = Invoke-Verb 'tkStartWork ''#12'' ' -Active 'multi'
+    Assert-True '#12 on that Space gets the same Name the repository hint as 12' ((Test-OneRefusal $rh) -and $rh.Calls.Count -eq 0 -and $rh.All -match $hintTail) $rh.All
+    # -Space: the repositories checked are the Space asked for, not the one you are in.
+    $rs = Invoke-Verb 'tkStartWork 5 -Space multi'
+    Assert-True 'with widgets active, 5 -Space multi names multi''s repositories in the hint' ((Test-OneRefusal $rs) -and $rs.Calls.Count -eq 0 -and $rs.All -match $hintTail -and $rs.All -notmatch 'widgets\b.*is one of') $rs.All
+    $rw = Invoke-Verb 'tkStartWork b#12 -Space widgets' -Active 'multi'
+    Assert-True 'with multi active, b#12 -Space widgets is refused: widgets does not read b' ((Test-OneRefusal $rw) -and $rw.Calls.Count -eq 0 -and $rw.All -match 'names a repository this Space does not read') $rw.All
+    $rm = Invoke-Verb 'tkStartWork widgets#12 -Space multi'
+    Assert-True 'with widgets active, widgets#12 -Space multi is refused: multi does not read it' ((Test-OneRefusal $rm) -and $rm.Calls.Count -eq 0 -and $rm.All -match 'names a repository this Space does not read') $rm.All
+    [System.IO.File]::WriteAllText((Join-Path $hub 'multi/current/Task20-a-card.prompt.md'), "# Task 20: A card in a`n`n**ADO Link:** https://github.com/acme/a/issues/20`n", $utf8)
+    $rc = Invoke-Verb 'tkStartWork a#20 -Space multi'
+    Assert-True 'with widgets active, a#20 -Space multi finds multi''s card and asks gh nothing' ($rc.Exit -eq '0' -and $rc.Inner.Contains('A card in a') -and $rc.Calls.Count -eq 0) $rc.All
+    $rb2 = Invoke-Verb 'tkStartWork b#20' -Active 'multi'
+    Assert-True 'a card in a is not the card of b#20: b is asked for issue 20' ($rb2.Calls.Count -eq 1 -and $rb2.Calls[0].Contains("${sep}--repo${sep}acme/b${sep}")) ($rb2.Calls -join ' / ')
+    $r0 = Invoke-Verb 'tkStartWork b#0' -Active 'multi'
+    Assert-True 'b#0 names no issue: refused once, nothing read' ((Test-OneRefusal $r0) -and $r0.Calls.Count -eq 0 -and $r0.All -match 'names no issue') $r0.All
+    $rcase = Invoke-Verb 'tkStartWork B#12' -Active 'multi'
+    Assert-True 'B#12 reads acme/b, the case ignored' ($rcase.Exit -eq '0' -and $rcase.Calls.Count -eq 1 -and $rcase.Calls[0].Contains("${sep}--repo${sep}acme/b${sep}")) $rcase.All
+    $rown = Invoke-Verb 'tkStartWork acme/b#12' -Active 'multi'
+    Assert-True 'acme/b#12 reads acme/b' ($rown.Exit -eq '0' -and $rown.Calls.Count -eq 1 -and $rown.Calls[0].Contains("${sep}--repo${sep}acme/b${sep}")) $rown.All
+    Assert-True 'the block names the repository: Issue b#12' ($rb.Inner.StartsWith('# Start work: Issue b#12 -- Issue in b') -and $rb.Inner.Contains('## The work: Issue b#12 (')) $rb.Inner
+    # The repo form on a Space whose address names one repository is read the same way.
+    $rsole = Invoke-Verb 'tkStartWork widgets#41'
+    Assert-True 'widgets#41 on the sole-repository Space reads acme/widgets' ($rsole.Exit -eq '0' -and $rsole.Calls.Count -eq 1 -and $rsole.Calls[0].StartsWith("issue${sep}view${sep}41${sep}--repo${sep}acme/widgets${sep}")) $rsole.All
 
     # -- 5. The prompt --------------------------------------------------------------
     Write-Host ""
@@ -534,6 +575,20 @@ exec sleep 30
     }
     Assert-True 'the hub is untouched through every launch refusal' ((Get-HubSnapshot) -ceq $before)
     Assert-True 'and the clone has no worktree and no log' ((Get-LaunchLeftovers $clone) -eq '') (Get-LaunchLeftovers $clone)
+
+    # -Launch with <repo>#<n> on a Space that reads two repositories: the named
+    # repository is the one the clone's origin must be.
+    $bClone = Join-Path $scratch 'b-clone'
+    New-Item -ItemType Directory -Path $bClone -Force | Out-Null
+    $null = Invoke-Git @('-C', $bClone, 'init', '-q')
+    $null = Invoke-Git @('-C', $bClone, 'remote', 'add', 'origin', 'https://github.com/acme/b.git')
+    [System.IO.File]::WriteAllText((Join-Path $scratch 'issue-14.json'), '{ "number": 14, "title": "Sized opus in b", "state": "OPEN", "labels": [{ "name": "opus" }], "milestone": null, "body": "", "url": "https://github.com/acme/b/issues/14" }', $utf8)
+    $lw = Invoke-Verb ("Set-Location '$(& $esc $bClone)'; tkStartWork b#14 -Launch -WhatIf") -PathPrefix $bin -Active 'multi'
+    Assert-True 'b#14 -Launch -WhatIf in a clone of b previews the launch, file stem startwork-b-14' ($lw.Exit -eq '0' -and $lw.All -match 'startwork-b-14-\d{8}-\d{6}' -and $lw.All -notmatch 'no GitHub repository address') $lw.All
+    Assert-True 'and gh was asked once, for b#14' ($lw.Calls.Count -eq 1 -and $lw.Calls[0].StartsWith("issue${sep}view${sep}14${sep}--repo${sep}acme/b${sep}")) ($lw.Calls -join ' / ')
+    $lwa = Invoke-Verb ("Set-Location '$(& $esc $bClone)'; tkStartWork a#14 -Launch -WhatIf") -PathPrefix $bin -Active 'multi'
+    Assert-True 'a#14 -Launch from a clone of b is refused: the origin is not a''s' ((Test-OneRefusal $lwa) -and $lwa.All.Contains('not Multi''s address (https://github.com/acme/a)')) $lwa.All
+    Assert-True 'and the b clone has no worktree and no log' ((Get-LaunchLeftovers $bClone) -eq '') (Get-LaunchLeftovers $bClone)
 
     # A launch that cannot start the session still leaves no block behind: on
     # Windows Start-Process throws and the verb refuses; elsewhere the session

@@ -83,12 +83,13 @@ form is read in one place, `Resolve-P20CardArgument` (`Scripts/Resolve-CardName.
 GitHub Space: on Azure DevOps and on a local Space `x#12` is not an id and reads as it always did.
 A Space with one repository behaves as before, and `<repo>#<n>` there has to name that repository.
 
-**A card file is one rule too.** For the Backlog and for Releases alike (the CLI and the agent), a card file is
+**A card file is one rule too.** For the Backlog, Releases and the standup alike (the CLI and the agent), a card file is
 any file in a Space's folder whose name does not start with `.`, is not a backup copy, and carries an id by the
 rule above: the extension does not decide, so a card kept as `.txt`, or with none, is read like an `.md` one.
 **A backup copy is never a card.** A name that ends, ignoring case, in one of `consts.json` `cardFiles.backupSuffixes`
 (`~`, `.orig`, `.bak`, `.rej`, `.swp`, `.tmp`) is what a merge tool or an editor leaves beside the original --
-`141-x.md.orig` carries the card's id and is not the card -- so Status, the Backlog, Releases and the card-argument
+`141-x.md.orig` carries the card's id and is not the card -- so Status, Dashboard's current list, the standup
+(`Standup` and `GET /api/ritual/standup`, in `current/` and in `archive/`), the Backlog, Releases and the card-argument
 resolver (`Archive 141` and every verb that takes an id) skip it. The tests are `Test-P20BackupFileName`
 and `is_backup_file()`. The rule is `Test-P20CardFileName` (`Scripts/Resolve-CardName.ps1`), mirrored by `is_card_file()` in
 `agent/core/parsers.py` and held to it by one shared table, `Tests/fixtures/parsers/card-files.json`. The
@@ -638,7 +639,7 @@ rule -- the file's own line ending, no BOM -- for the one hub file it does edit,
 
 | Verb | Does to the file |
 | --- | --- |
-| `NewPrompt <id>` / `-Title` | creates it from the type's template, in `backlog/`; `-Now` in `current/`. For a card already in `current/` or `backlog/` it RETURNS that card and writes nothing. `-Design <name\|id>` adds the `> Design:` header line; `-From <record>` adds the `**From:**` footer line |
+| `NewPrompt <id>` / `-Title` | creates it from the type's template, in `backlog/`; `-Now` in `current/`. For a card already in `current/` or `backlog/` it RETURNS that card and writes nothing -- found by id, whatever the file's extension (a card kept as `.txt`, or with none, is a card); a backup copy, a dot file and a dated record are not. `-Design <name\|id>` adds the `> Design:` header line; `-From <record>` adds the `**From:**` footer line |
 | `ThreadHash` | adds commit bullets under `Commits:`; fills `[commit]` placeholders in PR replies with the newest commit it adds, or the `-Hash` named, and leaves them when it adds none. A card in `backlog/` is moved to `current/` first |
 | `NewPR` | writes `PR URL:`. A card in `backlog/` is moved to `current/` first |
 | `PublishPR` | writes `PR published: <url>` on the line under `PR URL:`, once -- a record, not state |
