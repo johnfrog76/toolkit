@@ -660,8 +660,9 @@ def tally_open_issue(
     """Count ONE open issue into ``rep`` and ``milestones``: each ceremony severity its
     labels name into ``sev`` (an earlier spelling read through ``formerly``), its kind
     label (Feature -> ``feat``, any other -> ``bug``) into ``kind``, and its milestone's
-    title. The one rule both readers of a backlog share -- the pane's ``gh issue list`` and the Studio ledger's GraphQL rows each
-    shape an issue into (labels, milestone title) and call this."""
+    title. The one rule both readers of a backlog share -- the pane's ``gh issue list``
+    and the Studio ledger's GraphQL rows each shape an issue into (labels, milestone
+    title) and call this."""
     for sev in severity_counts(labels, severities, formerly):
         rep.sev[sev] = rep.sev.get(sev, 0) + 1
     k = label_type(labels)
