@@ -134,7 +134,9 @@ if ($List) {
     foreach ($pair in @(@('current', $currentDir), @('backlog', $backlogDir))) {
         $listed = @()
         if ($pair[1] -and (Test-Path -LiteralPath $pair[1])) {
-            $listed = @((Get-P20HubFiles -Folder $pair[1] -Root $promptsRoot).Files | Select-Object -ExpandProperty Name)
+            # Exactly what Archive <name> will take: a card file, never a picture or a backup copy.
+            $listPattern = Get-P20CardIdPattern -WorkItemTypes (Get-P20WorkItemTypes -Config $cfg)
+            $listed = @((Get-P20HubFiles -Folder $pair[1] -Root $promptsRoot).Files | Where-Object { Test-P20CardFileName -Name $_.Name -Pattern $listPattern } | Select-Object -ExpandProperty Name)
         }
         $folderLabel = Split-Path $pair[1] -Leaf
         if ($listed.Count -eq 0) {
