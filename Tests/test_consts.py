@@ -186,7 +186,7 @@ EXPECTED = {
     ("design", "states"): ["Design", "Spec", "Complete", "Archived"],
     ("design", "outcomes"): ["shipped", "dropped"],
     ("design", "docsLine"): "> Docs:",
-    ("design", "docsRegex"): r"(?m)^>\s*Docs:\s*(\S.*?)\s*$",
+    ("design", "docsRegex"): r"(?m)^>[ \t]*Docs:[ \t]*(\S[^\r\n]*?)[ \t]*\r?$",
     (
         "design",
         "cardLineRegex",

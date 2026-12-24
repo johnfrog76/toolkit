@@ -106,6 +106,7 @@ function Get-P20ReleasesWords {
     return @{
         title        = 'Releases -- {space}'
         shipped      = 'Shipped in {tag}'
+        shippedAlso  = 'Shipped in {tag}, also {also}'
         unreleased   = 'Not in a release yet'
         noCommit     = 'No commit'
         notInClone   = 'Commits not in this clone'
@@ -581,12 +582,7 @@ function Get-P20CardRelease {
       when the card is not in a release -- or every field '' when no hash is here.
     #>
     param([string[]]$Squash = @(), [string[]]$Bullets = @(), [hashtable]$Known = @{}, $FirstIn = @{}, $Tags = @())
-    # "Later" is the cut order Read-P20ReleaseFirstIn stamped on the rows (`cut`), so the map and the
-    # card agree; rows it never read (a hand-built table) are later by version.
-    $version = @{}
-    $stamped = $true
-    foreach ($t in @($Tags)) { if ($null -eq $t -or $null -eq $t.cut) { $stamped = $false } }
-    foreach ($t in @($Tags)) { if ($stamped) { $version[[string]$t.tag] = [int]$t.cut } else { $version[[string]$t.tag] = $t.version } }
+    $version = Get-P20TagCutMap -Tags $Tags
     foreach ($pair in @(@('squash', @($Squash)), @('bullet', @($Bullets)))) {
         $here = @(@($pair[1]) | Where-Object { $_ -and $Known.ContainsKey([string]$_) })
         if ($here.Count -eq 0) { continue }
@@ -600,9 +596,157 @@ function Get-P20CardRelease {
             if ($best.tag -eq '') { if ($tag -eq '') { $best = $row }; continue }
             if ($tag -eq '' -or $version[$tag] -ge $version[$best.tag]) { $best = $row }
         }
+        # Every full hash the card has here, squash and bullet alike (the release is decided by one
+        # source, the other releases it also shipped in by all of them): what Get-P20CardAlsoIn asks about.
+        $best['fulls'] = [string[]]@(@(@($Squash) + @($Bullets)) | Where-Object { $_ -and $Known.ContainsKey([string]$_) } | ForEach-Object { [string]$Known[[string]$_] } | Select-Object -Unique)
         return $best
     }
-    return @{ hash = ''; full = ''; source = ''; tag = '' }
+    return @{ hash = ''; full = ''; source = ''; tag = ''; fulls = [string[]]@() }
+}
+
+function Get-P20TagCutMap {
+    <#
+      PURE. Each release tag's place in the one order "earlier" and "later" mean: the cut order
+      Read-P20ReleaseFirstIn stamped on the rows (`cut`), so a map and a card agree; rows it
+      never read (a hand-built table) are later by version. A hashtable of tag name -> a
+      sortable value.
+    #>
+    param($Tags = @())
+    $version = @{}
+    $stamped = $true
+    foreach ($t in @($Tags)) { if ($null -eq $t -or $null -eq $t.cut) { $stamped = $false } }
+    foreach ($t in @($Tags)) { if ($stamped) { $version[[string]$t.tag] = [int]$t.cut } else { $version[[string]$t.tag] = $t.version } }
+    return $version
+}
+
+function Get-P20HoldsPairThreshold {
+    # Up to this many commits asked of one pair of releases, each is its own `git merge-base --is-ancestor`
+    # (one process, a few tens of milliseconds); above it the pair is read once, `rev-list <first> --not <release>`.
+    return 4
+}
+
+function New-P20ReleaseHolds {
+    <#
+      What "this release holds that commit" is read from: the tags' ancestry (-Merged, the map
+      Read-P20TagAncestry returns -- a tag reaches itself and every tag below it; read here when
+      not given) and, for what that cannot say, the clone. -Root '' reads no git, so only the
+      ancestry answers. Only the answers are kept: `answers`, "<hash>|<release>" -> held or not.
+      Get-P20CardAlsoAsks says what will be asked, Resolve-P20ReleaseHolds answers them together,
+      Test-P20ReleaseHolds reads the answer.
+    #>
+    param([string]$Root = '', [hashtable]$Merged = $null)
+    if ($null -eq $Merged) { $Merged = @{}; if ($Root) { $Merged = Read-P20TagAncestry -Root $Root } }
+    return @{ root = $Root; merged = $Merged; answers = @{} }
+}
+
+function Test-P20ReleaseReaches {
+    # The part the ancestry answers: -Release is -First, or reaches it, so holds every commit -First holds.
+    param($Holds, [string]$Release, [string]$First)
+    if ($Release -ceq $First) { return $true }
+    return ($Holds.merged.ContainsKey($Release) -and @($Holds.merged[$Release]) -ccontains $First)
+}
+
+function Test-P20ReleaseHolds {
+    <#
+      Whether the release -Release holds the commit -Hash (a full hash), which -First (a release)
+      holds first: reachable from the release's tag. -First being a tag the release reaches answers
+      it from the ancestry; otherwise the commit may still sit in a base both releases share with no
+      tag between (a patch branch and the line it left), or come in through a merge's second parent,
+      and the answer is the one Resolve-P20ReleaseHolds kept (or, asked cold, one `merge-base
+      --is-ancestor`). With no clone, or a read that fails, it is not held.
+    #>
+    param($Holds, [string]$Hash, [string]$Release, [string]$First)
+    if (Test-P20ReleaseReaches -Holds $Holds -Release $Release -First $First) { return $true }
+    if (-not $Holds.root) { return $false }
+    $key = $Hash + '|' + $Release
+    if (-not $Holds.answers.ContainsKey($key)) {
+        $one = Invoke-P20TrackerRead 'git' @('-C', $Holds.root, 'merge-base', '--is-ancestor', $Hash, ('refs/tags/' + $Release))
+        $Holds.answers[$key] = ($one.Code -eq 0)
+    }
+    return [bool]$Holds.answers[$key]
+}
+
+function Get-P20CardAlsoAsks {
+    <#
+      PURE. The questions Get-P20CardAlsoIn will ask git for one card: @{ hash; release; first } for each
+      commit whose first release the card's release does not reach by the ancestry. -Release, -Fulls,
+      -FirstIn and -Holds are Get-P20CardAlsoIn's.
+    #>
+    param([string]$Release = '', $Fulls = @(), $FirstIn = @{}, $Holds = $null)
+    $asks = @()
+    if (-not $Release -or $null -eq $Holds -or -not $Holds.root) { return $asks }
+    foreach ($full in @($Fulls)) {
+        if (-not $FirstIn.ContainsKey([string]$full)) { continue }
+        $first = [string]$FirstIn[[string]$full]
+        if (-not $first -or (Test-P20ReleaseReaches -Holds $Holds -Release $Release -First $first)) { continue }
+        $asks += , @{ hash = [string]$full; release = $Release; first = $first }
+    }
+    return $asks
+}
+
+function Resolve-P20ReleaseHolds {
+    <#
+      Answer -Asks (Get-P20CardAlsoAsks's rows) and keep only the answers. The asks are grouped by pair
+      (the first release and the card's): a pair with up to Get-P20HoldsPairThreshold commits is a
+      `merge-base --is-ancestor` each; a larger one is read once, `rev-list <first> --not <release>` -- the
+      commits the first release has and the card's lacks, which GROWS with how far apart the two lines are
+      (a few where a patch branch left a line lately, a whole line's worth where they parted long ago) -- and
+      each commit is answered from it, the list dropped as soon as the pair is done. So the processes are at
+      most the commits of the small pairs plus one for each large pair, and what is kept is a yes or no per
+      commit and release. A failed read answers not held.
+    #>
+    param($Holds, $Asks = @())
+    if ($null -eq $Holds -or -not $Holds.root) { return }
+    $pairs = @{}
+    foreach ($ask in @($Asks)) {
+        $key = [string]$ask.hash + '|' + [string]$ask.release
+        if ($Holds.answers.ContainsKey($key)) { continue }
+        $pk = [string]$ask.first + '|' + [string]$ask.release
+        if (-not $pairs.ContainsKey($pk)) { $pairs[$pk] = @{ first = [string]$ask.first; release = [string]$ask.release; hashes = New-Object 'System.Collections.Generic.HashSet[string]' } }
+        [void]$pairs[$pk].hashes.Add([string]$ask.hash)
+    }
+    $limit = Get-P20HoldsPairThreshold
+    foreach ($pair in @($pairs.Values)) {
+        $release = $pair.release
+        if ($pair.hashes.Count -le $limit) {
+            foreach ($h in @($pair.hashes)) {
+                $one = Invoke-P20TrackerRead 'git' @('-C', $Holds.root, 'merge-base', '--is-ancestor', $h, ('refs/tags/' + $release))
+                $Holds.answers[$h + '|' + $release] = ($one.Code -eq 0)
+            }
+            continue
+        }
+        $read = Invoke-P20TrackerRead 'git' @('-C', $Holds.root, 'rev-list', ('refs/tags/' + $pair.first), '--not', ('refs/tags/' + $release))
+        $lacks = $null
+        if ($read.Code -eq 0) {
+            $lacks = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::Ordinal)
+            foreach ($line in @($read.Out)) { $l = "$line".Trim(); if ($l) { [void]$lacks.Add($l) } }
+        }
+        foreach ($h in @($pair.hashes)) { $Holds.answers[$h + '|' + $release] = ($null -ne $lacks -and -not $lacks.Contains($h)) }
+        $lacks = $null
+    }
+}
+
+function Get-P20CardAlsoIn {
+    <#
+      The releases a card ALSO shipped in: where the card's release (-Release, the latest of its
+      commits' first-in releases, Get-P20CardRelease's) does not hold every one of its commits
+      (-Fulls), the release that first holds each commit it misses -- each named once, in cut
+      order. A commit another release holds first and -Release holds anyway adds nothing, and a
+      commit in no release was never a first-in. -Holds is New-P20ReleaseHolds's; none, and the
+      list is empty. The card's release itself is never moved by this.
+    #>
+    param([string]$Release = '', $Fulls = @(), $FirstIn = @{}, $Tags = @(), $Holds = $null)
+    if (-not $Release -or $null -eq $Holds) { return [string[]]@() }
+    $order = Get-P20TagCutMap -Tags $Tags
+    $also = @{}
+    foreach ($full in @($Fulls)) {
+        if (-not $FirstIn.ContainsKey([string]$full)) { continue }
+        $first = [string]$FirstIn[[string]$full]
+        if (-not $first -or $first -ceq $Release -or $also.ContainsKey($first)) { continue }
+        if (Test-P20ReleaseHolds -Holds $Holds -Hash ([string]$full) -Release $Release -First $first) { continue }
+        $also[$first] = $true
+    }
+    return [string[]]@($also.Keys | Sort-Object -Property @{ Expression = { $order[[string]$_] } })
 }
 
 function Invoke-P20ReleasesFill {
@@ -617,7 +761,7 @@ function Invoke-P20ReleasesFill {
       (shipped, unreleased, notInClone, noCommit), shippedIn, the hash that stood for it and
       its source, and the line the card view prints.
     #>
-    param($Cards = @(), $Tags = @(), $FirstIn = @{}, [hashtable]$Known = @{})
+    param($Cards = @(), $Tags = @(), $FirstIn = @{}, [hashtable]$Known = @{}, $Holds = $null, [string[]]$AlsoFor = $null)
     $names = New-Object 'System.Collections.Generic.List[string]'
     $byFile = @{}
     foreach ($c in @($Cards)) {
@@ -632,6 +776,17 @@ function Invoke-P20ReleasesFill {
     $outCards = @()
     $perTag = @{}
     foreach ($t in @($Tags)) { $perTag[[string]$t.tag] = @() }
+    # What the also rule has to ask git, asked together first: by pair of releases, not card by card.
+    if ($null -ne $Holds) {
+        $asks = @()
+        foreach ($key in $names) {
+            $c = $byFile[$key]
+            if ($null -ne $AlsoFor -and ($AlsoFor -cnotcontains ([string]$c.folder + '/' + [string]$c.file))) { continue }
+            $p = Get-P20CardRelease -Squash @($c.squash) -Bullets @($c.bullets) -Known $Known -FirstIn $FirstIn -Tags $Tags
+            if ([string]$p.tag) { $asks += @(Get-P20CardAlsoAsks -Release ([string]$p.tag) -Fulls @($p.fulls) -FirstIn $FirstIn -Holds $Holds) }
+        }
+        Resolve-P20ReleaseHolds -Holds $Holds -Asks $asks
+    }
     foreach ($key in $names) {
         $c = $byFile[$key]
         $f = [string]$c.file
@@ -639,7 +794,15 @@ function Invoke-P20ReleasesFill {
         $tag = [string]$pick.tag
         $state = 'noCommit'
         $line = Format-P20ReleasesWord 'noCommit'
-        if ($tag) { $state = [string](Get-P20Consts).rituals.releaseCardShipped; $line = Format-P20ReleasesWord 'shipped' @{ tag = $tag } }
+        $alsoIn = [string[]]@()
+        if ($tag) {
+            $state = [string](Get-P20Consts).rituals.releaseCardShipped; $line = Format-P20ReleasesWord 'shipped' @{ tag = $tag }
+            # -AlsoFor: only these cards (folder/file) are asked, where a read keeps one card's row.
+            $asking = $Holds
+            if ($null -ne $AlsoFor -and ($AlsoFor -cnotcontains ([string]$c.folder + '/' + $f))) { $asking = $null }
+            $alsoIn = [string[]]@(Get-P20CardAlsoIn -Release $tag -Fulls @($pick.fulls) -FirstIn $FirstIn -Tags $Tags -Holds $asking)
+            if ($alsoIn.Count -gt 0) { $line = Format-P20ReleasesWord 'shippedAlso' @{ tag = $tag; also = ($alsoIn -join ', ') } }
+        }
         elseif ($pick.hash) { $state = 'unreleased'; $line = Format-P20ReleasesWord 'unreleased' }
         elseif ((@($c.squash) + @($c.bullets) | Where-Object { $_ }).Count -gt 0) {
             # It had commits; the clone has none of them. Not "No commit", which
@@ -658,6 +821,7 @@ function Invoke-P20ReleasesFill {
             folder     = [string]$c.folder
             state      = $state
             shippedIn  = $shippedIn
+            alsoIn     = [string[]]@($alsoIn)
             hash       = $hash
             hashSource = $source
             line       = $line
@@ -1973,9 +2137,11 @@ function Read-P20ReleaseFirstIn {
       walk does: the release holds nothing known. The agent reads only the union of the
       releases, which this order does not change (agent/core/git_history.py).
     #>
-    param([string]$Root, $Tags = @(), $Status = $null)
+    param([string]$Root, $Tags = @(), $Status = $null, [hashtable]$Merged = $null)
     $first = New-Object 'System.Collections.Generic.Dictionary[string,string]'
-    $merged = Read-P20TagAncestry -Root $Root
+    # -Merged: the ancestry a caller already read, so it is not read twice.
+    $merged = $Merged
+    if ($null -eq $merged) { $merged = Read-P20TagAncestry -Root $Root }
     $order = @(Get-P20ReleaseCutOrder -Tags $Tags -Merged $merged)
     $at = 0
     foreach ($n in $order) {

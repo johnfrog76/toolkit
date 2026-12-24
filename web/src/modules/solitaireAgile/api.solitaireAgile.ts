@@ -983,6 +983,9 @@ export interface ReleaseCard extends ReleaseCardRef {
   /** shipped, unreleased, notInClone or noCommit. */
   state: string;
   shippedIn: string | null;
+  /** Releases that first hold a commit of the card its release does not (a fix and its backport),
+   *  in cut order; empty when none, absent from an older agent. `line` already says them. */
+  alsoIn?: string[];
   hash: string | null;
   hashSource: string | null;
   /** The sentence a card's page shows, the verb's words. */

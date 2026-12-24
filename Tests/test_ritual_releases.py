@@ -833,6 +833,25 @@ class TheRoute(unittest.TestCase):
         )
         self.assertEqual(cards["K7M2-landed.prompt.md"]["hashSource"], "squash")
 
+    def test_a_card_that_also_shipped_elsewhere_passes_its_list_and_line_through(self):
+        # The rule is the CLI's (Get-P20CardAlsoIn): a fix on main and its backport on a maintenance
+        # branch. This passes what the verb printed; a verb that predates the field reads [].
+        split = {
+            **_answer()["cards"][0],
+            "id": "81",
+            "file": "Task81-fix-and-backport.prompt.md",
+            "shippedIn": "v2.0.0",
+            "alsoIn": ["v1.8.4", "v1.9.1"],
+            "line": "Shipped in v2.0.0, also v1.8.4, v1.9.1",
+        }
+        self.reply = {**_answer(), "cards": [*_answer()["cards"], split]}
+        cards = {c["id"]: c for c in self.client.get(self.path).json()["cards"]}
+        self.assertEqual(
+            (cards["81"]["shippedIn"], cards["81"]["alsoIn"], cards["81"]["line"]),
+            ("v2.0.0", ["v1.8.4", "v1.9.1"], "Shipped in v2.0.0, also v1.8.4, v1.9.1"),
+        )
+        self.assertEqual(cards["K7M2"]["alsoIn"], [])
+
     def test_space_passes_through_and_card_is_filtered_here_not_passed(self):
         # The card is filtered here; the verb is told only that the cards are all this
         # read keeps (-CardsOnly), so it asks the tracker nothing.
@@ -947,6 +966,7 @@ class TheRouteWithTheFlagOff(TheRoute):
 
     test_one_reader_releases_asjson_through_the_bridge = None
     test_each_card_carries_its_state_and_the_verbs_line = None
+    test_a_card_that_also_shipped_elsewhere_passes_its_list_and_line_through = None
     test_each_release_carries_its_page_and_its_notes = None
     test_the_release_in_progress_is_served_whole = None
     test_no_branch_and_no_tag_are_sentences_with_null_counts = None
