@@ -1310,6 +1310,9 @@ Write-Host "-- No row reached a tracker ---------------------------" -Foreground
 $reached = @(Get-TrackerStubCalls)
 Assert-True 'no child of this suite called az or gh past its own stubs' ($reached.Count -eq 0) ($reached -join ' | ')
 }
+catch {
+    Assert-True 'the suite ran to the end without a terminating error' $false $_.Exception.Message
+}
 finally {
     $env:PATH = $script:trackerStubPath
     Remove-PromptSandbox $script:trackerStubDir
