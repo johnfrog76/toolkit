@@ -335,7 +335,7 @@ $Snippet
         # Dashboard's card list is the same list, in its local view.
         $ran = & $invoke 'tkDashboard'
         if (-not $ran.All.Contains('== Active Prompts ==')) {
-            Write-Skip "Dashboard: $($row.case)" 'this host has the tracker, so Dashboard shows its full view and no card list'
+            Write-Skip "Dashboard: $($row.case)" 'Dashboard showed its full tracker view, not the local card list'
             continue
         }
         $listed = @(@('card.prompt.md') | Where-Object { [regex]::IsMatch($ran.All, "(?m)^\s+$([regex]::Escape($_))\s+modified") })
