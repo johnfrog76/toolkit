@@ -126,7 +126,8 @@ function Write-WrapperRefusal {
 # all convert exactly as they did. The converted number is written back into the
 # hashtable the wrapper forwards, so the script receives the typed value it always did.
 # Nothing here refuses a bound the script does not already refuse: the bound in
-# the table only words the hint, and the script's own refusal stays its own.
+# the table only words the hint, and the script's own refusal stays its own. The one
+# row with Min and Max (a port) is refused here too, in the sentence its script states.
 #
 # Returns $true when every number converted (or none was given), $false after it
 # has stated a refusal. The table is inside the function: a global function in the
@@ -166,7 +167,7 @@ function Resolve-P20NumberArguments {
             @{ Param = 'Days'; Label = '-Days'; Positional = $false; Type = [int]; Noun = 'a number of days'; Bound = ''; Example = '7' },
             @{ Param = 'Count'; Label = '-Count'; Positional = $false; Type = [int]; Noun = 'a number of lines'; Bound = ''; Example = '20' })
         'Agent'         = @(
-            @{ Param = 'Port'; Label = '-Port'; Positional = $false; Type = [int]; Noun = 'a port'; Bound = ''; Example = '4100' })
+            @{ Param = 'Port'; Label = '-Port'; Positional = $false; Type = [int]; Noun = 'a port'; Bound = ''; Example = '4100'; Min = 1; Max = 65535 })
         'NewItem'       = @(
             @{ Param = 'Parent'; Label = '-Parent'; Positional = $false; Type = [long]; Noun = $item; Bound = ''; Example = '123' },
             @{ Param = 'Priority'; Label = '-Priority'; Positional = $false; Type = [int]; Noun = 'a priority'; Bound = ''; Example = '2' },
@@ -181,6 +182,13 @@ function Resolve-P20NumberArguments {
             $example = if ($row.Positional) { $row.Example } else { "$($row.Label) $($row.Example)" }
             Write-WrapperRefusal -Name $name -Message "'$given' is not $($row.Noun)." `
                 -Hint "$($row.Label) takes a whole number$($row.Bound) -- for example $example."
+            return $false
+        }
+        # A row that carries Min and Max is refused outside them, before the script runs; the
+        # sentence is the same one the script states when it is run directly.
+        if ($row.ContainsKey('Max') -and ($number -lt $row.Min -or $number -gt $row.Max)) {
+            Write-WrapperRefusal -Name $name -Message "'$given' is not $($row.Noun)." `
+                -Hint "$($row.Label) takes a whole number from $($row.Min) to $($row.Max) -- for example $($row.Label) $($row.Example)."
             return $false
         }
         $Bound[$row.Param] = $number

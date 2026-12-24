@@ -1341,6 +1341,15 @@ script's own refusal stays the script's. This covers `CloseItem` and `EditItem` 
 `Log -Days` and `-Count`, `Agent -Port`, and `NewItem -Parent`, `-Priority` and `-Points`; a typed number on a
 command wrapper is a failure of `Test-Portability`'s Clause 26.
 
+`Agent -Port` is the one row with a range of its own: a whole number outside 1 to 65535 -- `0`, a negative
+number, `70000` -- is refused at the start, not when the agent tries to listen, and the script states the same
+sentence when it is run directly:
+
+```text
+Error: '70000' is not a port.
+Hint:  -Port takes a whole number from 1 to 65535 -- for example -Port 4100.
+```
+
 **A message or a hint may run to several lines.** The block has one `Error:` label and one `Hint:`
 label. A message of several lines prints its first line after `Error:` -- the sentence -- and each
 further line, the cause, indented under it, aligned with the text; a hint of several lines prints

@@ -264,6 +264,14 @@ function Get-PortOccupant {
 
 if ($Help) { Show-ConfigHelp; exit 0 }
 
+# A port the person typed is checked here as well as by the wrapper, because this
+# script is also run directly. Unset is not typed: it falls through to config.
+if ($PSBoundParameters.ContainsKey('Port') -and ($Port -lt 1 -or $Port -gt 65535)) {
+    Write-CliError -Message "'$Port' is not a port." `
+        -Hint '-Port takes a whole number from 1 to 65535 -- for example -Port 4100.'
+    Write-AgentLog 'ERR' "'$Port' is not a port."
+    exit 2
+}
 if (-not $Port -or $Port -le 0) { $Port = Get-ConfiguredPort }
 
 # -- Status --------------------------------------------------------------------

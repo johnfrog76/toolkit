@@ -206,6 +206,20 @@ Assert-True 'the old port is not still being printed' ($r.Output -notmatch '4100
 $r = Invoke-Agent -ScriptArgs @('-Status', '-Port', '4999') -AgentPort 4321
 Assert-True '-Port overrides config for one run' ($r.Output -match '4999') $r.Output
 
+# Run directly, the script refuses a port out of range the way the wrapper does. -Status is
+# the argument, so nothing is started; every row is one table entry.
+foreach ($row in @(
+        @{ V = '0'; Refused = $true }, @{ V = '-1'; Refused = $true }, @{ V = '65536'; Refused = $true }, @{ V = '70000'; Refused = $true },
+        @{ V = '1'; Refused = $false }, @{ V = '65535'; Refused = $false }, @{ V = '4100'; Refused = $false })) {
+    $r = Invoke-Agent -ScriptArgs @('-Status', '-Port', $row.V)
+    if ($row.Refused) {
+        Assert-True "-Port $($row.V) run directly: one stated refusal, exit 2" ($r.ExitCode -eq 2 -and $r.Output.Contains("Error: '$($row.V)' is not a port.") -and $r.Output.Contains('Hint:  -Port takes a whole number from 1 to 65535 -- for example -Port 4100.')) $r.Output
+    }
+    else {
+        Assert-True "-Port $($row.V) run directly: accepted, and reported" ($r.ExitCode -eq 0 -and $r.Output -match [regex]::Escape($row.V)) $r.Output
+    }
+}
+
 Write-Host ""
 
 # -- -Stop with nothing running ------------------------------------------------
