@@ -723,6 +723,60 @@ try {
         Assert-True "[$sh] the card's Status: line carries the status" ($after -match '(?m)^Status: fixed$' -and $after -notmatch '(?m)^Status: active$')
         Assert-True "[$sh] the card says it recorded the reply" ($ok.Output -match 'Recorded in US-119-import-flow\.prompt\.md')
     }
+    # -Comment, typed: a thread that appears in two rounds, the reply stamped into the named block.
+    & {
+        $roundsCard = {
+            param($eol, $round2Lines = @('Reply: ', 'Posted: '))
+            (@('# US-119: Import flow', '',
+                'PR URL: https://dev.azure.com/YOUR-ADO-ORG/YourProject/_git/your-repo/pullrequest/4242', '',
+                '## PR Review Comments (PR 4242)', '',
+                '### Comment 1 (Thread 777)', 'Comment: round one', 'Reply: ', 'Posted: ', 'Status: active', '', '---', '',
+                '### Comment 2 (Thread 777)', 'Comment: round two') + @($round2Lines) + @('Status: active', '', '---', '',
+                '### Comment 3 (Thread 888)', 'Comment: elsewhere', 'Reply: ', 'Posted: ', 'Status: active', '') -join $eol)
+        }
+        foreach ($sh in $shells) {
+            foreach ($eol in @("`n", "`r`n")) {
+                $eolName = if ($eol -eq "`n") { 'LF' } else { 'CRLF' }
+                $before = & $roundsCard $eol
+                [System.IO.File]::WriteAllText($replyCardPath, $before)
+                $ok = Invoke-ChildRun "$tier1Env`n$replyStub`n${cfgPrefix}ReplyPR 4242 777 -Comment 2 -Reply 'Round two done.' -Status fixed$replyTail" -Environment @{ PROMPTS_ROOT = $replyHub } -Shell $sh
+                $after = [System.IO.File]::ReadAllText($replyCardPath)
+                $b1 = $after.Substring(0, $after.IndexOf('### Comment 2'))
+                $b2 = $after.Substring($after.IndexOf('### Comment 2'), $after.IndexOf('### Comment 3') - $after.IndexOf('### Comment 2'))
+                Assert-True "[$sh/$eolName] -Comment 2 exits 0 (got $($ok.ExitCode))" ($ok.ExitCode -eq 0) $ok.Output
+                Assert-True "[$sh/$eolName] the reply and status are in Comment 2's block" ($b2 -match 'Reply: Round two done\.' -and $b2 -match 'Status: fixed' -and $b2 -match 'Posted: \d{4}-\d\d-\d\d')
+                Assert-True "[$sh/$eolName] Comment 1's block is as it was" ($b1 -ceq $before.Substring(0, $before.IndexOf('### Comment 2')))
+                Assert-True "[$sh/$eolName] the card keeps its line endings" ($(if ($eol -eq "`r`n") { ($after -replace "`r`n", '') -notmatch "`n" } else { $after -notmatch "`r" }))
+            }
+            $before = & $roundsCard "`n"
+            $noReplyLine = & $roundsCard "`n" @('Posted: ')
+            foreach ($case in @(
+                    @{ Name = 'an unknown number'; Args = '-Comment 9'; Card = $before; Pattern = 'does not name a comment of thread 777: the card has no Comment 9\.' },
+                    @{ Name = "another thread's number"; Args = '-Comment 3'; Card = $before; Pattern = 'belongs to thread 888' },
+                    @{ Name = 'zero'; Args = '-Comment 0'; Card = $before; Pattern = '-Comment 0 is not a comment number\.' },
+                    @{ Name = 'a negative number'; Args = '-Comment -1'; Card = $before; Pattern = '-Comment -1 is not a comment number\.' },
+                    @{ Name = 'a block with no Reply: line'; Args = '-Comment 2'; Card = $noReplyLine; Pattern = 'Comment 2 \(thread 777\) has no Reply: line' })) {
+                [System.IO.File]::WriteAllText($replyCardPath, $case.Card)
+                $bad = Invoke-ChildRun "$tier1Env`n$replyStub`n${cfgPrefix}ReplyPR 4242 777 $($case.Args) -Reply 'x'$replyTail" -Environment @{ PROMPTS_ROOT = $replyHub } -Shell $sh
+                Assert-True "[$sh] $($case.Name): one Error block, exit 2, nothing posted" ($bad.ExitCode -eq 2 -and (@([regex]::Matches($bad.Output, '(?m)^Error: ')).Count) -eq 1 -and $bad.Output -match $case.Pattern -and $bad.Output -notmatch 'STUB Post') $bad.Output
+                Assert-True "[$sh] $($case.Name): the card is unchanged" ([System.IO.File]::ReadAllText($replyCardPath) -ceq $case.Card)
+            }
+            # A named block already posted: the refusal names the comment.
+            $posted = & $roundsCard "`n" @('Reply: done', 'Posted: 2026-12-01')
+            [System.IO.File]::WriteAllText($replyCardPath, $posted)
+            $again = Invoke-ChildRun "$tier1Env`n$replyStub`n${cfgPrefix}ReplyPR 4242 777 -Comment 2 -Reply 'x'$replyTail" -Environment @{ PROMPTS_ROOT = $replyHub } -Shell $sh
+            Assert-True "[$sh] a posted named block: exit 2, names the comment and the day, nothing posted" ($again.ExitCode -eq 2 -and $again.Output -match 'Comment 2 \(thread 777\) was already posted on 2026-12-01\.' -and $again.Output -notmatch 'STUB Post') $again.Output
+            # No card names the PR: -Comment cannot be checked, so nothing is posted.
+            Remove-Item -LiteralPath $replyCardPath -Force
+            $nocard = Invoke-ChildRun "$tier1Env`n$replyStub`n${cfgPrefix}ReplyPR 4242 777 -Comment 2 -Reply 'x'$replyTail" -Environment @{ PROMPTS_ROOT = $replyHub } -Shell $sh
+            Assert-True "[$sh] -Comment with no card: one Error block, exit 2, nothing posted" ($nocard.ExitCode -eq 2 -and (@([regex]::Matches($nocard.Output, '(?m)^Error: ')).Count) -eq 1 -and $nocard.Output -match 'No card was found to check -Comment 2 against\.' -and $nocard.Output -notmatch 'STUB Post') $nocard.Output
+            # No -Comment: the first open block of the thread, as before.
+            [System.IO.File]::WriteAllText($replyCardPath, $before)
+            $old = Invoke-ChildRun "$tier1Env`n$replyStub`n${cfgPrefix}ReplyPR 4242 777 -Reply 'Plain.'$replyTail" -Environment @{ PROMPTS_ROOT = $replyHub } -Shell $sh
+            $after = [System.IO.File]::ReadAllText($replyCardPath)
+            Assert-True "[$sh] no -Comment: the reply is posted and lands in the first open block of the thread" ($old.ExitCode -eq 0 -and $old.Output -match 'STUB Post \S+/threads/777/comments' -and $after.IndexOf('Reply: Plain.') -lt $after.IndexOf('### Comment 2') -and $after.IndexOf('Reply: Plain.') -gt 0) $old.Output
+        }
+    }
 }
 catch {
     Assert-True "the ReplyPR cases ran to the end without a terminating error -- $($_.Exception.Message)" $false
