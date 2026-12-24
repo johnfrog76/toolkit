@@ -132,9 +132,11 @@ $script:trackerStubDir = Join-Path ([System.IO.Path]::GetTempPath()) ("p20-np-no
 $script:trackerStubLog = Join-Path $script:trackerStubDir 'calls.log'
 $script:trackerStubPath = $env:PATH
 New-Item -ItemType Directory -Path $script:trackerStubDir -Force | Out-Null
+# The PATH is put back, and the stub folder removed, in the finally at the foot of the suite.
+try {
 foreach ($tool in @('az', 'gh')) {
     if ([System.IO.Path]::DirectorySeparatorChar -eq '\') {
-        $stub = "@echo off`r`necho $tool %*>>`"$($script:trackerStubLog)`"`r`nexit /b 1`r`n"
+        $stub = "@echo off`r`n>>`"$($script:trackerStubLog)`" echo $tool %*`r`nexit /b 1`r`n"
         [System.IO.File]::WriteAllText((Join-Path $script:trackerStubDir "$tool.cmd"), $stub, (New-Object System.Text.UTF8Encoding $false))
     }
     else {
@@ -152,9 +154,9 @@ function Get-TrackerStubCalls {
 }
 
 Write-Host "-- The tracker stubs are first on PATH for every child --" -ForegroundColor Cyan
-$null = Invoke-P20TestHost -NonInteractive -Command "az account show; gh issue view 1"
+$null = Invoke-P20TestHost -NonInteractive -Command "az account show; gh issue view 14"
 $probed = @(Get-TrackerStubCalls)
-Assert-True 'a child asking az and gh reaches the stubs, not a real tracker' ($probed.Count -eq 2 -and $probed[0] -match '^az account show' -and $probed[1] -match '^gh issue view 1') ($probed -join ' | ')
+Assert-True 'a child asking az and gh reaches the stubs, not a real tracker' ($probed.Count -eq 2 -and $probed[0] -match '^az account show' -and $probed[1] -match '^gh issue view 14') ($probed -join ' | ')
 Remove-Item -LiteralPath $script:trackerStubLog -ErrorAction SilentlyContinue
 Write-Host ""
 
@@ -968,6 +970,10 @@ $global:P20Config = [pscustomobject]@{
     Org = 'https://dev.azure.com/example'; PromptsRoot = $Sandbox; PromptsFolder = 'current'
     Tenant = ''; ActiveOrgName = 'example'; Projects = @(); BranchUser = 'someone'; CommandPrefix = 'tk'
 }
+function global:Invoke-RestMethod {
+    param($Uri, $Headers, $Method, $Body)
+    return [pscustomobject]@{ comments = @() }
+}
 function global:az {
     Add-Content -Path (Join-Path $Sandbox 'az-calls.txt') -Value ($args -join ' ')
     $global:LASTEXITCODE = 0
@@ -1303,8 +1309,11 @@ Write-Host ""
 Write-Host "-- No row reached a tracker ---------------------------" -ForegroundColor Cyan
 $reached = @(Get-TrackerStubCalls)
 Assert-True 'no child of this suite called az or gh past its own stubs' ($reached.Count -eq 0) ($reached -join ' | ')
-$env:PATH = $script:trackerStubPath
-Remove-PromptSandbox $script:trackerStubDir
+}
+finally {
+    $env:PATH = $script:trackerStubPath
+    Remove-PromptSandbox $script:trackerStubDir
+}
 
 Write-Host ""
 Write-Host "=======================================================" -ForegroundColor Cyan
