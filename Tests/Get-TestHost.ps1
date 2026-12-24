@@ -85,6 +85,28 @@ function Get-P20TestHost {
     return 'pwsh'
 }
 
+# A child pwsh that dies inside the .NET runtime (SIGSEGV 139, SIGABRT 134)
+# is an environment failure, not a verb that returned the wrong code. Under
+# parallel load on macOS it happens at a low rate; run alone it does not. The
+# row still fails -- nothing is retried or hidden -- but the line says what it
+# was, so it is not read as a regression in the verb under test.
+function Get-P20RuntimeCrashMessage {
+    param([object]$ExitCode)
+    $n = 0
+    if ($null -eq $ExitCode -or -not [int]::TryParse([string]$ExitCode, [ref]$n)) { return '' }
+    if ($n -ne 139 -and $n -ne 134) { return '' }
+    return "runtime crash (exit 139/134): the child pwsh exited $n inside the .NET runtime; an environment failure, not the assertion under test"
+}
+
+function Write-P20RuntimeCrash {
+    # Prints the failure line for a classified code and returns the message,
+    # or returns '' and prints nothing for any other code.
+    param([object]$ExitCode)
+    $msg = Get-P20RuntimeCrashMessage -ExitCode $ExitCode
+    if ($msg) { Write-Host "  FAIL  $msg" -ForegroundColor Red }
+    return $msg
+}
+
 function Invoke-P20TestHost {
     param(
         [string]$Command,
@@ -109,6 +131,7 @@ function Invoke-P20TestHost {
         $hostArgs += @('-EncodedCommand', $encoded)
     }
     & $exe @hostArgs 2>&1
+    $null = Write-P20RuntimeCrash -ExitCode $LASTEXITCODE
 }
 
 function Invoke-P20TestGit {

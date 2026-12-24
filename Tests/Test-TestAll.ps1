@@ -1504,6 +1504,32 @@ Assert-True 'the CLI runner names each suite before it starts it' ($runnerSource
 $cfg = [System.IO.File]::ReadAllText((Join-Path $pkgRoot 'config.default.json')) | ConvertFrom-Json
 Assert-True 'config: Test outlasts the bridge''s default timeout' ([int]$cfg.commands.Test.bridgeTimeoutSeconds -ge 1800)
 
+# A child pwsh that dies inside the runtime is reported as such, and still fails.
+foreach ($crashCode in 139, 134) {
+    $crashMsg = Get-P20RuntimeCrashMessage -ExitCode $crashCode
+    Assert-True "a child exit $crashCode is classified as a runtime crash, with its code" ($crashMsg -match [regex]::Escape('runtime crash (exit 139/134)') -and $crashMsg -match "exited $crashCode ")
+}
+foreach ($plainCode in 0, 1, 2, 137, 140, $null, 'x') {
+    Assert-True "a child exit '$plainCode' is not classified as a runtime crash" ((Get-P20RuntimeCrashMessage -ExitCode $plainCode) -eq '')
+}
+$crashDir = Join-Path ([System.IO.Path]::GetTempPath()) ('p20-crash-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
+New-Item -ItemType Directory -Path $crashDir -Force | Out-Null
+$crashProbe = Join-Path $crashDir 'crash-probe.ps1'
+Set-Content -LiteralPath $crashProbe -Value 'exit 139' -Encoding UTF8
+# The crashing child runs inside a sub-run, so its failure line is captured and
+# the suite's own output carries no FAIL line.
+$subCmd = ". '$((Join-Path $scriptDir 'Get-TestHost.ps1') -replace "'", "''")'; `$null = Invoke-P20TestHost -File '$($crashProbe -replace "'", "''")'; exit `$LASTEXITCODE"
+$subRun = & (Get-P20TestHost) -NoProfile -EncodedCommand ([Convert]::ToBase64String([System.Text.Encoding]::Unicode.GetBytes($subCmd))) 2>&1
+$subCode = $LASTEXITCODE
+Assert-True 'Invoke-P20TestHost keeps the failing code of a crashed child' ($subCode -eq 139)
+$subText = ($subRun | ForEach-Object { [string]$_ }) -join "`n"
+Assert-True 'the helper prints the runtime crash line, with the code, for a crashed child' ($subText -match [regex]::Escape('runtime crash (exit 139/134)') -and $subText -match 'exited 139 ')
+$plainProbe = Join-Path $crashDir 'plain-probe.ps1'
+Set-Content -LiteralPath $plainProbe -Value 'exit 2' -Encoding UTF8
+$null = Invoke-P20TestHost -File $plainProbe
+Assert-True 'a plain exit 2 keeps its code and is not called a crash' ($LASTEXITCODE -eq 2 -and (Get-P20RuntimeCrashMessage -ExitCode $LASTEXITCODE) -eq '')
+Remove-Item -LiteralPath $crashDir -Recurse -Force -ErrorAction SilentlyContinue
+
 Write-Host ""
 $total = $script:passed + $script:failed
 Write-Host "  Results: $script:passed/$total passed" -ForegroundColor $(if ($script:failed -eq 0) { 'Green' } else { 'Red' })
