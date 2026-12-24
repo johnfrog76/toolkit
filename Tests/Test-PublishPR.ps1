@@ -264,6 +264,23 @@ try {
     $r = Invoke-Publish "Set-Location '$outside'`n${cfgPrefix}NewPR -File '$longLink' -WhatIf"
     Assert-True 'NewPR with a 20-digit link: no cast error, the card id is the work item, exit 0' ($r.Text -match 'EXIT=0' -and $r.Text -notmatch 'Cannot convert|System\.' -and $r.Text -match 'Work Item: 4244\b') $r.Text
 
+    # -- Run logs that carry the card's id, in archive/ -----------------------------
+    # The shape a real hub holds: the card in current/, and in archive/ the text logs of the test
+    # runs made for it. NewPR and PublishPR resolve the card in current/, and a log is neither
+    # the card nor a second match.
+    Set-ActiveSpace 'board'
+    $logArc = Join-Path $hubDir 'board/archive'
+    New-Item -ItemType Directory -Path $logArc -Force | Out-Null
+    foreach ($log in @('TaskCG9H-run1-009f8b85.txt', 'TaskCG9H-run2-14fea0ff.txt')) {
+        [System.IO.File]::WriteAllText((Join-Path $logArc $log), "main 009f8b85c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6 2026-12-22`n== tkTest: the agent half ==`n", (New-Object System.Text.UTF8Encoding($false)))
+    }
+    $cg = New-NewPrCard -Space 'board' -FileName 'TaskCG9H-release-v1-11-0.prompt.md' -Heading 'Task CG9H: Release v1.11.0'
+    $r = Invoke-Publish "Set-Location '$outside'`n${cfgPrefix}NewPR CG9H -WhatIf"
+    Assert-True 'NewPR <id> beside run logs in archive/ resolves the card in current/: it reads the card''s own branch, and no id refusal' ($r.Text -match 'the branch is the card.s own: you/x' -and $r.Text -notmatch 'matches \d+ cards|No card with id') $r.Text
+    $cg = New-ShippedCard -Space 'board' -FileName 'TaskCG9H-release-v1-11-0.prompt.md' -Heading 'Task CG9H: Release v1.11.0' -PrUrl $adoPrUrl
+    $r = Invoke-Publish "${cfgPrefix}PublishPR CG9H -WhatIf"
+    Assert-True 'PublishPR <id> beside run logs in archive/ resolves the card in current/, exit 0' ($r.Text.Contains("PATCH $adoApi") -and $r.Text -match 'EXIT=0') $r.Text
+
     # -- The help -----------------------------------------------------------------
     $r = Invoke-Publish "${cfgPrefix}PublishPR -Help"
     Assert-True '-Help names -Card and -WhatIf' ($r.Text -match '-Card' -and $r.Text -match '-WhatIf' -and $r.Text -match "${cfgPrefix}PublishPR") $r.Text

@@ -1431,6 +1431,62 @@ catch {
 }
 finally { Remove-Item $bkBase -Recurse -Force -ErrorAction SilentlyContinue }
 
+# -- A run log that carries a card's id is not a round of the card ------------------------
+# The shape a real hub holds: a release card in current/, and in archive/ the text logs of the
+# test runs made for it, each named for the card's id. Archive's round numbering counts archived
+# copies of the card, and a log is none; and the card is not "already archived" because a log is
+# there. Typed as the verb, in a fresh shell.
+Write-Host "-- Archive <id> beside run logs carrying the id, typed as a verb --" -ForegroundColor Cyan
+
+$lgBase = Join-Path ([System.IO.Path]::GetTempPath()) ("p20-archive-logs-" + [System.Guid]::NewGuid().Guid.Substring(0, 8))
+try {
+    $lgHub = Join-Path $lgBase 'hub'
+    $lgLog = Join-Path $lgBase 'log'
+    $lgCur = Join-Path $lgHub 'solo/current'
+    $lgArc = Join-Path $lgHub 'solo/archive'
+    New-Item -ItemType Directory -Path $lgCur, $lgArc, $lgLog -Force | Out-Null
+    Write-FixtureText (Join-Path $lgHub 'hub.json') '{ "hub": 1, "spaces": [ { "slug": "solo", "name": "Solo", "status": "local", "promptsFolder": "solo" } ] }'
+    $lgCard = 'TaskCG9H-release-v1-11-0.prompt.md'
+    $lgRun1 = 'TaskCG9H-run1-009f8b85.txt'
+    $lgRun2 = 'TaskCG9H-run2-14fea0ff.txt'
+    Write-FixtureText (Join-Path $lgArc $lgRun1) "main 009f8b85c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6 2026-12-22`
+== tkTest: the agent half ==`
+"
+    Write-FixtureText (Join-Path $lgArc $lgRun2) "main 14fea0ffc1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6 2026-12-23`
+== tkTest: the agent half ==`
+"
+    $lgBytes1 = [System.IO.File]::ReadAllText((Join-Path $lgArc $lgRun1))
+    $lgBytes2 = [System.IO.File]::ReadAllText((Join-Path $lgArc $lgRun2))
+    $lgPrefix = (Get-Content (Join-Path $pkgRoot 'config.default.json') -Raw | ConvertFrom-Json).commandPrefix
+    $lgRun = {
+        param([string]$Commands)
+        $ErrorActionPreference = 'Continue'
+        $q = { param([string]$s) $s -replace "'", "''" }
+        $pre = "`$env:PSModulePath = '$(& $q $pkgRoot)'; `$env:PROMPTS_ROOT = '$(& $q $lgHub)'; `$env:P20_ACTIVE_SPACE = 'solo'; " +
+            "`$env:P20_USAGE_LOG_DIR = '$(& $q $lgLog)'; Set-Location '$(& $q $lgBase)'; " +
+            "Import-Module '$(& $q $pkgRoot)/Prompt20Toolkit/Prompt20Toolkit.psd1' -Force 3>`$null 6>`$null; "
+        return ((Invoke-P20TestHost -NonInteractive -Command ($pre + $Commands + "; 'EXIT=' + `$LASTEXITCODE") | ForEach-Object { "$_" }) -join "`
+")
+    }
+    Write-FixtureText (Join-Path $lgCur $lgCard) "# Task CG9H: Release v1.11.0`
+"
+    $out = & $lgRun "${lgPrefix}Archive CG9H"
+    Assert-True "'Archive CG9H' beside two run logs exits 0 and moves the card" ($out -match 'EXIT=0' -and $out -match 'Moved:' -and -not (Test-Path (Join-Path $lgCur $lgCard))) $out
+    Assert-True "and does not say the card is already archived" ($out -notmatch 'Already archived') $out
+    Assert-True "and archives it under its own name, no round suffix" (Test-Path (Join-Path $lgArc $lgCard)) $out
+    Assert-True "and the logs are left where they were, untouched" ((Test-Path (Join-Path $lgArc $lgRun1)) -and (Test-Path (Join-Path $lgArc $lgRun2)) -and [System.IO.File]::ReadAllText((Join-Path $lgArc $lgRun1)) -ceq $lgBytes1 -and [System.IO.File]::ReadAllText((Join-Path $lgArc $lgRun2)) -ceq $lgBytes2) $out
+    Write-FixtureText (Join-Path $lgCur $lgCard) "# Task CG9H: Release v1.11.0, again`
+"
+    $out = & $lgRun "${lgPrefix}Archive CG9H"
+    Assert-True "a second round beside the logs exits 0" ($out -match 'EXIT=0') $out
+    Assert-True "and is round 2, the earlier copy renamed -r1: the logs are not counted" ((Test-Path (Join-Path $lgArc 'TaskCG9H-release-v1-11-0-r1.prompt.md')) -and (Test-Path (Join-Path $lgArc 'TaskCG9H-release-v1-11-0-r2.prompt.md')) -and -not (Test-Path (Join-Path $lgArc 'TaskCG9H-release-v1-11-0.prompt.md'))) ((Get-ChildItem $lgArc | ForEach-Object { $_.Name }) -join ', ')
+    Assert-True "and the logs are still untouched" ((Test-Path (Join-Path $lgArc $lgRun1)) -and (Test-Path (Join-Path $lgArc $lgRun2)) -and (@(Get-ChildItem $lgArc).Count -eq 4)) ((Get-ChildItem $lgArc | ForEach-Object { $_.Name }) -join ', ')
+}
+catch {
+    Assert-True "the run-log cases ran to the end without a terminating error -- $($_.Exception.Message)" $false
+}
+finally { Remove-Item $lgBase -Recurse -Force -ErrorAction SilentlyContinue }
+
 Write-Host ""
 
 Write-Host "═══════════════════════════════════════════════════════" -ForegroundColor Cyan

@@ -598,6 +598,40 @@ finally { Remove-ThreadSandbox $sb }
 
 Write-Host ""
 
+# -- Run logs that carry the card's id, in archive/ ------------------------------
+# The shape a real hub holds: the card in current/, and in archive/ the text logs of the test runs
+# made for it. ThreadHash with no argument finds the branch's card, and a log is not a second one.
+# Typed as the verb in a fresh shell.
+
+Write-Host "-- ThreadHash with no card, beside run logs, typed ------" -ForegroundColor Cyan
+
+$sb = New-ThreadSandbox -Branch 'user/CG9H-release-v1-11-0'
+try {
+    $prefix = (Get-Content (Join-Path $pkgRoot 'config.default.json') -Raw | ConvertFrom-Json).commandPrefix
+    $logDir = Join-Path $sb.Base 'log'
+    New-Item -ItemType Directory -Path $logDir -Force | Out-Null
+    Remove-Item -LiteralPath $sb.Card -Force
+    # With no hub.json the verb reads the shipped default Space's folders.
+    $cgSpace = Join-Path $sb.Hub 'azure-demo'
+    New-Item -ItemType Directory -Path (Join-Path $cgSpace 'current'), (Join-Path $cgSpace 'archive') -Force | Out-Null
+    $cgCard = Join-Path $cgSpace 'current/TaskCG9H-release-v1-11-0.prompt.md'
+    [System.IO.File]::WriteAllText($cgCard, ($script:cardBody -replace "`r`n", "`n"), (New-Object System.Text.UTF8Encoding($false)))
+    foreach ($log in @('TaskCG9H-run1-009f8b85.txt', 'TaskCG9H-run2-14fea0ff.txt')) {
+        [System.IO.File]::WriteAllText((Join-Path $cgSpace "archive/$log"), "main 009f8b85c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6 2026-12-22`n== tkTest: the agent half ==`n", (New-Object System.Text.UTF8Encoding($false)))
+    }
+    $preamble = "`$env:PSModulePath = '$pkgRoot'; `$env:PROMPTS_ROOT = '$($sb.Hub)'; `$env:P20_USAGE_LOG_DIR = '$logDir'; " +
+        "Import-Module '$pkgRoot/Prompt20Toolkit/Prompt20Toolkit.psd1' -Force 3>`$null 6>`$null; Set-Location '$($sb.Code)'; "
+    $out = (& pwsh -NoProfile -NonInteractive -Command ($preamble + "${prefix}ThreadHash; 'NOARG-EXIT=' + `$LASTEXITCODE") 2>&1 | ForEach-Object { "$_" }) -join "`n"
+    Assert-True 'ThreadHash with no card, beside run logs in archive/, exits 0' ($out -match 'NOARG-EXIT=0') $out
+    Assert-True 'and threads the commits into the branch''s card' ((Get-CardText $cgCard) -match "(?m)^- $($sb.CodeHashes[2])\b") $out
+}
+catch {
+    Assert-True 'the cases ran to the end without a terminating error' $false $_.Exception.Message
+}
+finally { Remove-ThreadSandbox $sb }
+
+Write-Host ""
+
 # -- Help ----------------------------------------------------------------------
 
 Write-Host "-- Help -----------------------------------------------" -ForegroundColor Cyan
