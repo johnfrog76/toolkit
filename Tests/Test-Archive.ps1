@@ -1407,6 +1407,7 @@ try {
     Write-FixtureText (Join-Path $bkCur '141-x.prompt.md') "# 141: x`n"
     Write-FixtureText (Join-Path $bkCur '141-x.prompt.md.orig') "# 141: x (before the merge)`n"
     Write-FixtureText (Join-Path $bkCur '141-x.prompt.md~') "# 141: x (editor copy)`n"
+    [System.IO.File]::WriteAllBytes((Join-Path $bkCur '141-diagram.png'), [byte[]](137, 80, 78, 71))
     $bkPrefix = (Get-Content (Join-Path $pkgRoot 'config.default.json') -Raw | ConvertFrom-Json).commandPrefix
     $bkRun = {
         param([string]$Commands)
@@ -1417,9 +1418,12 @@ try {
             "Import-Module '$(& $q $pkgRoot)/Prompt20Toolkit/Prompt20Toolkit.psd1' -Force 3>`$null 6>`$null; "
         return ((Invoke-P20TestHost -NonInteractive -Command ($pre + $Commands + "; 'EXIT=' + `$LASTEXITCODE") | ForEach-Object { "$_" }) -join "`n")
     }
+    $out = & $bkRun "${bkPrefix}Archive -List"
+    Assert-True "'Archive -List' offers the card, and neither its .orig and ~ copies nor its picture" ($out -match '141-x\.prompt\.md(\s|$)' -and $out -notmatch '\.orig' -and $out -notmatch 'prompt\.md~' -and $out -notmatch 'diagram\.png' -and $out -match 'Files in current/ \(1\)') $out
     $out = & $bkRun "${bkPrefix}Archive 141"
     Assert-True "'Archive 141' beside its .orig and ~ copies is not ambiguous, and exits 0" ($out -match 'EXIT=0' -and $out -notmatch 'matches') $out
     Assert-True "and the card is archived" (Test-Path (Join-Path $bkHub 'solo/archive/141-x.prompt.md')) $out
+    Assert-True "and the picture named for the card stays where it is" (Test-Path (Join-Path $bkCur '141-diagram.png')) $out
     Assert-True "and the backup copies are left where they were, untouched" ((Test-Path (Join-Path $bkCur '141-x.prompt.md.orig')) -and (Test-Path (Join-Path $bkCur '141-x.prompt.md~'))) $out
 }
 catch {

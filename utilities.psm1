@@ -1983,6 +1983,7 @@ function global:Send-P20PRReply {
         # A [long]: a GitHub thread id is past the 32-bit range.
         [Parameter(Position = 1)][long]$ThreadId,
         [string]$Reply,
+        [int]$Comment,
         [string]$Status,
         [string]$Repository,
         [string]$Project,
