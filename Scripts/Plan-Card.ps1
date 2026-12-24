@@ -258,7 +258,7 @@ function Get-OrderPath {
     # version where the title is a release tag (Select-P20PlanOrderFile: 1.9.0 finds
     # releases/v1-9-0.md): the one in releases/ or the older milestones/ whose heading names
     # it, edited where it is; else where a new one goes, releases/<slug>.md -- and whether a file at the
-    # slug names a DIFFERENT release.
+    # slug names a DIFFERENT release, or names none (no heading).
     param([string]$Title)
     $slug = ConvertTo-P20MilestoneSlug $Title
     $found = Select-P20PlanOrderFile -Files (Get-P20ReleaseOrderCandidates -SpaceDir $spaceDir -Title $Title) -Title $Title
@@ -271,7 +271,7 @@ function Update-Order {
     # Returns $true when the file changed. An unchanged file is not written.
     param([string]$Title, [string]$Action, [string]$To = '', [string[]]$Live = @())
     $o = Get-OrderPath $Title
-    if (-not $o.Path -or $o.Other) { return $false }
+    if (-not $o.Path -or $o.OtherKey) { return $false }
     if (Test-Path -LiteralPath $o.Path) {
         $text = [System.IO.File]::ReadAllText($o.Path)
         $next = Edit-P20MilestoneOrderText -Text $text -Id $cardId -Action $Action -To $To -Live $Live
@@ -325,9 +325,14 @@ if ($keepsOrder -and $cardId) {
                 -Hint "Give the release a title with a word in it."
             exit 2  # stated refusal
         }
-        if ($o.Other) {
+        if ($o.OtherKey -and $o.Other) {
             Write-CliError -Message "$($o.OtherKey) is the order of '$($o.Other)', not '$Milestone'." `
                 -Hint "Two release titles slug to the same file. Rename one release, on its cards and in that file's heading."
+            exit 2  # stated refusal
+        }
+        if ($o.OtherKey) {
+            Write-CliError -Message "$($o.OtherKey) has no '# ' heading, so it is not the order of '$Milestone'." `
+                -Hint "A release's order file is matched by its heading. Add '# $Milestone' to that file, or move it aside, then plan the card again."
             exit 2  # stated refusal
         }
     }

@@ -131,7 +131,7 @@ foreach ($row in $releaseTable.folders) {
 }
 $releaseNames = (@($releaseTable.lines + $releaseTable.folders + $releaseTable.plan | ForEach-Object { [string]$_.name })) -join ' | '
 foreach ($shape in @('the new line', 'the old line', 'both lines', 'neither line', 'only the new folder', 'only the old folder', 'both folders', 'the same title in both',
-        'no file anywhere', 'a first write', 'an edit')) {
+        'no file anywhere', 'no heading at all', 'an empty file at the slug', 'a first write', 'an edit')) {
     Assert-True "the release table has a row for: $shape" ($releaseNames.Contains($shape))
 }
 Write-Host ""
@@ -424,6 +424,17 @@ try {
     $out = Invoke-Verbs ("${prefix}Plan T3MX -Milestone 'M2 1.2.0'; 'SLUGTAKEN-EXIT=' + `$LASTEXITCODE")
     Assert-True "a title that slugs to another title's file refuses, exit 2, naming both" ($out -match 'SLUGTAKEN-EXIT=2' -and $out -match [regex]::Escape("$([string]$consts.folders.releases)/m2-1-2-0.md is the order of 'M2 -- 1.2.0', not 'M2 1.2.0'.") -and $out -match [regex]::Escape('Two release titles slug to the same file. Rename one release, on its cards and in that file''s heading.')) $out
     Assert-True 'and neither refusal changed the card or the order' (([System.IO.File]::ReadAllText($t3mx)) -ceq $t3Before -and ([System.IO.File]::ReadAllText($m2Path)) -ceq $m2Before)
+
+    # A file at the slug with no heading is taken too: refused, naming it, its bytes untouched.
+    $bareDir = Join-Path $space ([string]$consts.folders.releases)
+    $barePath = Join-Path $bareDir 'm7.md'
+    $bareBytes = [System.Text.Encoding]::UTF8.GetBytes("- 111`n- 222`n")
+    [System.IO.File]::WriteAllBytes($barePath, $bareBytes)
+    $out = Invoke-Verbs ("${prefix}Plan T3MX -Milestone 'M7'; 'BARE-EXIT=' + `$LASTEXITCODE")
+    $bareAfter = [System.IO.File]::ReadAllBytes($barePath)
+    Assert-True 'a headingless file at the slug refuses, exit 2, naming the file' ($out -match 'BARE-EXIT=2' -and $out -match [regex]::Escape("$([string]$consts.folders.releases)/m7.md has no '# ' heading, so it is not the order of 'M7'.") -and $out -match [regex]::Escape("Add '# M7' to that file, or move it aside, then plan the card again.")) $out
+    Assert-True 'and the headingless file keeps its bytes and the card is unchanged' ([System.Convert]::ToBase64String($bareAfter) -ceq [System.Convert]::ToBase64String($bareBytes) -and ([System.IO.File]::ReadAllText($t3mx)) -ceq $t3Before) $out
+    Remove-Item -LiteralPath $barePath -Force
 
     $read = Get-P20SpaceMilestoneOrders -SpaceDir $space
     $m2Read = @($read | Where-Object { $_.Title -ceq 'M2 -- 1.2.0' })

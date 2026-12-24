@@ -41,6 +41,7 @@ title with a file in each reads the one in `releases/`.
 | a file in both naming the title | the one in `releases/` |
 | a file in `releases/` naming another title, one in `milestones/` naming this title | the one in `milestones/`: the heading decides |
 | none naming the title | none yet; `Plan` creates `releases/<slug>.md` |
+| a file at the slug with no `#` heading, or empty | none, and the slug is taken: `Plan -Milestone` refuses, naming it |
 
 `Select-P20ReleaseOrderFile` (`Scripts/Get-MilestoneOrder.ps1`) and `release_order_file()`
 (`agent/core/parsers.py`) are the rule, held to one table, `Tests/fixtures/parsers/card-release.json`
@@ -113,7 +114,10 @@ slug rule is in the same table.
 `-Rank` on a card with no release refuses, exit 2, naming `Plan <id> -Milestone`. So does `-Milestone`
 with a title that has no letter or digit to slug, and with a title whose slug is a file already holding
 another release's order, in either folder (`releases/<slug>.md is the order of 'X', not 'Y'.`): two titles cannot share one
-file, so one of them is renamed, on its cards and in that file's heading. Nothing else writes
+file, so one of them is renamed, on its cards and in that file's heading. A file at the slug with no `#` heading
+at all is taken the same way (`releases/<slug>.md has no '# ' heading, so it is not the order of 'Y'.`): no
+reader would find the title's rank in it, so `Plan` refuses and leaves the file as it is, and the heading is added
+by hand. Nothing else writes
 this file: it is a hub file a person may also edit by hand, and editing the order by hand is a legitimate
 way to rank.
 
