@@ -1834,7 +1834,7 @@ Tags are this clone's own and may be behind the remote: last fetched 2026-12-03 
 - **A release tag** is a local tag named `v<major>.<minor>.<patch>` or `<major>.<minor>.<patch>` and nothing
   more (`consts.json` `regex.releaseTag`; the `v` is optional, so a repository that tags `1.7.0` is read as one
   that tags `v1.7.0`, and a plan named `1.8.0` is a plan). A prerelease tag
-  (`v1.7.0-rc.1`, `1.7.0-rc.1`) and any other tag are not releases. Releases are ordered by version, never by name or date,
+  (`v1.7.0-rc.1`, `1.7.0-rc.1`) and any other tag are not releases. Releases are listed by version, never by name or date,
   so `v1.10.0` is newer than `v1.9.0`.
 - **A checkpoint** is a tag named `v<major>.<minor>.<patch>-rc.<n>` and nothing more (`Test-P20CheckpointTag`):
   `v1.7.0-rc.1` is one, `v1.7.0-rc1` and `v1.7.0-beta.1` are not. It is never a release and never the base the
@@ -1849,7 +1849,9 @@ Tags are this clone's own and may be behind the remote: last fetched 2026-12-03 
   `Get-P20CardSquashHashes` reads back), when the clone has any of them. Otherwise the card's other commit
   bullets (`regex.commitBullet`, anywhere in the card) that the clone has. A hash the clone does not have -- a
   branch commit gone with its branch -- is skipped, and a hash cited in prose is not a bullet at all.
-- **Shipped in.** Each of those hashes is in an earliest release, by version; the card shipped in the
+- **Shipped in.** Each of those hashes is in an earliest release -- ancestors before descendants, then by version
+  (a tag whose commit another tag reaches is earlier; tags with no ancestry either way, or on one commit, go by version);
+  the card shipped in the
   **latest** of them, because a card ships when its last commit ships -- so the order its bullets are written
   in decides nothing, and an older hash noted again at the foot of a card does not pull it back a release.
   While any of them is in no release yet, the card reads `Not in a release yet` (`Get-P20CardRelease`).
@@ -1878,10 +1880,19 @@ The cards are the Space's `current/` and `archive/`, each file taken by the hub'
 record is not a card. An archived card's rounds (`-r1`, `-r2`) are each a card.
 
 **The git reads**, every one through `Invoke-P20TrackerRead`: one `git for-each-ref` for the tags; one
-`git rev-list <previous release>..<release>` per release tag, oldest first and the oldest read whole
-(`Read-P20ReleaseFirstIn`), so each commit is listed once and kept with the earliest release that holds it;
+`git log --simplify-by-decoration --topo-order --tags` for which tags reach which, and one
+`git rev-list <release> --not <the releases read before it that no other one reaches>` per release tag
+(`Read-P20ReleaseFirstIn`). The tags are read in one order, **ancestors before descendants, then by version**: a tag
+whose commit another tag reaches is read first, and tags with no ancestry either way (a patch branch and the line it
+left) or on one commit go by version, as before. Each commit is listed once and kept with the earliest release in that
+order that holds it, and a card's release is the latest of its commits' in the same order (`Get-P20CardRelease` reads the
+`cut` place `Read-P20ReleaseFirstIn` stamps on each tag row), so the two never disagree. A patch tagged after a later minor
+on the same line (v1.7.0, v1.8.0, v1.7.1) reaches the minor, so it holds nothing the minor held; a maintenance branch
+tagged v1.9.1 that shares a commit with the line that went on to v2.0.0 keeps the shared commit, as it did by version.
+Where the ancestry read itself fails, no ancestry is known and every tag goes by version, as it did before.
+The agent reads only the union of the releases, which this order does not change;
 and one `git rev-list --no-walk --ignore-missing` per hundred card hashes to learn which the clone has. The
-cost is a process per release, and the lines read are the repository's commits once rather than once per
+cost is a process per release and one `git log` for the ancestry, and the lines read are the repository's commits once rather than once per
 release: over eleven release tags and about two hundred cards the verb answers in about one and a half
 seconds after the import, the range reads a quarter of a second of it. Where the clone has a checkpoint, the
 same range read runs once more over the releases and the checkpoints together, one `rev-list` per tag; a

@@ -116,15 +116,17 @@ def release_hash_read(root: Path, tags: list[tuple[str, str]], asked: list[str])
 
     ``tags`` are the release tags as ``(name, object id)``, oldest version first. Each
     is walked as the commits it adds over the release before it -- ``git rev-list
-    <tag> ^<previous>``, the CLI's ``Read-P20ReleaseFirstIn`` -- so a release costs
-    its own commits, and the union of the ranges is what the releases hold. A walk is
+    <tag> ^<previous>`` -- so a release costs its own commits, and the union of the ranges is
+    what the releases hold. The union does not depend on the order; the CLI's
+    ``Read-P20ReleaseFirstIn``, which says WHICH release first held a commit, reads the tags
+    ancestors before descendants, then by version, and the agent does not need it. A walk is
     kept under (the tag's object id, the previous tag's object id) unless the clone is
     shallow: the second read of the same tags walks nothing, and a new release walks
     once. A walk that fails or times out is not kept, adds nothing, and its tag is
     named in ``failed``; the caller says so rather than treat what the tag holds as
     known. One ``git rev-list --no-walk --ignore-missing`` per hundred ``asked`` names
     the ones the clone has; one that fails counts in ``unread``. Local reads, none
-    fetching. Mirror: ``Find-P20RepoHashes`` and ``Read-P20ReleaseFirstIn`` in
+    fetching. Mirror: ``Find-P20RepoHashes`` in
     ``Scripts/Read-Releases.ps1``."""
     store = not _is_shallow(root)
     released: set[str] = set()
