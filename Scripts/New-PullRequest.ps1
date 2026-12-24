@@ -338,14 +338,37 @@ if ($trackerKind -eq 'github') {
     $ghRepoFull = "$ghOwner/$Repository"
 }
 
+# The project an ADO Link footer line names (the line is anchored at its label, so prose elsewhere in a card never counts): the path segment before _workitems, percent-decoded,
+# for either address (dev.azure.com/<org>/<project>/... or <org>.visualstudio.com/
+# <project>/...), with a collection segment allowed before the project. Same rule as
+# the web's Project filter; Tests/fixtures/ado-link/table.json holds the shared rows.
+function Get-AdoLinkProject {
+    param([string]$Line)
+    foreach ($m in [regex]::Matches($Line, 'https?://[^\s)>\]]+')) {
+        try { $linkUri = [Uri]$m.Value } catch { continue }
+        $parts = @($linkUri.AbsolutePath -split '/' | Where-Object { $_ })
+        $at = -1
+        for ($i = 0; $i -lt $parts.Count; $i++) { if ($parts[$i] -ieq '_workitems') { $at = $i; break } }
+        # On dev.azure.com the first segment is the organisation, so a project needs a second one.
+        $least = if ($linkUri.Host -ieq 'dev.azure.com') { 2 } else { 1 }
+        if ($at -ge $least) { return [Uri]::UnescapeDataString($parts[$at - 1]) }
+    }
+    return $null
+}
+
 # When -File is passed, the prompt's ADO Link is the authoritative signal for
 # which project we're shipping to -- the shell's cwd (and thus its git remote)
 # may be a different repo entirely, e.g. the prompts orchestration repo.
 if ($trackerKind -ne 'github' -and $File -and (Test-Path -LiteralPath $File) -and
     (-not $PSBoundParameters.ContainsKey('Project') -or -not $PSBoundParameters.ContainsKey('Repository'))) {
-    $adoLinkLine = Select-String -LiteralPath $File -Pattern 'ADO Link.*dev\.azure\.com/[^/]+/([^/]+)/_workitems' | Select-Object -First 1
-    if ($adoLinkLine) {
-        $linkProject = [Uri]::UnescapeDataString($adoLinkLine.Matches[0].Groups[1].Value)
+    # The footer line, the same one the work item id is read from below.
+    $linkProject = $null
+    $footerText = Read-CardText -Path $File
+    foreach ($footer in [regex]::Matches($footerText, '(?im)^[ \t]*\*{0,2}ADO Link\b[^\r\n]*')) {
+        $linkProject = Get-AdoLinkProject -Line $footer.Value
+        if ($linkProject) { break }
+    }
+    if ($linkProject) {
         $linkEntries = @($allProjects | Where-Object { $_.Name -eq $linkProject })
         if ($linkEntries.Count -gt 0) {
             if (-not $PSBoundParameters.ContainsKey('Project')) { $Project = $linkProject }

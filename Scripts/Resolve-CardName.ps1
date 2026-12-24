@@ -81,11 +81,11 @@ function Get-P20CardIdShape {
         work item number, or the four-character id of a card with no work item.
         It is a cross-half literal -- the agent reads the same string -- so it is
         not typed here. The fallback is for a script run from a tree with no
-        consts.json beside it (a test's scratch folder), and is digits only:
+        consts.json beside it (a test's scratch folder), and is ASCII digits only:
         the shape every card had before ids could be strings.
     #>
     if ($script:P20CardIdShape) { return $script:P20CardIdShape }
-    $shape = '\d+'
+    $shape = '[0-9]+'
     try {
         if (-not (Get-Command Get-P20Consts -ErrorAction SilentlyContinue)) {
             $constsScript = Join-Path $PSScriptRoot 'Get-Consts.ps1'
@@ -96,9 +96,26 @@ function Get-P20CardIdShape {
             if ($fromFile) { $shape = [string]$fromFile }
         }
     }
-    catch { $shape = '\d+' }
+    catch { $shape = '[0-9]+' }
     $script:P20CardIdShape = $shape
     return $shape
+}
+
+function ConvertTo-P20AsciiCaselessPattern {
+    # A literal, with each ASCII letter as a two-case class: [Tt][Aa][Ss][Kk].
+    # agent/core/parsers.py's card_id reaches the same rule with re.ASCII.
+    param([Parameter(Mandatory = $true)][string]$Text)
+    $out = New-Object System.Text.StringBuilder
+    foreach ($ch in $Text.ToCharArray()) {
+        # Code points, not -ge on characters: PowerShell compares characters
+        # ignoring case, which is the folding this function exists to avoid.
+        $c = [int]$ch
+        if (($c -ge 0x61 -and $c -le 0x7A) -or ($c -ge 0x41 -and $c -le 0x5A)) {
+            [void]$out.Append('[' + [char]::ToUpperInvariant($ch) + [char]::ToLowerInvariant($ch) + ']')
+        }
+        else { [void]$out.Append([regex]::Escape([string]$ch)) }
+    }
+    return $out.ToString()
 }
 
 function Get-P20CardIdPattern {
@@ -111,23 +128,26 @@ function Get-P20CardIdPattern {
         "goal-2027-improve-things.prompt.md" would then read as prefix "goal-",
         id 2027.
 
-        The PREFIX matches case-insensitively and the ID case-sensitively. An id
+        The PREFIX matches ignoring the case of ASCII letters ONLY, and the ID
+        case-sensitively. No inline (?i): a case-insensitive match folds more than
+        ASCII (the Kelvin sign reads as k, a dotted capital I as i, and a host's
+        culture may add its own), so each ASCII letter is written as a class. An id
         with letters in it is uppercase (K7M2) and a slug is lowercase kebab, so
         "task-list-x" can never read as the id "TASK" or "LIST". Match this
-        pattern WITHOUT RegexOptions.IgnoreCase -- Get-P20CardId does.
+        pattern WITHOUT RegexOptions.IgnoreCase: it carries no inline flag at all.
     #>
     param([hashtable]$WorkItemTypes)
 
     $alts = @()
     if ($WorkItemTypes) {
         foreach ($shape in $WorkItemTypes.Values) {
-            if ($shape.FilePrefix) { $alts += [regex]::Escape([string]$shape.FilePrefix) }
+            if ($shape.FilePrefix) { $alts += ConvertTo-P20AsciiCaselessPattern -Text ([string]$shape.FilePrefix) }
         }
     }
     $alts = @($alts | Sort-Object -Unique)
     $id = Get-P20CardIdShape
     if ($alts.Count -eq 0) { return "^($id)-" }
-    return '^(?i:' + ($alts -join '|') + ")?($id)-"
+    return '^(?:' + ($alts -join '|') + ")?($id)-"
 }
 
 function Get-P20BackupSuffixes {
@@ -219,13 +239,13 @@ function Get-P20CardId {
         [Parameter(Mandatory = $true)][string]$Pattern
     )
 
-    if ($Name -match '^\d{4}-\d{2}-\d{2}-') { return $null }
+    if ($Name -match '^[0-9]{4}-[0-9]{2}-[0-9]{2}-') { return $null }
     $m = [regex]::Match($Name, $Pattern)
     if (-not $m.Success) { return $null }
     $id = $m.Groups[1].Value
     # A number is normalised ("0141" and "141" are one work item); anything else
     # is returned as written.
-    if ($id -match '^\d+$') {
+    if ($id -match '^[0-9]+$') {
         $n = 0L
         if ([long]::TryParse($id, [ref]$n)) { return [string]$n }
         return $null
@@ -299,9 +319,12 @@ function Test-P20CardFileName {
 }
 
 function Test-P20IsWorkItemId {
-    # All digits: the id of a card that has a work item behind it.
+    # ASCII digits within the signed 64-bit range: the id of a card that has a
+    # work item behind it, and a value every caller can cast to [long].
     param([AllowNull()][AllowEmptyString()][string]$Id)
-    return [bool]($Id -and ($Id -match '^\d+$'))
+    if (-not $Id -or $Id -notmatch '^[0-9]+$') { return $false }
+    $n = 0L
+    return [long]::TryParse($Id, [System.Globalization.NumberStyles]::None, [System.Globalization.CultureInfo]::InvariantCulture, [ref]$n)
 }
 
 function Test-P20IsCardId {
@@ -714,7 +737,7 @@ function New-P20CardId {
             }
             # The shape decides, not this function: all letters, or all digits,
             # is not an id and is simply drawn again.
-            if ($candidate -cnotmatch $whole -or $candidate -match '^\d+$') { continue }
+            if ($candidate -cnotmatch $whole -or $candidate -match '^[0-9]+$') { continue }
             if ($taken.Contains($candidate)) { continue }
             return $candidate
         }

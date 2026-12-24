@@ -65,7 +65,11 @@ from .models import model_by_co_author, read_model_current, read_model_map
 # module and Scripts/Get-PromptStatus.ps1 are the two implementations of one
 # state machine, and the fixtures only ever caught drift after it was written.
 #
-_DATED_NAME = re.compile(r"^\d{4}-\d{2}-\d{2}-")
+_DATED_NAME = re.compile(r"^\d{4}-\d{2}-\d{2}-", re.ASCII)
+
+# A work item number is read as a signed 64-bit integer, the range ``[long]::TryParse``
+# gives the CLI's reader.
+_MAX_WORK_ITEM_ID = 2**63 - 1
 
 
 def card_id(name: str, prefixes: list[str] | tuple[str, ...] = ()) -> str | None:
@@ -80,17 +84,22 @@ def card_id(name: str, prefixes: list[str] | tuple[str, ...] = ()) -> str | None
     - the dash that starts the slug.
 
     A dated file (``<date>-PR141415``) is not a card. A number is
-    normalised: ``0141`` and ``141`` are one work item.
+    normalised: ``0141`` and ``141`` are one work item. Digits are ASCII only, the
+    prefix match is ASCII-only too, and a number past the signed 64-bit range is
+    not an id.
     """
     if _DATED_NAME.match(name):
         return None
     alts = sorted({re.escape(p) for p in prefixes if p})
     head = f"(?i:{'|'.join(alts)})?" if alts else ""
-    m = re.match(f"^{head}({card_id_shape()})-", name)
+    m = re.match(f"^{head}({card_id_shape()})-", name, re.ASCII)
     if not m:
         return None
     found = m.group(1)
-    return str(int(found)) if found.isdigit() else found
+    if not found.isdigit():
+        return found
+    number = int(found)
+    return str(number) if number <= _MAX_WORK_ITEM_ID else None
 
 
 def is_backup_file(name: str) -> bool:
