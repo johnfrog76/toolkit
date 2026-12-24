@@ -37,6 +37,7 @@ try:
     from agent.ado import bridge
     from agent.core import config
     from agent.core import consts as C
+    from agent.organize.reminders import local_due
     from agent.solitaire import remind, standup
 except Exception as e:  # pragma: no cover - environment without the deps
     skip_module(f"cannot import the app ({type(e).__name__}: {e})")
@@ -45,6 +46,9 @@ TABLE = json.loads((REPO_ROOT / "Tests" / "fixtures" / "rituals" / "remind.json"
 
 
 def _at(text: str) -> datetime:
+    """A reader's now: naive local, or aware when the row carries the reader's offset."""
+    if len(text) > 16:
+        return datetime.fromisoformat(text)
     return datetime.strptime(text, "%Y-%m-%dT%H:%M")
 
 
@@ -71,7 +75,9 @@ class TheTable(unittest.TestCase):
     def test_what_attending_does(self):
         for row in TABLE["attend"]:
             with self.subTest(row["name"]):
-                plan = remind.attend_plan(_at(row["now"]), [("K7M2", row["due"], row["ref"])])
+                now = _at(row["now"])
+                due = local_due(row["due"], now.tzinfo)  # what the route hands the plan: the reader's clock
+                plan = remind.attend_plan(now, [("K7M2", due, row["ref"])])
                 self.assertEqual(plan.action, row["action"])
                 self.assertEqual(plan.next, row["next"])
                 if row["action"] == "rearm":
@@ -199,6 +205,12 @@ class TheRoutes(unittest.TestCase):
         )  # fastapi >=0.142: app.routes holds the lazy router, not its paths
         self.assertIn(C.rituals_attend_route(), paths)
         self.assertIn(C.rituals_remind_route(), paths)
+
+    def test_the_open_standup_reminders_sort_by_instant(self):
+        self._write("A2AA", "Later", "2026-10-02T09:00:00-08:00", "standup", "09:00 Mon-Fri")
+        self._write("C3DD", "Earlier", "2026-10-02T17:30:00+01:00", "standup", "09:00 Mon-Fri")
+        found = remind.standup_reminders(_at("2026-10-01T10:00-08:00"))
+        self.assertEqual([r.id for r in found], ["C3DD", "A2AA"])
 
     def test_attending_archives_fridays_and_writes_mondays(self):
         self._write("K7M2", "Standup", "2026-10-02T09:00", "standup", "09:00 Mon-Fri")

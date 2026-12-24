@@ -248,10 +248,11 @@ percentages automatically, because nothing documented carries them per bucket. W
 
 **Issue:** [#320](https://github.com/johnfrog76/toolkit/issues/320)
 
-### A reminder's bucket depends on the machine's time zone
+### A reminder written without an offset is due at the same wall time in every zone
 
-**What you see:** A reminder's time is stored as local time with no offset. A hub synced between two machines in different
-time zones can show the same reminder as due on one and as upcoming on the other.
+**What you see:** A reminder's time is written with its offset and is one instant everywhere. One written before the
+offset existed (a bare `YYYY-MM-DDTHH:MM`), and a date-only one, is read as local on each machine, so a hub synced
+between two time zones can show it as due on one and upcoming on the other until it is edited or snoozed.
 
 **Where you meet it:** [Organize](modules/organize.md#known-gaps), "Known gaps"
 

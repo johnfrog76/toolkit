@@ -75,7 +75,7 @@ through `POST /api/cmd/{name}`.
 
 | Verb | Does | Touches a file |
 | --- | --- | --- |
-| `NewReminder -Title <t> [-Due <when>] [-Source <tag>] [-Ref <ref>]` | creates `reminders/current/<ID>-<slug>.md` with a fresh short id (`K7M2`), unique across `current/` and `archive/`. `-Due` takes `YYYY-MM-DD`, `YYYY-MM-DDTHH:MM` (a space for the `T` is accepted), or a snooze word. `-Source` defaults to `manual`. Never overwrites | creates one |
+| `NewReminder -Title <t> [-Due <when>] [-Source <tag>] [-Ref <ref>]` | creates `reminders/current/<ID>-<slug>.md` with a fresh short id (`K7M2`), unique across `current/` and `archive/`. `-Due` takes `YYYY-MM-DD`, `YYYY-MM-DDTHH:MM` on your clock (a space for the `T` is accepted; it is stored with its offset, `YYYY-MM-DDTHH:mm:ss±HH:MM`), or a snooze word. `-Source` defaults to `manual`. Never overwrites | creates one |
 | `Reminders [-All]` | the ledger: every open reminder grouped overdue / today / upcoming, soonest first, undated last; `-All` adds the archived | no |
 | `Reminders <id> -Snooze 1h\|tomorrow\|nextweek` | rewrites `**Due:**` and **nothing else** -- same id, same file, same origin | rewrites one line |
 | `Reminders <id> [-Due <when> \| -NoDue] [-Title <t>] [-Source <tag>] [-Ref <ref>]` | **corrects the entry.** Each switch rewrites its own line and nothing else, and any may go together: `-Due` takes what `NewReminder -Due` takes (so `-Snooze <word>` is a shortcut for `-Due <word>`), `-NoDue` removes the line, `-Title` rewrites the `#` heading, an empty `-Ref` removes the ref. **The filename keeps its slug** -- the id is the identity. Every value is checked before anything is written; the same values again are `[=] Unchanged`, exit 0, nothing written | rewrites the lines it names |
@@ -184,7 +184,9 @@ The Reminders card:
 | Foot line | under `storeSync: git`, the one shared hub-sync line (`HubSyncLine`) while the hub is ahead of its remote or behind it, not checked yet, or its last check failed -- `The hub is ahead by 1. Sync on the System page` -- and nothing in step or under any other `storeSync`. It reads `/env` and never fetches; [`docs/CONFIGURATION.md`, "Syncing the hub from the web app"](../CONFIGURATION.md#syncing-the-hub-from-the-web-app) |
 
 The due date in words comes from `web/src/utility/dates.ts`, the Luxon-backed time utility: local zone,
-never `toISOString`. The bucket is never worked out in the browser -- it is the agent's.
+never `toISOString`. The bucket is never worked out in the browser -- it is the agent's. Nor is the zone: the
+agent serves `due` on the reader's clock (`YYYY-MM-DDTHH:MM`), converted from the offset a reminder is stored with,
+so the web reads the same shape it always did ([Times, offsets and zones](../hub/reminders.md#times-offsets-and-zones)).
 
 ### Remind me about this
 
@@ -240,8 +242,8 @@ link ([The web UI](#the-web-ui)).
 
 | Suite | Holds |
 | --- | --- |
-| `tkTestToolkit -Reminders` (`Tests/Test-Reminders.ps1`) | every row of the shared table (bucket and snooze); what `-Due` accepts; off means no verb and no bridge entry; both verbs typed in a fresh shell against a scratch package and hub -- create, the ledger, snooze (the Due line and nothing else, a CRLF file kept CRLF), edit (each switch its own line, the filename kept, `-NoDue` and back, `-Source` with `-Ref`, an empty `-Ref` removing it, the same values again writing nothing), archive with its stamp, a second archive as a report; fifteen stated refusals, and a refused edit writing nothing; created bytes (no BOM, LF) |
-| `Tests/test_reminders.py` | the same table from the agent's side; the route over the fixture hub against a fixed clock; a file with no id skipped; a hub with no `reminders/` answering empty; the folder renamed through `hub.json`; off is 404; a ref resolved -- a number, a number with a leading zero, a lettered id, an archived card, `current/` over `archive/` -- and not resolved: prose, an id no card carries, a card in another Space, no ref |
+| `tkTestToolkit -Reminders` (`Tests/Test-Reminders.ps1`) | every row of the shared table (bucket, snooze, and the offset rule: reads, sorts, the writer's offset across a clock change, the mixed-version read); what `-Due` accepts and the offset it writes; off means no verb and no bridge entry; both verbs typed in a fresh shell against a scratch package and hub -- create, the ledger, snooze (the Due line and nothing else, a CRLF file kept CRLF), edit (each switch its own line, the filename kept, `-NoDue` and back, `-Source` with `-Ref`, an empty `-Ref` removing it, the same values again writing nothing), archive with its stamp, a second archive as a report; fifteen stated refusals, and a refused edit writing nothing; created bytes (no BOM, LF) |
+| `Tests/test_reminders.py` | the same table from the agent's side, offset rows included (a reader's zone is `now`'s offset); the route over the fixture hub against a fixed clock; a file with no id skipped; a hub with no `reminders/` answering empty; the folder renamed through `hub.json`; off is 404; a ref resolved -- a number, a number with a leading zero, a lettered id, an archived card, `current/` over `archive/` -- and not resolved: prose, an id no card carries, a card in another Space, no ref |
 | `Tests/test_reference.py` | the header of every document in the shared table (`Tests/fixtures/reference/table.json`), the search of every row in it, a file that is not `.md` skipped, the list in title order, a hit's line, a document returned whole, a name that is a path or not markdown refused with 404, a hub with no folder or an empty one answering empty, and off being 404 on both routes |
 | `tkTestToolkit -Consts`, `Tests/test_consts.py`, `web/src/shell/consts.test.ts` | its six contract values, stated from all three halves; `**Due:**` never retyped in the CLI or the agent |
 | `tkTestToolkit -HubJson`, `Tests/test_hub_json.py` | `reminders` is a hub-root folder, and the CLI's and the agent's folder tables agree key for key |
@@ -264,8 +266,9 @@ belongs to a module that is off.
 
 Each of these is a block on [Known gaps](../KNOWN-GAPS.md), with its issue:
 
-- **A hub synced across two time zones** puts a reminder in different buckets on each machine, because
-  times are stored local with no offset ([A reminder's bucket depends on the machine's time zone](../KNOWN-GAPS.md#a-reminders-bucket-depends-on-the-machines-time-zone)).
+- **A reminder written before the offset existed still floats.** A timed due is now written with its offset and
+  is one instant everywhere; one stored as a bare `YYYY-MM-DDTHH:MM`, and a date-only one, is read as local on
+  each machine until it is edited or snoozed ([A reminder written without an offset is due at the same wall time in every zone](../KNOWN-GAPS.md#a-reminder-written-without-an-offset-is-due-at-the-same-wall-time-in-every-zone)).
 - **A meeting's follow-up does not become a reminder yet.** Team Agile's `Standup -Remind` writes one
   (above), but `MeetingAgenda` does not call `NewReminder` ([A meeting's follow-up does not become a reminder](../KNOWN-GAPS.md#a-meetings-follow-up-does-not-become-a-reminder)).
 - **A ref to an archived card is named, not linked.** The card page reads the active Space's `current/`
