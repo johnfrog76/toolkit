@@ -941,11 +941,7 @@ describe("buildRouteParams", () => {
 
   it("sends each answer as its own switch", () => {
     expect(buildRouteParams({ number: 132, size: "opus" })).toEqual(["132", "-Size", "opus"]);
-    expect(buildRouteParams({ number: 132, severity: "sev2" })).toEqual([
-      "132",
-      "-Severity",
-      "sev2",
-    ]);
+    expect(buildRouteParams({ number: 132, severity: "p2" })).toEqual(["132", "-Priority", "p2"]);
     expect(buildRouteParams({ number: 132, deepWater: true })).toEqual(["132", "-DeepWater"]);
     // Who takes it (D-AR10): me, or a size.
     expect(buildRouteParams({ number: 4, assign: "me" })).toEqual(["4", "-Assign", "me"]);
@@ -980,7 +976,7 @@ describe("buildRouteParams", () => {
         number: 1,
         size: "sonnet",
         milestone: "M",
-        severity: "sev3",
+        severity: "p3",
         deepWater: true,
         space: "toolkit",
       }),
@@ -990,8 +986,8 @@ describe("buildRouteParams", () => {
       "sonnet",
       "-Milestone",
       "M",
-      "-Severity",
-      "sev3",
+      "-Priority",
+      "p3",
       "-DeepWater",
       "-Space",
       "toolkit",

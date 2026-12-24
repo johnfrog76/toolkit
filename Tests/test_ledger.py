@@ -61,8 +61,8 @@ LONG_AGO = "2000-01-01T00:00:00Z"
 ISSUES = [
     {"state": "OPEN", "labels": ["bug", "sev1"], "milestone": "M2", "closedAt": None},
     {"state": "OPEN", "labels": ["enhancement"], "milestone": "M1", "closedAt": None},
-    {"state": "OPEN", "labels": ["sev2", "enhancement", "bug"], "milestone": "M1", "closedAt": None},
-    {"state": "OPEN", "labels": ["sev1"], "milestone": "M2", "closedAt": None},
+    {"state": "OPEN", "labels": ["p2", "enhancement", "bug"], "milestone": "M1", "closedAt": None},
+    {"state": "OPEN", "labels": ["p1"], "milestone": "M2", "closedAt": None},
     {"state": "OPEN", "labels": [], "milestone": None, "closedAt": None},
     {"state": "CLOSED", "labels": ["bug"], "milestone": "M1", "closedAt": THIS_WEEK},
     {"state": "CLOSED", "labels": [], "milestone": None, "closedAt": LONG_AGO},
@@ -238,13 +238,13 @@ class TheCallCount(LedgerCase):
         self.assertEqual(out.spaces["a"].report, out.spaces["b"].report)
 
     def test_a_backlog_past_a_page_reads_its_next_page_and_counts_it(self):
-        extra = [{"state": "OPEN", "labels": ["sev1"], "milestone": None, "closedAt": None}]
+        extra = [{"state": "OPEN", "labels": ["p1"], "milestone": None, "closedAt": None}]
         page = {
             "data": {
                 "repository": {
                     "page": {
                         "pageInfo": {"hasNextPage": False, "endCursor": None},
-                        "nodes": [{"labels": {"nodes": [{"name": "sev1"}]}, "milestone": None}],
+                        "nodes": [{"labels": {"nodes": [{"name": "p1"}]}, "milestone": None}],
                     }
                 }
             }
@@ -254,7 +254,7 @@ class TheCallCount(LedgerCase):
         self.assertEqual(gh.kinds().count("api graphql"), 2)
         page_argv = gh.calls[[i for i, k in enumerate(gh.kinds()) if k == "api graphql"][1]]
         self.assertIn("after=CUR1", page_argv)
-        self.assertEqual(out.spaces["big"].report.sev["sev1"], 2 + len(extra))
+        self.assertEqual(out.spaces["big"].report.sev["p1"], 2 + len(extra))
 
 
 class TheDiskCache(LedgerCase):
@@ -376,7 +376,7 @@ class TheReport(LedgerCase):
         new = ledger.issue_report(["johnfrog76/toolkit"], {"johnfrog76/toolkit": repo_node(ISSUES)}, {})
         self.assertEqual(new.model_dump(), old.model_dump())
         self.assertEqual((new.open, new.closed, new.closed_recent), (5, 2, 1))
-        self.assertEqual(new.sev, {"sev1": 2, "sev2": 1})
+        self.assertEqual(new.sev, {"p1": 2, "p2": 1})
         self.assertEqual(new.kind, {"bug": 1, "feat": 2})
         self.assertEqual([m.title for m in new.milestones], ["M2", "M1"])
 
@@ -437,6 +437,22 @@ class TheSharedCounting(unittest.TestCase):
             with self.subTest(name):
                 rep, got = self.tally(labels, milestone)
                 self.assertEqual((rep.sev, rep.kind, got), (sev, kind, mil))
+
+    def test_an_earlier_spelling_counts_as_the_configured_priority(self):
+        sevs, former = ["p1", "p2", "p3", "p4"], {"p1": "sev1", "p2": "sev2", "p3": "sev3", "p4": "sev4"}
+        table = [
+            ("the earlier spelling", ["sev2"], {"p2": 1}),
+            ("the earlier spelling in odd case", ["SEV3"], {"p3": 1}),
+            ("the configured name", ["p1"], {"p1": 1}),
+            ("both spellings of the one priority", ["sev2", "p2"], {"p2": 1}),
+            ("no map: the earlier spelling is no priority", ["sev2"], {}),
+        ]
+        for name, labels, want in table:
+            with self.subTest(name):
+                rep = accounting.IssueReport()
+                mapping = None if name.startswith("no map") else former
+                accounting.tally_open_issue(rep, {}, labels, "", sevs, mapping)
+                self.assertEqual(rep.sev, want)
 
     def test_counts_add_up_across_issues(self):
         rep = accounting.IssueReport()

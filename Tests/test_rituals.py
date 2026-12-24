@@ -2252,7 +2252,7 @@ class TheSuggestionTable(unittest.TestCase):
     def test_the_table_has_every_shape_the_rule_distinguishes(self):
         names = [r["name"] for r in SUGGEST["rows"]]
         for shape in (
-            "sev1-beats-a-nearer-milestone",
+            "p1-beats-a-nearer-milestone",
             "two-in-one-milestone-pick-the-older",
             "one-left-beats-three-left",
             "no-milestone-sorts-last",
@@ -2357,7 +2357,7 @@ class TheSuggestionTable(unittest.TestCase):
         self.assertEqual(by_ref["#150"]["milestone"]["open"], 2)
         self.assertEqual(by_ref["#141"]["milestone"]["open"], 1)
         self.assertEqual(
-            (by_ref["#141"]["severity"], by_ref["#141"]["size"], by_ref["#141"]["who"]), ("sev2", "opus", "opus")
+            (by_ref["#141"]["severity"], by_ref["#141"]["size"], by_ref["#141"]["who"]), ("p2", "opus", "opus")
         )
 
 

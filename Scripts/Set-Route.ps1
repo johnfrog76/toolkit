@@ -12,7 +12,7 @@
       -Size <label>        gh issue edit <n> --repo <repo> --add-label <size> --remove-label <the other sizes>
       -Assign me           gh issue edit <n> --repo <repo> --add-assignee @me
       -Milestone <title>   gh issue edit <n> --repo <repo> --milestone <title>
-      -Severity <sevN>     gh issue edit <n> --repo <repo> --add-label <sevN> --remove-label <the other severities the issue carries>
+      -Priority <pN>       gh issue edit <n> --repo <repo> --add-label <pN> --remove-label <the other priorities the issue carries>
       -DeepWater           gh issue edit <n> --repo <repo> --add-label deep-water
 
     -Seat <position>[.<seat>] says who takes an issue by its seat in the org chart
@@ -30,15 +30,15 @@
 
     A size IS a worker label (D-TA3): a label on the repo whose description
     starts "Routed to" -- read with gh label list, so the sizes are whatever the
-    repo carries. The severities and the deep-water label are
+    repo carries. The priorities (the triage row's severities) and the deep-water label are
     Config/ceremonies.json's triage row. A milestone is one of the repo's OPEN
     milestones, by title (gh api repos/<repo>/milestones), matched ignoring case
     and written with the tracker's own spelling.
 
-    A severity or deep-water label the repo does not have is created first
+    A priority or deep-water label the repo does not have is created first
     (gh label create, with the colour and description in the triage row's
-    labels) and then applied; no other missing label is created. -Severity
-    removes only the other severities the issue carries.
+    labels) and then applied; no other missing label is created. -Priority
+    removes only the other priorities the issue carries, in either spelling.
 
     -DeepWater only adds the label. Deep water gets two moves (D-TA4) -- assign
     a worker or split -- and the verb prints them as its hint; it makes neither for
@@ -63,7 +63,7 @@
     -WhatIf runs the reads (so every refusal still happens) and prints every gh
     write it would make -- or the card line -- and makes none.
 
-    Stated refusals (exit 2): no issue number or card id; no switch; a severity
+    Stated refusals (exit 2): no issue number or card id; no switch; a priority
     that is not one of the ceremony's; an undeclared -Space; a Space whose
     tracker is not GitHub (an Azure DevOps Space refuses -Assign too), or is
     local or archived for an issue; a repo that is ambiguous; gh missing; a size
@@ -93,8 +93,10 @@
     or <position> alone.
 .PARAMETER Milestone
     An open milestone's title.
-.PARAMETER Severity
-    sev1, sev2 or sev3 -- one at a time; the others are removed.
+.PARAMETER Priority
+    The priority (p1 to p4) -- one at a time; the others are removed. -Severity is
+    another name for it, and the earlier spellings (sev1 to sev4) are read as the
+    same priority; only the new name is written.
 .PARAMETER DeepWater
     Add the deep-water label.
 .PARAMETER Space
@@ -103,7 +105,7 @@
     Print the gh writes and make none.
 
 .EXAMPLE
-    {cliPrefix}Route 132 -Size opus -Milestone "Team Agile V1" -Severity sev3
+    {cliPrefix}Route 132 -Size opus -Milestone "Team Agile V1" -Priority p3
 .EXAMPLE
     {cliPrefix}Route 140 -DeepWater -WhatIf
 .EXAMPLE
@@ -111,7 +113,7 @@
 .EXAMPLE
     {cliPrefix}Route K7M2 -Assign sonnet
 .EXAMPLE
-    {cliPrefix}Route 132 -Seat team-lead -Severity sev2 -Milestone "Team Agile V1"
+    {cliPrefix}Route 132 -Seat team-lead -Priority p2 -Milestone "Team Agile V1"
 
 .NOTES
     PowerShell 5.1 compatible (ASCII dashes only).
@@ -129,7 +131,8 @@ param(
     [Parameter(Mandatory = $false)]
     [string]$Milestone,
     [Parameter(Mandatory = $false)]
-    [string]$Severity,
+    [Alias('Severity')]
+    [string]$Priority,
     [Parameter(Mandatory = $false)]
     [switch]$DeepWater,
     [Parameter(Mandatory = $false)]
@@ -145,7 +148,7 @@ $repoRoot = Split-Path -Parent $PSScriptRoot
 . (Join-Path $PSScriptRoot 'Initialize-CliFallbacks.ps1')
 
 $p = Get-CliPrefix
-$usage = "${p}Route <n|id> [-Size <label>] [-Assign me|<size>] [-Seat <position>[.<seat>]] [-Milestone <title>] [-Severity sev1|sev2|sev3] [-DeepWater] [-Space <slug>] [-WhatIf]"
+$usage = "${p}Route <n|id> [-Size <label>] [-Assign me|<size>] [-Seat <position>[.<seat>]] [-Milestone <title>] [-Priority p1|p2|p3|p4] [-DeepWater] [-Space <slug>] [-WhatIf]"
 
 if ($Help) {
     Write-Host ""
@@ -154,7 +157,7 @@ if ($Help) {
     Write-Host "  Usage:" -ForegroundColor Yellow
     Write-Host "    $usage"
     Write-Host ""
-    Write-Host "  One gh write per switch: a size (a worker label), an assignee, a milestone, a severity, deep-water."
+    Write-Host "  One gh write per switch: a size (a worker label), an assignee, a milestone, a priority, deep-water."
     Write-Host "  -Assign me takes the issue yourself; -Assign <size> is -Size. On a card with no issue behind it,"
     Write-Host "  -Assign me writes one **Assigned:** me line, and -Assign <size> writes (or rewrites) the card's"
     Write-Host "  one Agent line with the size's current model id. -Seat names a seat of the org chart: a model's"
@@ -187,8 +190,8 @@ if (-not $isNumber -and -not ($Assign -and $Number)) {
     exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
 }
 if ($isNumber) { $n = [string]([int64]$n) }
-if (-not $Size -and -not $Assign -and -not $Seat -and -not $Milestone -and -not $Severity -and -not $DeepWater) {
-    Write-CliError -Message "Nothing to route: give -Size, -Assign, -Seat, -Milestone, -Severity or -DeepWater." `
+if (-not $Size -and -not $Assign -and -not $Seat -and -not $Milestone -and -not $Priority -and -not $DeepWater) {
+    Write-CliError -Message "Nothing to route: give -Size, -Assign, -Seat, -Milestone, -Priority or -DeepWater." `
         -Hint "${p}Triage shows each open issue's answers so far. Usage: $usage"
     exit 2
 }
@@ -209,10 +212,12 @@ if ($Seat -and $Assign) {
     exit 2
 }
 $sev = ''
-if ($Severity) {
-    $sev = @($severities | Where-Object { $_ -ieq $Severity.Trim() }) | Select-Object -First 1
+if ($Priority) {
+    # The earlier spelling (sev2) names the same severity as the configured one (p2);
+    # either way only the configured name is written.
+    $sev = Get-P20TriageLabel -Names @($Priority.Trim()) -Wanted $severities -Formerly $row.formerly
     if (-not $sev) {
-        Write-CliError -Message "'$Severity' is not a severity." -Hint "One of: $($severities -join ', ')."
+        Write-CliError -Message "'$Priority' is not a priority." -Hint "One of: $($severities -join ', ')."
         exit 2
     }
 }
@@ -243,8 +248,8 @@ if (-not $cardMode -and $trackerKind -ne 'github') {
 
 # -- A card: one **Assigned:** line for me, one **Agent:** line for a size ------
 if ($cardMode) {
-    if ($Size -or $Milestone -or $Severity -or $DeepWater) {
-        Write-CliError -Message 'A card takes only -Assign: -Size, -Milestone, -Severity and -DeepWater write a GitHub issue.' `
+    if ($Size -or $Milestone -or $Priority -or $DeepWater) {
+        Write-CliError -Message 'A card takes only -Assign: -Size, -Milestone, -Priority and -DeepWater write a GitHub issue.' `
             -Hint "Route the card's issue by its number on a connected GitHub Space, or give -Assign alone."
         exit 2
     }
@@ -671,27 +676,24 @@ if ($sev -or $DeepWater) {
     $repoLabelNames = @($labels | ForEach-Object { [string]$_.name })
 }
 if ($sev) {
-    $issueRead = Read-P20RouteJson -What "#$n's labels" -Arguments @('issue', 'view', $n, '--repo', $repo, '--json', 'labels')
-    $carried = @()
-    if ($issueRead.Count -gt 0 -and $null -ne $issueRead[0].labels) { $carried = @($issueRead[0].labels | ForEach-Object { [string]$_.name }) }
-    $issueSeverities = @($carried | Where-Object { $name = $_; $name -ine $sev -and @($severities | Where-Object { $_ -ieq $name }).Count -gt 0 })
+    $issueRead = Read-P20IssueLabelNames -Repo $repo -Number $n
+    if (-not $issueRead.Ok) {
+        Write-CliError -Message "gh could not read #$n's labels for ${repo}: $($issueRead.Reason)" -Hint 'Nothing was written. gh auth status says whether gh is signed in.'
+        exit 2
+    }
+    # Every priority the issue carries in either spelling goes, but the one being added.
+    $issueSeverities = @(Get-P20CarriedSeverities -Carried $issueRead.Names -Row $row -Except $sev)
 }
 $creates = New-Object System.Collections.ArrayList
 function Add-P20LabelCreate {
     param([string]$Name)
-    if (@($repoLabelNames | Where-Object { $_ -ieq $Name }).Count -gt 0) { return }
-    $def = $null
-    if ($null -ne $labelDefs -and $labelDefs.PSObject.Properties[$Name]) { $def = $labelDefs.$Name }
-    if ($null -eq $def) {
-        Write-CliError -Message "The label '$Name' is not on $repo, and Route creates only the triage labels it has a definition for." `
-            -Hint "Nothing was written. Create '$Name' on $repo, or add its colour and description under triage.labels in Config/ceremonies.json."
+    $c = Get-P20TriageLabelCreate -Name $Name -RepoLabels $repoLabelNames -Row $row -Repo $repo
+    if ($null -eq $c) { return }
+    if ($c.Refusal) {
+        Write-CliError -Message $c.Refusal -Hint $c.Hint
         exit 2
     }
-    [void]$creates.Add(@{
-            What = "label $Name created"
-            Name = $Name
-            Args = [string[]]@('label', 'create', $Name, '--repo', $repo, '--color', [string]$def.color, '--description', [string]$def.description)
-        })
+    [void]$creates.Add($c)
 }
 
 # -- The writes: one per switch -------------------------------------------------
@@ -718,7 +720,7 @@ if ($sev) {
     Add-P20LabelCreate -Name $sev
     $w = $base + @('--add-label', $sev)
     if ($issueSeverities.Count -gt 0) { $w += @('--remove-label', ($issueSeverities -join ',')) }
-    [void]$writes.Add(@{ What = "severity $sev"; Args = [string[]]$w })
+    [void]$writes.Add(@{ What = "priority $sev"; Args = [string[]]$w })
 }
 if ($DeepWater) {
     Add-P20LabelCreate -Name $deepLabel

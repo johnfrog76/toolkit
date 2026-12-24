@@ -124,7 +124,7 @@ Work goes down a chain, one step to a seat, and the record comes back up it. Who
    milestones, breakdowns, close-outs and severities; the seat it assists decides each and makes the
    writes itself: it creates a milestone on the tracker by hand, because no verb creates one, places each
    issue with `tkRoute <n> -Milestone <title>`, which only accepts an existing open milestone, applies a
-   severity with `tkRoute <n> -Severity <sev>`, splits an issue into sub-issues, and closes what is done. A card with no issue cannot go
+   severity with `tkRoute <n> -Priority <p1-p4>`, splits an issue into sub-issues, and closes what is done. A card with no issue cannot go
    into a tracker milestone, so the intern proposes it as a candidate for the planned release and the seat
    places it there.
 2. **Hand out.** The VP of engineering gives each lead its queue from the PM's plan, in order: only cards

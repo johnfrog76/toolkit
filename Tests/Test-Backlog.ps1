@@ -129,7 +129,7 @@ foreach ($case in $join.cases) {
     foreach ($m in @($case.milestones)) { $files["$([string]$m.folder)/$([string]$m.file)"] = (@($m.lines) | ForEach-Object { [string]$_ }) -join $eol }
     $f = $case.filter
     $rows = Get-P20BacklogRows -Cards $cards -MilestoneFiles $files -Today ([string]$case.today) -Milestone ([string]$f.milestone) -Tag ([string]$f.tag) -Type ([string]$f.type)
-    $joined = Get-P20BacklogIssues -Rows $rows -Cards $cards -Issues @($case.issues) -Files $files -Severities $jSev `
+    $joined = Get-P20BacklogIssues -Rows $rows -Cards $cards -Issues @($case.issues) -Files $files -Severities $jSev -Formerly $join.formerly `
         -Milestone ([string]$f.milestone) -Tag ([string]$f.tag) -Type ([string]$f.type)
     $got = (@($joined.Rows) | ForEach-Object { & $showRow (ConvertTo-P20BacklogJsonRow $_) }) -join ' ; '
     $want = (@($case.rows) | ForEach-Object { & $showRow $_ }) -join ' ; '

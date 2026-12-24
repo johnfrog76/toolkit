@@ -11,7 +11,7 @@ const DEFAULT_DATA = {
   open: 60,
   closed: 5,
   closed_recent: 3,
-  sev: { sev1: 1, sev2: 0, sev3: 4 },
+  sev: { p1: 1, p2: 0, p3: 4 },
   kind: { bug: 2, feat: 1 },
   milestones: [],
   reason: null,
@@ -42,8 +42,8 @@ describe("the Issue Report", () => {
 
   // "these items should match style of the other top three stats ...
   // they should have same styles as open, closed, closed this week" (the owner).
-  // GitHub's own vocabulary (sev1/sev3, bug, feat) stays the label; a zero
-  // count (sev2 here) is still absent, same as before.
+  // GitHub's own vocabulary (p1/p3, bug, feat) stays the label; a zero
+  // count (p2 here) is still absent, same as before.
   it("draws severity and kind counts as a second row of the SAME tile", () => {
     const { container } = render(<IssueReportCard />);
     const rows = container.querySelectorAll("[data-stat-tiles]");
@@ -57,7 +57,7 @@ describe("the Issue Report", () => {
     expect(sevTiles.length).toBeGreaterThan(0);
     for (const tile of sevTiles) expect(tile.className).toBe(topTile.className);
 
-    expect(sevTiles.map((t) => t.textContent)).toEqual(["1sev1", "4sev3", "2bug", "1feat"]);
+    expect(sevTiles.map((t) => t.textContent)).toEqual(["1p1", "4p3", "2bug", "1feat"]);
   });
 
   // The severity colour signal itself -- which tile gets which token, and
@@ -72,7 +72,7 @@ describe("the Issue Report", () => {
     useGetIssueReportQuery.mockReturnValue({
       data: {
         ...DEFAULT_DATA,
-        sev: { sev1: 0, sev2: 0, sev3: 0 },
+        sev: { p1: 0, p2: 0, p3: 0 },
         kind: { bug: 0, feat: 0 },
       },
       isLoading: false,
@@ -84,7 +84,7 @@ describe("the Issue Report", () => {
   });
   it("draws the severities the report names, in its order, whatever they are called", () => {
     useGetIssueReportQuery.mockReturnValue({
-      data: { ...DEFAULT_DATA, sev: { p2: 3, p1: 1 }, severities: ["p1", "p2"], kind: {} },
+      data: { ...DEFAULT_DATA, sev: { high: 3, crit: 1 }, severities: ["crit", "high"], kind: {} },
       isLoading: false,
       isFetching: false,
       refetch: jest.fn(),
@@ -95,12 +95,12 @@ describe("the Issue Report", () => {
     const labels = Array.from(rows[1].querySelectorAll("[data-stat-tile]")).map(
       (t) => t.textContent,
     );
-    expect(labels).toEqual(["1p1", "3p2"]);
+    expect(labels).toEqual(["1crit", "3high"]);
   });
 
   it("from an older agent with no severities list, draws the shipped names in their order", () => {
     useGetIssueReportQuery.mockReturnValue({
-      data: { ...DEFAULT_DATA, sev: { sev3: 4, sev1: 1 }, kind: {} },
+      data: { ...DEFAULT_DATA, sev: { p3: 4, p1: 1 }, kind: {} },
       isLoading: false,
       isFetching: false,
       refetch: jest.fn(),
@@ -110,6 +110,6 @@ describe("the Issue Report", () => {
     const labels = Array.from(rows[1].querySelectorAll("[data-stat-tile]")).map(
       (t) => t.textContent,
     );
-    expect(labels).toEqual(["1sev1", "4sev3"]);
+    expect(labels).toEqual(["1p1", "4p3"]);
   });
 });

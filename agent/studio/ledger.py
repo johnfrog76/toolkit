@@ -85,6 +85,7 @@ from ..ado.accounting import (
     fold_visibility,
     gh_repo_reason,
     tally_open_issue,
+    triage_formerly,
     triage_severities,
     visibility_word,
 )
@@ -306,7 +307,7 @@ def issue_report(repos: list[str], answers: dict[str, dict], errors: dict[str, s
     if not repos:
         return IssueReport(reason="This GitHub space names no repository.")
     week_ago = _week_ago()
-    severities = triage_severities()
+    severities, former = triage_severities(), triage_formerly()
     rep = IssueReport(severities=list(severities))
     mil: dict[str, int] = {}
     failures: list[str] = []
@@ -323,7 +324,7 @@ def issue_report(repos: list[str], answers: dict[str, dict], errors: dict[str, s
         for row in (node.get("openRows") or {}).get("nodes") or []:
             labels = [lab.get("name", "") for lab in ((row.get("labels") or {}).get("nodes") or [])]
             milestone = (row.get("milestone") or {}).get("title", "") if row.get("milestone") else ""
-            tally_open_issue(rep, mil, labels, milestone, severities)
+            tally_open_issue(rep, mil, labels, milestone, severities, former)
     finish_issue_report(rep, mil, failures)
     return rep
 

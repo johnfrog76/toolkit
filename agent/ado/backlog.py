@@ -363,7 +363,9 @@ def backlog_for(space: str, milestone: str, tag: str, card_type: str, refresh: b
         plan_cards = in_play + waiting + archived
     # The milestone filter waits for the carry: it matches the group a row ends in.
     rows = backlog_rows(cards, files, date.today().isoformat(), "", tag, card_type, into, plan_cards)
-    joined = backlog_issues(rows, cards, issues, files, severities, milestone, tag, card_type)
+    joined = backlog_issues(
+        rows, cards, issues, files, severities, milestone, tag, card_type, accounting.triage_formerly()
+    )
     if tags is not None:
         # A card a tag was cut without sits in the release in progress, as Releases carries it.
         joined["rows"] = release_plan_carried(joined["rows"], files, plan_cards, tags)

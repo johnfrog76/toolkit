@@ -147,7 +147,7 @@
       ],
       "sender": "by hand",
       "module": "solitaireAgile",
-      "drives": "Fetches the tracker's milestones and where each stands (Triage, gh api read only), and proposes, to the seat it assists: milestones (placed by that seat with Route -Milestone), breakdowns, close-outs and bug severities (Route -Severity); writes nothing",
+      "drives": "Fetches the tracker's milestones and where each stands (Triage, gh api read only), and proposes, to the seat it assists: milestones (placed by that seat with Route -Milestone), breakdowns, close-outs and bug severities (Route -Priority); writes nothing",
       "category": "org"
     },
     "seat": {

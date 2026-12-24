@@ -411,12 +411,12 @@ class TheRouteServesTheModel(unittest.TestCase):
 
     @unreachable("az")
     def test_env_names_the_triage_severities_in_the_ceremonys_order(self):
-        """The shipped ceremony names sev1 to sev3, and /env carries exactly the list
+        """The shipped ceremony names p1 to p4, and /env carries exactly the list
         the issue report counts by, in its order."""
         from agent.ado.accounting import triage_severities
 
         body = self.client.get("/api/env").json()
-        self.assertEqual(body["triageSeverities"], ["sev1", "sev2", "sev3"])
+        self.assertEqual(body["triageSeverities"], ["p1", "p2", "p3", "p4"])
         self.assertEqual(body["triageSeverities"], triage_severities())
 
     @unreachable("az")

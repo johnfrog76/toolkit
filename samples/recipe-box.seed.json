@@ -86,9 +86,10 @@
     { "name": "enhancement", "color": "a2eeef", "description": "New feature or request" },
     { "name": "documentation", "color": "0075ca", "description": "Improvements or additions to documentation" },
     { "name": "accessibility", "color": "f143ab", "description": "Barrier affecting people with disabilities" },
-    { "name": "sev1", "color": "B60205", "description": "Severity 1 -- drop everything" },
-    { "name": "sev2", "color": "D93F0B", "description": "Severity 2 -- next session" },
-    { "name": "sev3", "color": "FBCA04", "description": "Severity 3 -- when it fits" },
+    { "name": "p1", "color": "B60205", "description": "Priority 1: blocks work, fix first" },
+    { "name": "p2", "color": "D93F0B", "description": "Priority 2: fix soon" },
+    { "name": "p3", "color": "FBCA04", "description": "Priority 3: fix when convenient" },
+    { "name": "p4", "color": "FBCA04", "description": "Priority 4: someday" },
     { "name": "deep-water", "color": "1f6feb", "description": "Difficult or risky -- architecture, scoping traps, migrations" },
     { "name": "fable", "color": "8250df", "description": "Routed to Fable -- the deep or risky work" },
     { "name": "opus", "color": "d4a72c", "description": "Routed to Opus -- the crash-through volume" },
@@ -104,7 +105,7 @@
     {
       "number": 1,
       "title": "Show a recipe's ingredients and steps on one page",
-      "labels": ["enhancement", "sev2"],
+      "labels": ["enhancement", "p2"],
       "milestone": "v0.1 -- Cook from it",
       "state": "closed",
       "body": ["## Problem", "", "A recipe opens as two tabs, ingredients and method, and cooking from it means flipping between them with floury hands.", "", "## Fix", "", "One page: ingredients down the side, steps down the middle."]
@@ -112,7 +113,7 @@
     {
       "number": 2,
       "title": "Quantities lose precision on save",
-      "labels": ["bug", "sev1"],
+      "labels": ["bug", "p1"],
       "milestone": "v0.1 -- Cook from it",
       "state": "closed",
       "body": ["## Problem", "", "A third of a cup comes back as 0.33, and three of them no longer make one.", "", "## Fix", "", "Store quantities as rationals, not floats, and migrate the existing rows."]
@@ -120,7 +121,7 @@
     {
       "number": 3,
       "title": "Import a recipe from a URL",
-      "labels": ["enhancement", "sev2"],
+      "labels": ["enhancement", "p2"],
       "milestone": "v0.1 -- Cook from it",
       "state": "closed",
       "body": ["## Problem", "", "Every recipe is typed in by hand.", "", "## Fix", "", "Paste a link; read the page's recipe markup; land on the edit form with everything filled in."]
@@ -128,7 +129,7 @@
     {
       "number": 4,
       "title": "Paginate the recipe list",
-      "labels": ["enhancement", "sev3", "sonnet"],
+      "labels": ["enhancement", "p3", "sonnet"],
       "milestone": "v0.2 -- Plan the week",
       "state": "closed",
       "body": ["## Problem", "", "The list renders every recipe at once and the page stalls past a few hundred.", "", "## Fix", "", "Twenty-five a page, with the page in the address so Back works."]
@@ -136,7 +137,7 @@
     {
       "number": 5,
       "title": "Search returns duplicates when tags overlap",
-      "labels": ["bug", "sev2"],
+      "labels": ["bug", "p2"],
       "milestone": "v0.2 -- Plan the week",
       "state": "open",
       "pin": true,
@@ -145,7 +146,7 @@
     {
       "number": 6,
       "title": "Scale a recipe by servings",
-      "labels": ["enhancement", "sev2", "fable", "deep-water"],
+      "labels": ["enhancement", "p2", "fable", "deep-water"],
       "milestone": "v0.2 -- Plan the week",
       "state": "open",
       "body": ["## Problem", "", "A recipe for four, cooked for six, means arithmetic at the stove.", "", "## Fix", "", "A servings control on the recipe page. The rules are in `spec/scale-a-recipe-by-servings.spec.md`; the conversation behind them is `design/scale-a-recipe-by-servings.md`."]
@@ -153,7 +154,7 @@
     {
       "number": 7,
       "title": "Extract unit conversion into a pure module",
-      "labels": ["enhancement", "sev3", "sonnet"],
+      "labels": ["enhancement", "p3", "sonnet"],
       "milestone": "v0.2 -- Plan the week",
       "state": "open",
       "body": ["## Problem", "", "Conversion is copied into three components, and two of them disagree about how many grams are in a cup of flour.", "", "## Fix", "", "One module, no UI imports, and the three call sites use it."]
@@ -161,7 +162,7 @@
     {
       "number": 8,
       "title": "A week planner: drag recipes onto days",
-      "labels": ["enhancement", "sev2", "opus"],
+      "labels": ["enhancement", "p2", "opus"],
       "milestone": "v0.2 -- Plan the week",
       "state": "open",
       "body": ["## Problem", "", "There is no way to say what is for dinner on Thursday.", "", "## Fix", "", "Seven columns, drag a recipe onto one, and the shopping list follows."]
@@ -169,7 +170,7 @@
     {
       "number": 9,
       "title": "The shopping list double-counts an ingredient used twice",
-      "labels": ["bug", "sev2"],
+      "labels": ["bug", "p2"],
       "milestone": "v0.2 -- Plan the week",
       "state": "open",
       "body": ["## Problem", "", "Two recipes on the plan that both use onions put onions on the list twice, as two lines.", "", "## Fix", "", "Merge lines by ingredient and unit; convert where the units differ."]
@@ -177,7 +178,7 @@
     {
       "number": 10,
       "title": "Share a recipe as a read-only link",
-      "labels": ["enhancement", "sev3", "fable"],
+      "labels": ["enhancement", "p3", "fable"],
       "milestone": "v0.3 -- Share",
       "state": "open",
       "body": ["## Problem", "", "Sending a recipe to someone means a screenshot.", "", "## Fix", "", "A link that opens the recipe without an account. Who can revoke it, and how, is the open question."]
@@ -185,7 +186,7 @@
     {
       "number": 11,
       "title": "The print view drops the last step",
-      "labels": ["bug", "sev3"],
+      "labels": ["bug", "p3"],
       "milestone": "v0.3 -- Share",
       "state": "open",
       "body": ["## Problem", "", "Printing a recipe whose method runs onto a second page leaves the final step off.", "", "## Fix", "", "Let the method break across pages."]
@@ -193,7 +194,7 @@
     {
       "number": 12,
       "title": "Say how to run the app locally",
-      "labels": ["documentation", "sev3"],
+      "labels": ["documentation", "p3"],
       "state": "open",
       "body": ["## Problem", "", "`docs/running-locally.md` is a placeholder.", "", "## Fix", "", "Write it once there is an app to run."]
     }
