@@ -821,6 +821,10 @@ try {
         finally { $holder.Dispose() }
         Assert-Equal 'org.json held open for the whole run: Staff exits 2' '2' $heldRun.Exit $heldRun.All
         Assert-True '  with the sentence, the file byte-identical and no temp file left' ($heldRun.All -match 'the file is as it was\.' -and (Test-SameBytes $before (Get-OrgBytes)) -and (& $tmpLeft).Count -eq 0) $heldRun.All
+        # Held briefly by a second process, and the replacement called in this one with known waits
+        # (100, 100, 400 ms), so the retry is what lands the write, not the child's start-up time.
+        $briefTarget = Join-Path $root 'brief-held.json'
+        [System.IO.File]::WriteAllText($briefTarget, '{"v": 0}')
         $heldGo = Join-Path $root 'held.marker'; $releaseMark = Join-Path $root 'go.marker'
         $holdScript = Join-Path $root 'hold.ps1'
         [System.IO.File]::WriteAllText($holdScript, @'
@@ -831,20 +835,28 @@ while (-not (Test-Path -LiteralPath $Go)) { Start-Sleep -Milliseconds 10 }
 Start-Sleep -Milliseconds 250
 $f.Dispose()
 '@, $utf8)
-        $holderArgs = @('-NoProfile', '-NonInteractive', '-File', ('"' + $holdScript + '"'), ('"' + $orgPath + '"'), ('"' + $heldGo + '"'), ('"' + $releaseMark + '"'))
+        $holderArgs = @('-NoProfile', '-NonInteractive', '-File', ('"' + $holdScript + '"'), ('"' + $briefTarget + '"'), ('"' + $heldGo + '"'), ('"' + $releaseMark + '"'))
         $holderProc = Start-Process -FilePath (Get-P20TestHost) -ArgumentList $holderArgs -PassThru -WindowStyle Hidden
-        $briefRun = $null
+        $briefMs = 0
+        $briefSaid = ''
         try {
             $w = 0
             while (-not (Test-Path -LiteralPath $heldGo) -and $w -lt 200) { Start-Sleep -Milliseconds 50; $w++ }
-            Assert-True 'the second process had org.json open before Staff began' (Test-Path -LiteralPath $heldGo)
+            Assert-True 'the second process had the file open before the replacement began' (Test-Path -LiteralPath $heldGo)
+            $briefTemp = New-P20ConfigTempPath -Path $briefTarget
+            [System.IO.File]::WriteAllText($briefTemp, '{"v": 3}')
             [System.IO.File]::WriteAllText($releaseMark, 'release')
-            $briefRun = Invoke-OrgChart "tkStaff -Preset S -Tree brief"
+            $clock = [System.Diagnostics.Stopwatch]::StartNew()
+            & {
+                function Get-P20ConfigReplacePolicy { return @{ WaitsMs = @(100, 100, 400) } }
+                try { Install-P20TempFile -Temp $briefTemp -Path $briefTarget -ExpectedBytes 8 } catch { $briefSaid = 'THREW: ' + $_.Exception.Message }
+            }
+            $briefMs = $clock.ElapsedMilliseconds
         }
         finally { if ($holderProc) { $null = $holderProc.WaitForExit(5000) } }
-        Assert-Equal 'org.json held for about 250 ms by another process: Staff waits and the write lands' '0' $briefRun.Exit $briefRun.All
-        Assert-True '  the tree is in the file' ($null -ne (Get-OrgTree (Read-Org) 'brief'))
-        Assert-True '  and no temp file is left' ((& $tmpLeft).Count -eq 0)
+        Assert-True 'a file held for about 250 ms by another process: the replacement waits and the write lands' ([System.IO.File]::ReadAllText($briefTarget) -eq '{"v": 3}' -and -not $briefSaid) $briefSaid
+        Assert-True '  after at least the first wait, so a retry happened' ($briefMs -ge 100) "$briefMs ms"
+        Assert-True '  and no temp file is left' (-not (Test-Path -LiteralPath $briefTemp))
     }
     else { Write-Host "  SKIP  org.json held open with FileShare.Read, whole run and 250 ms -- a Windows sharing mode; runs on Windows PowerShell 5.1 and 7 there" -ForegroundColor Yellow }
     # The temp name is unique per write, beside the target.
@@ -966,6 +978,27 @@ $f.Dispose()
     Assert-Equal '-IfMatch with the hash from before that write: exit 2' '2' $stale.Exit $stale.All
     Assert-True '  says the file changed, once' (([regex]::Matches($stale.All, [regex]::Escape('org.json changed since you read it; reload and try again.'))).Count -eq 1) $stale.All
     Assert-True '  and writes nothing' (Test-SameBytes $before (Get-OrgBytes))
+
+    # org.json deleted after Staff read it, with -IfMatch: the race is stated, the temp file removed.
+    # The script in this scratch package is patched for the row (it deletes the file just after the
+    # temp is written), then put back.
+    $staffScript = Join-Path $pkgDir 'Scripts/Set-Staff.ps1'
+    $staffOriginal = [System.IO.File]::ReadAllText($staffScript)
+    $seedLine = '        Write-CardText -Path $temp -Content $text' + "`n"
+    $keepBytes = Get-OrgBytes
+    $keepHash = Get-OrgHash
+    try {
+        Assert-True 'the row''s patch point is in the script' ($staffOriginal.Contains($seedLine))
+        [System.IO.File]::WriteAllText($staffScript, $staffOriginal.Replace($seedLine, $seedLine + '        Remove-Item -LiteralPath $orgPath -Force' + "`n"), $utf8)
+        $gone = Invoke-OrgChart "tkStaff -Seat vp-engineering.vp-engineering -Session gone -IfMatch $keepHash"
+    }
+    finally {
+        [System.IO.File]::WriteAllText($staffScript, $staffOriginal, $utf8)
+        if (-not (Test-Path -LiteralPath $orgPath)) { [System.IO.File]::WriteAllBytes($orgPath, $keepBytes) }
+    }
+    Assert-Equal 'org.json deleted after the read, with -IfMatch: exit 2' '2' $gone.Exit $gone.All
+    Assert-True '  says the file changed, once' (([regex]::Matches($gone.All, [regex]::Escape('org.json changed since you read it; reload and try again.'))).Count -eq 1) $gone.All
+    Assert-True '  and leaves no temp file' (@(Get-ChildItem -LiteralPath $hubDir -Filter '*.p20tmp' -Force).Count -eq 0)
 
     # Refusals: exit 2, the sentence once, nothing written.
     $seatRefusals = [ordered]@{

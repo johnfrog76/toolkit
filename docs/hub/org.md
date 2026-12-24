@@ -662,7 +662,7 @@ Staff -Activate <tree-id> [-WhatIf]
   temp file beside `org.json` and are renamed over it, so a write that fails leaves the file as it was. The replacement is the
   configuration writer's own (`Install-P20TempFile`): the temp name is unique to the write, the rename is tried again after 50, 100,
   200 and 400 ms where another process has `org.json` open (the agent reads it on every request), and a write that still cannot
-  replace it exits 2 with `Could not write <path> (<reason>); the file is as it was.`, the reason the operating system's, and removes the temp file. **The writer
+  replace it exits 2 with `Could not write <path> (<reason>); the file is as it was.`, the reason the operating system's, and removes the temp file. Where a failed replacement has taken the old file away and left the new bytes in the temp file, the writer moves them into place; if even that fails it keeps the temp file, names it in the reason and says `there is still no file`. **The writer
   owns the file's layout:** the first write through `Staff` -- a `-Seat` edit included -- reformats a hand-written
   file to that layout, one-line seat objects and all, and keeps every key, note and tree, each in its order; an edit
   that changes nothing writes nothing. **A BOM is dropped:** a file saved with one is read as UTF-8, the BOM not part

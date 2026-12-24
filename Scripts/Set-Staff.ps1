@@ -871,11 +871,13 @@ $expectedBytes = -1
 try {
     if ($exists) {
         # Its bytes only: a copy would carry the file's flags (read-only, immutable) to the temp.
-        [System.IO.File]::WriteAllBytes($temp, [System.IO.File]::ReadAllBytes($orgPath))
+        $seed = [System.IO.File]::ReadAllBytes($orgPath)
+        [System.IO.File]::WriteAllBytes($temp, $seed)
         Write-CardText -Path $temp -Content $text
-        # The length the temp must have: the text in UTF-8 with no BOM, in the file's own line ending.
+        # The length the temp must have: the text in UTF-8 with no BOM, in the line ending of the
+        # bytes it was seeded with (the same ones Write-CardText read).
         $ending = $text -replace "`r`n", "`n"
-        if ([System.Text.Encoding]::UTF8.GetString([System.IO.File]::ReadAllBytes($orgPath)).Contains("`r`n")) { $ending = $ending -replace "`n", "`r`n" }
+        if ([System.Text.Encoding]::UTF8.GetString($seed).Contains("`r`n")) { $ending = $ending -replace "`n", "`r`n" }
         $expectedBytes = (New-Object System.Text.UTF8Encoding $false).GetByteCount($ending)
     }
     else {
@@ -884,11 +886,15 @@ try {
     }
 }
 catch { $writeFailure = Get-P20InnermostException $_.Exception }
-# -IfMatch holds to the last moment: a file changed while this ran is not overwritten.
-if (-not $writeFailure -and $seating -and $PSBoundParameters.ContainsKey('IfMatch') -and (Get-StaffHash (Get-StaffBytes)) -ne $readHash) {
-    Remove-Item -LiteralPath $temp -Force -ErrorAction SilentlyContinue
-    $raced = $true
+# -IfMatch holds to the last moment: a file changed, or gone, while this ran is not overwritten.
+if (-not $writeFailure -and $seating -and $PSBoundParameters.ContainsKey('IfMatch')) {
+    try {
+        $nowBytes = Get-StaffBytes
+        if ($null -eq $nowBytes -or (Get-StaffHash $nowBytes) -ne $readHash) { $raced = $true }
+    }
+    catch { $writeFailure = Get-P20InnermostException $_.Exception }
 }
+if ($raced) { Remove-Item -LiteralPath $temp -Force -ErrorAction SilentlyContinue }
 else {
     try { Install-P20TempFile -Temp $temp -Path $orgPath -ExpectedBytes $expectedBytes -WriteFailure $writeFailure }
     catch {
