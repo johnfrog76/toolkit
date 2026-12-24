@@ -482,6 +482,9 @@ try {
     # wrapper runs a script in, where a `$script:` read in a dot-sourced helper is
     # that script's and comes back empty. A scratch copy of the package, its own
     # log directory, and a file that must come out byte-identical (or still absent).
+    # A child's warning stream does not come back through the host helper's pipe, so the
+    # child sends every stream to a file and reads it back as its own output.
+    $runTyped = { param($c) ((Invoke-P20TestHost -Command ("`$capture = [System.IO.Path]::GetTempFileName(); & { $c } *> `$capture; Get-Content -LiteralPath `$capture -Encoding UTF8; Remove-Item -LiteralPath `$capture -Force") | ForEach-Object { [string]$_ }) -join "`n") }
     $typedBox = Join-Path ([System.IO.Path]::GetTempPath()) "p20-typed-$([guid]::NewGuid().ToString('N').Substring(0, 8))"
     try {
         New-Item -ItemType Directory -Path $typedBox -Force | Out-Null
@@ -509,7 +512,7 @@ try {
                 if ($state -eq 'absent') { Remove-Item -LiteralPath $typedLocalPath }
                 Get-ChildItem -LiteralPath $typedLogs -Filter 'usage.*.log' -ErrorAction SilentlyContinue | Remove-Item -Force
                 $beforeBytes = if (Test-Path -LiteralPath $typedLocalPath) { [System.IO.File]::ReadAllText($typedLocalPath) } else { '<absent>' }
-                $out = (& pwsh -NoProfile -Command $typedShapes[$shape] 2>&1 3>&1 | Out-String)
+                $out = (& $runTyped $typedShapes[$shape])
                 $label = "typed from $shape, config.local.json $state"
                 Assert-Contains "${label}: exit 2" $out 'exit=2'
                 Assert-Contains "${label}: states the refusal" $out $typedSentence
@@ -525,20 +528,44 @@ try {
         # The default prefix and the resolved one, asked from a launched script.
         $prefixProbe = Join-Path $typedBox 'prefix-probe.ps1'
         [System.IO.File]::WriteAllText($prefixProbe, "'DEFAULT=' + (Get-P20DefaultPrefix) + ' RESOLVED=' + (Resolve-P20ConfigPrefix -PackageRoot '$typedBox')")
-        $prefixOut = (& pwsh -NoProfile -Command ($typedHead + "& (Get-Module utilities) { & '$prefixProbe' }") 2>&1 3>&1 | Out-String)
+        $prefixOut = (& $runTyped ($typedHead + "& (Get-Module utilities) { & '$prefixProbe' }"))
         Assert-Contains 'from a launched script the default prefix is the shipped one' $prefixOut 'DEFAULT=tk '
         Assert-Contains 'and the resolved prefix is too' $prefixOut 'RESOLVED=tk'
-        $prefixPlain = (& pwsh -NoProfile -Command ($typedHead + "& '$prefixProbe'") 2>&1 3>&1 | Out-String)
+        $prefixPlain = (& $runTyped ($typedHead + "& '$prefixProbe'"))
         Assert-Contains 'typed from a shell the default prefix is the shipped one' $prefixPlain 'DEFAULT=tk RESOLVED=tk'
 
         # A file that ALREADY holds the prefixed key still loads: the alias is
         # read as the bare name, with its one warning, and nothing throws.
         [System.IO.File]::WriteAllText($typedLocalPath, ([ordered]@{ promptsRoot = $typedHub; aliases = [ordered]@{ tkHome = @{ path = $typedFolder; display = $true } } } | ConvertTo-Json -Depth 6))
-        $oldKey = (& pwsh -NoProfile -Command ("`$env:PSModulePath = '$typedBox'; `$env:P20_USAGE_LOG_DIR = '$typedLogs'; " + $noTracker + "Import-Module '$typedBox/Prompt20Toolkit/Prompt20Toolkit.psd1' -Force; 'imported=' + (Get-Module utilities).Name; 'alias=' + [bool](Get-Command tkHome -ErrorAction SilentlyContinue)") 2>&1 3>&1 | Out-String)
+        $oldKey = (& $runTyped ("`$env:PSModulePath = '$typedBox'; `$env:P20_USAGE_LOG_DIR = '$typedLogs'; " + $noTracker + "Import-Module '$typedBox/Prompt20Toolkit/Prompt20Toolkit.psd1' -Force; 'imported=' + (Get-Module utilities).Name; 'alias=' + [bool](Get-Command tkHome -ErrorAction SilentlyContinue)"))
         Assert-Contains 'a file already holding aliases.tkHome still imports' $oldKey 'imported=utilities'
         Assert-Contains 'and is read as the bare name, with its warning' $oldKey 'tkHome -> Home'
         Assert-Contains 'and the shortcut resolves' $oldKey 'alias=True'
         Assert-True 'and nothing threw' ($oldKey -notmatch 'Exception|Cannot bind|is not recognized') $oldKey
+
+        # The schema's own constants, asked of the module's copy from a launched script.
+        $schemaProbe = Join-Path $typedBox 'schema-probe.ps1'
+        [System.IO.File]::WriteAllText($schemaProbe, "'SPACE=' + (Get-P20ConfigSpacePrefix) + ' LEGACY=' + (Get-P20ConfigLegacySpacePrefix) + ' ACTIVE=' + (Get-P20ConfigLegacyActiveKey) + ' TEAM=' + (Get-P20ConfigTeamWorkflowKey) + ' PATH=' + (Get-P20ConfigRecipientPath) + ' ALIAS=' + (Resolve-P20SchemaKey -Key 'activeOrg' -Schema @(@{ key = 'activeSpace' })).Alias")
+        $schemaOut = (& $runTyped ($typedHead + "& (Get-Module utilities) { & '$schemaProbe' }"))
+        Assert-Contains 'the schema constants answer from a launched script' $schemaOut 'SPACE=spaces LEGACY=orgs ACTIVE=activeOrg TEAM=managerWorkflow PATH=communication.recipients'
+        Assert-Contains 'and the legacy active key still maps' $schemaOut 'ALIAS=activeOrg'
+
+        # A custom prefix, in the launched-script shape: the prefixed key under
+        # THAT prefix is refused, and tkHome is just a name under p20.
+        [System.IO.File]::WriteAllText($typedLocalPath, ([ordered]@{ promptsRoot = $typedHub; commandPrefix = 'p20' } | ConvertTo-Json))
+        $p20Before = [System.IO.File]::ReadAllText($typedLocalPath)
+        $p20Probe = Join-Path $typedBox 'p20-probe.ps1'
+        [System.IO.File]::WriteAllText($p20Probe, "p20Config -Set aliases.p20Home.path='$typedFolder' *>&1 | ForEach-Object { `"`$_`" }; 'exit=' + `$LASTEXITCODE")
+        Get-ChildItem -LiteralPath $typedLogs -Filter 'usage.*.log' -ErrorAction SilentlyContinue | Remove-Item -Force
+        $p20Out = (& $runTyped ($typedHead + "& (Get-Module utilities) { & '$p20Probe' }"))
+        Assert-Contains 'under a p20 prefix, p20Home is refused: exit 2' $p20Out 'exit=2'
+        Assert-Contains 'with the sentence naming the key' $p20Out "'p20Home' carries the command prefix. A nav alias key is bare -- set aliases.Home.path instead"
+        Assert-Equal 'and one Error block' 1 ([regex]::Matches($p20Out, '(?m)^\s*Error:').Count)
+        Assert-Equal 'and the file is unchanged' $p20Before ([System.IO.File]::ReadAllText($typedLocalPath))
+        [System.IO.File]::WriteAllText($p20Probe, "p20Config -Set aliases.tkHome.path='$typedFolder' *>&1 | ForEach-Object { `"`$_`" }; 'exit=' + `$LASTEXITCODE")
+        $p20Ok = (& $runTyped ($typedHead + "& (Get-Module utilities) { & '$p20Probe' }"))
+        Assert-Contains 'under a p20 prefix, tkHome is accepted: exit 0' $p20Ok 'exit=0'
+        Assert-Contains 'and written' ([System.IO.File]::ReadAllText($typedLocalPath)) '"tkHome"'
     }
     finally {
         Remove-Item -LiteralPath $typedBox -Recurse -Force -ErrorAction SilentlyContinue
