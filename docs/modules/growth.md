@@ -365,7 +365,7 @@ later is gated by existing.
 
 | Route | Reads / writes | Serves |
 | --- | --- | --- |
-| `GET /api/growth` | `growth/current/`, and the active Space's `trainingHoursPerQuarter` | Goals card, and the quarter line |
+| `GET /api/growth` | `growth/current/` for the list; `growth/current/` and `growth/archive/` for the quarter line; and the active Space's `trainingHoursPerQuarter` | Goals card, and the quarter line |
 | `GET /api/growth/{filename}` | one file from `growth/current/` | GoalDetailPage |
 | `GET /api/resume` | `resume/resume.md`; answers `content`, `last_modified` and the file's absolute `path` | SkillsPage |
 | `GET /api/resume-preview` | `UpdateResume -Preview`, via the bridge | SkillsPage |
@@ -483,7 +483,7 @@ tkConfig -Set spaces.<slug>.features.trainingHoursPerQuarter=8 -Hub     # whole 
 
 Unset (the default) means **no requirement, and nothing is shown**: `GET /api/growth` answers
 `trainingQuarter: null`, the page draws no line, and the CLI's inventory (`tkEnv`, `tkMenu -All`) lists the
-key as `not configured`. Set, the agent adds up the trainings in `growth/current/` and answers
+key as `not configured`. Set, the agent adds up the trainings in `growth/current/` and `growth/archive/` and answers
 
 ```json
 { "quarter": "Q3 2026", "hours": 6, "required": 8, "daysLeft": 14, "planned": 4 }
@@ -500,6 +500,12 @@ planned hours). The rules, one each:
 - **`hours` are the hours of `complete` trainings** and `planned` the hours of `new` and `active` ones,
   so a person sees what is banked and what is booked. `## Hours` is read for its number (`8`, `2.5`,
   `8 hours`); text with none is no hours. Goals and presentations are not training.
+- **The archive counts toward what is banked.** A `complete` training in `growth/archive/` (where
+  `NewGrowth -Close` puts it, with its Status unchanged) is banked in the quarter its end date falls in, so
+  archiving a finished training does not take its hours away. An archived training that is not `complete`
+  is neither banked nor planned. A filename in both folders is counted once, from `current/`. The archive
+  feeds this sum only: the Growth page's list (`GET /api/growth` `items`) and `GET /api/growth/{filename}`
+  read `growth/current/` and nothing else.
 - The key is a positive whole number. Zero, a negative, a string or a flag is no requirement.
 
 The line is plain text, not a tile: the Growth page has no StatTile to share a style with.
@@ -605,7 +611,7 @@ be invisible until it mattered:
 
 | # | Gap | What you see | Known gap |
 | --- | --- | --- | --- |
-| GR4 | The quarter line reads `growth/current/` only, shows the current quarter only, and has no history of the last four quarters | A training moved to `growth/archive/` stops counting toward the quarter it was dated in, and *Archive* in the UI (`NewGrowth -Close`) moves it there | [An archived training leaves its quarter's count](../KNOWN-GAPS.md#an-archived-training-leaves-its-quarters-count) |
+| GR4 | The quarter line shows the current quarter only, and has no history of the last four quarters | The line names this quarter and nothing earlier | [The quarter line has no history](../KNOWN-GAPS.md#the-quarter-line-has-no-history) |
 
 ### True by design
 

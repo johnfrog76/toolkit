@@ -171,7 +171,7 @@ Not Started
 `## Hours` defaults to `TBD` when none is given. `## Type` is `Voluntary` on a
 new file; `Required` and `Certification` are the other values a person writes by
 hand. `## Hours` is also what the Growth page's quarter line adds up, for a Space that states
-`trainingHoursPerQuarter`: the number in the text, summed over `Complete` trainings whose end date falls in the
+`trainingHoursPerQuarter`: the number in the text, summed over `Complete` trainings, in `growth/current/` or `growth/archive/`, whose end date falls in the
 current calendar quarter ([growth module](../modules/growth.md#the-quarter-line)).
 
 ### Presentation
