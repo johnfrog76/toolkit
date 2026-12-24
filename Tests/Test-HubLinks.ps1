@@ -174,7 +174,17 @@ Write-Host "  A link in the hub -- one rule for both halves" -ForegroundColor Cy
 Write-Host "  ---------------------------------------------" -ForegroundColor DarkGray
 Write-Host ""
 
+# -- No row can reach a real tracker ------------------------------------------
+# A signed-in machine answers `az` and `gh` for real. Every child this suite starts inherits
+# a PATH with stub az and gh first (Tests/Get-TestHost.ps1): each logs what it was asked and
+# exits 1. A row that wants a tracker scripts its own. The last assertion reads the log.
+$script:trackerStubs = New-P20TrackerStubs -Prefix 'p20-hublinks-notracker-'
 try {
+    Write-Host "-- The tracker stubs are first on PATH for every child --" -ForegroundColor Cyan
+    $null = Invoke-P20TestHost -NonInteractive -Command "az account show; gh auth status"
+    $probed = @(Get-P20TrackerStubCalls $script:trackerStubs)
+    Assert-True 'a child asking az and gh reaches the stubs, not a real tracker' ($probed.Count -eq 2 -and $probed[0] -match '^az account show' -and $probed[1] -match '^gh auth status') ($probed -join ' | ')
+    Clear-P20TrackerStubCalls $script:trackerStubs
     New-Item -ItemType Directory -Path $root -Force | Out-Null
     # The real path, so {base} in a link names the folder the disk sees.
     $base = Resolve-P20RealPath -Path (Join-Path $root 'rows')
@@ -266,6 +276,8 @@ try {
     if (-not $space.promptsFolder) { $spaceDir = Join-Path $hubDir 'github-demo' }
     $currentDir = Join-Path $spaceDir 'current'
 
+    # Env, NewItem and the rest probe the tracker. The child answers az and gh itself, signed out, before PATH is
+    # asked, so a row is about the hub and never about what this machine is signed into; a row may define its own after.
     $invoke = {
         param([string]$Snippet)
         $pkg = $pkgDir -replace "'", "''"
@@ -273,6 +285,8 @@ try {
 `$env:PSModulePath = '$pkg'
 Remove-Item Env:PROMPTS_ROOT, Env:P20_ACTIVE_SPACE, Env:P20_FEATURES -ErrorAction SilentlyContinue
 Get-ChildItem Env: | Where-Object { `$_.Name -like 'TEAMS_WEBHOOK_*' } | ForEach-Object { Remove-Item "Env:\`$(`$_.Name)" -ErrorAction SilentlyContinue }
+function global:az { `$global:LASTEXITCODE = 1 }
+function global:gh { `$global:LASTEXITCODE = 1 }
 Import-Module '$pkg/Prompt20Toolkit/Prompt20Toolkit.psd1' -Force 3>`$null 6>`$null
 $Snippet
 "EXIT=`$LASTEXITCODE"
@@ -321,7 +335,7 @@ $Snippet
         # Dashboard's card list is the same list, in its local view.
         $ran = & $invoke 'tkDashboard'
         if (-not $ran.All.Contains('== Active Prompts ==')) {
-            Write-Skip "Dashboard: $($row.case)" 'this host has the tracker, so Dashboard shows its full view and no card list'
+            Write-Skip "Dashboard: $($row.case)" 'Dashboard showed its full tracker view, not the local card list'
             continue
         }
         $listed = @(@('card.prompt.md') | Where-Object { [regex]::IsMatch($ran.All, "(?m)^\s+$([regex]::Escape($_))\s+modified") })
@@ -1512,6 +1526,9 @@ $global:P20Env = [pscustomobject]@{ Tier = 1; Tracker = 'ado' }
             Assert-True '  writes through the absolute link to the card inside the hub' ([System.IO.File]::ReadAllText($absTarget).Contains('**Started:**')) $ran.All
         }
     }
+    Write-Host "-- No row reached a tracker --" -ForegroundColor Cyan
+    $reached = @(Get-P20TrackerStubCalls $script:trackerStubs)
+    Assert-True 'no child of this suite called az or gh past its own stubs' ($reached.Count -eq 0) ($reached -join ' | ')
 }
 catch {
     $script:failed++
@@ -1519,6 +1536,7 @@ catch {
     Write-Host "        $($_.ScriptStackTrace)" -ForegroundColor DarkGray
 }
 finally {
+    Remove-P20TrackerStubs $script:trackerStubs
     Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
 }
 

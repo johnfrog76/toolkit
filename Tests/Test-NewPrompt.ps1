@@ -129,36 +129,17 @@ function Invoke-NewPrompt {
 # function in the child (see the <repo>#<n> block), which answers before PATH is
 # asked. The last assertion of the suite reads the log: any line is a row that got
 # past its own stubs.
-$script:trackerStubDir = Join-Path ([System.IO.Path]::GetTempPath()) ("p20-np-notracker-" + [System.Guid]::NewGuid().Guid.Substring(0, 8))
-$script:trackerStubLog = Join-Path $script:trackerStubDir 'calls.log'
-$script:trackerStubPath = $env:PATH
-New-Item -ItemType Directory -Path $script:trackerStubDir -Force | Out-Null
+$script:trackerStubs = New-P20TrackerStubs -Prefix 'p20-np-notracker-'
 # The PATH is put back, and the stub folder removed, in the finally at the foot of the suite.
 try {
-foreach ($tool in @('az', 'gh')) {
-    if ([System.IO.Path]::DirectorySeparatorChar -eq '\') {
-        $stub = "@echo off`r`n>>`"$($script:trackerStubLog)`" echo $tool %*`r`nexit /b 1`r`n"
-        [System.IO.File]::WriteAllText((Join-Path $script:trackerStubDir "$tool.cmd"), $stub, (New-Object System.Text.UTF8Encoding $false))
-    }
-    else {
-        $stub = "#!/bin/sh`necho `"$tool `$*`" >> '$($script:trackerStubLog -replace "'", "'\''")'`nexit 1`n"
-        $stubPath = Join-Path $script:trackerStubDir $tool
-        [System.IO.File]::WriteAllText($stubPath, $stub, (New-Object System.Text.UTF8Encoding $false))
-        $null = & chmod +x $stubPath
-    }
-}
-$env:PATH = $script:trackerStubDir + [System.IO.Path]::PathSeparator + $env:PATH
 
-function Get-TrackerStubCalls {
-    if (-not (Test-Path -LiteralPath $script:trackerStubLog)) { return @() }
-    return @(Get-Content -LiteralPath $script:trackerStubLog -Encoding UTF8 | Where-Object { $_ })
-}
+function Get-TrackerStubCalls { return @(Get-P20TrackerStubCalls $script:trackerStubs) }
 
 Write-Host "-- The tracker stubs are first on PATH for every child --" -ForegroundColor Cyan
 $null = Invoke-P20TestHost -NonInteractive -Command "az account show; gh issue view 14"
 $probed = @(Get-TrackerStubCalls)
 Assert-True 'a child asking az and gh reaches the stubs, not a real tracker' ($probed.Count -eq 2 -and $probed[0] -match '^az account show' -and $probed[1] -match '^gh issue view 14') ($probed -join ' | ')
-Remove-Item -LiteralPath $script:trackerStubLog -ErrorAction SilentlyContinue
+Clear-P20TrackerStubCalls $script:trackerStubs
 Write-Host ""
 
 function Invoke-NewPromptNoTracker {
@@ -1411,8 +1392,7 @@ catch {
     Assert-True 'the suite ran to the end without a terminating error' $false $_.Exception.Message
 }
 finally {
-    $env:PATH = $script:trackerStubPath
-    Remove-PromptSandbox $script:trackerStubDir
+    Remove-P20TrackerStubs $script:trackerStubs
 }
 
 Write-Host ""

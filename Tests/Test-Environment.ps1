@@ -38,10 +38,13 @@
     PROMPTS_ROOT and P20_USAGE_LOG_DIR at them, and clears the Teams webhook
     variables so the inventory's last row is the same on every machine.
 
-    `az` is never really called: the child shell defines an `az` of its own that
-    returns nothing and a non-zero exit code before the module is imported, so
-    the environment probe takes its "not logged in" path without a network call
-    or a real credential being read.
+    Neither `az` nor `gh` is ever really called: the child shell defines one of
+    each that returns nothing and a non-zero exit code before the module is
+    imported, so the environment probe takes its "not logged in" path without a
+    network call or a real credential being read. As a second wall, stub az and
+    gh sit first on PATH for the whole suite and log what they are asked; the
+    last assertion fails if any row reached them. Section 7 scripts its own
+    stand-ins ahead of those, because it is about what a child would run.
 
     Run:  pwsh -File Tests/Test-Environment.ps1
 #>
@@ -161,9 +164,9 @@ function New-EnvSandbox {
 #                   the wrong reason.
 #   P20_USAGE_LOG   the scratch logs folder, so a run appends nothing to the
 #                   engineer's usage log.
-#   az              a stub that produces no output and a non-zero exit code.
-#                   Get-Environment.ps1 probes `az account show`; a suite must
-#                   not run a real one, and a machine that happens to be logged
+#   az, gh          stubs that produce no output and a non-zero exit code.
+#                   Get-Environment.ps1 probes `az account show` and `gh auth
+#                   status`; a suite must not run a real one, and a machine that happens to be logged
 #                   in must not print different rows from one that is not.
 #   TEAMS_WEBHOOK_* cleared, so the Teams row is the same on every machine.
 function New-ChildPreamble {
@@ -177,6 +180,7 @@ function New-ChildPreamble {
 Get-ChildItem Env: | Where-Object { `$_.Name -like 'TEAMS_WEBHOOK_*' } |
     ForEach-Object { Remove-Item "Env:\`$(`$_.Name)" -ErrorAction SilentlyContinue }
 function global:az { `$global:LASTEXITCODE = 1 }
+function global:gh { `$global:LASTEXITCODE = 1 }
 Import-Module '$pkg/utilities.psm1' -Force -DisableNameChecking
 "@
 }
@@ -210,7 +214,17 @@ Write-Host "  Env -- the optional-surface inventory through the wrapper" -Foregr
 Write-Host "  ------------------------------------------------" -ForegroundColor DarkGray
 Write-Host ""
 
+# No row can reach a real tracker: stub az and gh first on PATH for every child, and the last
+# assertion reads their log. The stand-ins of section 7 script their own answers ahead of these.
+. (Join-Path $testDir 'Get-TestHost.ps1')
+$script:trackerStubs = New-P20TrackerStubs -Prefix 'p20-env-notracker-'
 try {
+
+Write-Host "-- The tracker stubs are first on PATH for every child --" -ForegroundColor Cyan
+$null = Invoke-P20TestHost -NonInteractive -Command "az account show; gh auth status"
+$probed = @(Get-P20TrackerStubCalls $script:trackerStubs)
+Assert-True 'a child asking az and gh reaches the stubs, not a real tracker' ($probed.Count -eq 2 -and $probed[0] -match '^az account show' -and $probed[1] -match '^gh auth status') ($probed -join ' | ')
+Clear-P20TrackerStubCalls $script:trackerStubs
 
 New-EnvSandbox
 
@@ -299,6 +313,7 @@ Remove-Item Env:\PROMPTS_ROOT -ErrorAction SilentlyContinue
 Get-ChildItem Env: | Where-Object { `$_.Name -like 'TEAMS_WEBHOOK_*' } |
     ForEach-Object { Remove-Item "Env:\`$(`$_.Name)" -ErrorAction SilentlyContinue }
 function global:az { `$global:LASTEXITCODE = 1 }
+function global:gh { `$global:LASTEXITCODE = 1 }
 Import-Module '$pkgQ/utilities.psm1' -Force -DisableNameChecking
 tkEnv
 "@
@@ -842,6 +857,11 @@ finally {
     [System.IO.File]::WriteAllText($localFile, $liveLocalKept, $utf8)
 }
 
+
+Write-Host "-- No row reached a tracker --" -ForegroundColor Cyan
+$reached = @(Get-P20TrackerStubCalls $script:trackerStubs)
+Assert-True 'no child of this suite called az or gh past its own stubs' ($reached.Count -eq 0) ($reached -join ' | ')
+
 $total = $script:passed + $script:failed
 
 }
@@ -849,6 +869,7 @@ catch {
     Assert-True 'the cases ran to the end without a terminating error' $false $_.Exception.Message
 }
 finally {
+    Remove-P20TrackerStubs $script:trackerStubs
     if (Test-Path $sandboxRoot) { Remove-Item -Recurse -Force $sandboxRoot -ErrorAction SilentlyContinue }
 }
 Write-Host "  Results: $script:passed/$total passed" -ForegroundColor $(if ($script:failed -eq 0) { 'Green' } else { 'Red' })
