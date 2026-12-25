@@ -151,7 +151,7 @@ describe("consts.json", () => {
     expect(ASSETS.coverExtensions).toEqual(["png", "jpg", "jpeg", "webp", "gif"]);
     expect(ASSETS.coverMaxBytes).toBe(5242880);
     expect(consts.regex.dueLine).toBe(
-      String.raw`(?m)^\*\*Due:\*\*[ \t]*(\d{4}-\d{2}-\d{2})(?:T(\d{2}:\d{2}))?`,
+      String.raw`(?m)^\*\*Due:\*\*[ \t]*(\d{4}-\d{2}-\d{2})(?:T(\d{2}:\d{2})(?::(\d{2}))?(Z|[+-]\d{2}:\d{2})?)?`,
     );
     // A card's Tags: line splits on a comma or an Azure DevOps semicolon (the agent reads it).
     expect(consts.regex.tagSeparator).toBe("[,;]");

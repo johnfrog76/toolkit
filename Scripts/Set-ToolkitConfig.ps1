@@ -574,6 +574,7 @@ if (-not $Set -and -not $Unset) {
 
 $changes = @()          # { Key, File, Old, New, Action }
 $aliasNotes = @()       # said once, after the change list
+$migrationLines = @()   # a legacy nav alias renamed to its bare spelling
 $pendingLocal = $localCfg
 $pendingHub = $hubCfg
 $touchLocal = $false
@@ -690,6 +691,48 @@ function ConvertTo-UnsetKeys {
         }
     }
     return @($keys)
+}
+
+function Get-LegacyAliasNames {
+    <#
+      The spellings of nav alias <Bare> in a config object that still carry the
+      configured prefix (tkWork for Work): keys an older file wrote and every
+      reader still accepts. The bare key itself is not one of them.
+    #>
+    param($Object, [string]$Bare)
+    if ($null -eq $Object -or -not $Object.PSObject.Properties['aliases']) { return @() }
+    $holder = $Object.aliases
+    if (-not ($holder -is [System.Management.Automation.PSCustomObject])) { return @() }
+    $prefix = Get-P20SchemaPrefix
+    return @($holder.PSObject.Properties | Where-Object {
+        $_.Name -cne $Bare -and (ConvertTo-P20BareAliasKey -Key $_.Name -Prefix $prefix) -ceq $Bare
+    } | ForEach-Object { $_.Name })
+}
+
+function Move-LegacyAliasToBare {
+    <#
+      A -Set on the bare name migrates a legacy spelling: its other fields move
+      onto the bare entry where the bare entry has none of its own, and the
+      legacy key goes. The bare entry's own fields -- the one just set included --
+      win. Returns the lines to say.
+    #>
+    param([string]$Bare)
+    $said = @()
+    foreach ($legacy in (Get-LegacyAliasNames $pendingLocal $Bare)) {
+        $holder = $pendingLocal.aliases
+        $from = $holder.PSObject.Properties[$legacy].Value
+        $toProp = $holder.PSObject.Properties[$Bare]
+        if ($toProp -and ($from -is [System.Management.Automation.PSCustomObject]) -and ($toProp.Value -is [System.Management.Automation.PSCustomObject])) {
+            foreach ($field in @($from.PSObject.Properties)) {
+                if (-not $toProp.Value.PSObject.Properties[$field.Name]) {
+                    $toProp.Value | Add-Member -NotePropertyName $field.Name -NotePropertyValue $field.Value
+                }
+            }
+        }
+        $holder.PSObject.Properties.Remove($legacy)
+        $said += "Renamed aliases.$legacy to aliases.$Bare."
+    }
+    return $said
 }
 
 foreach ($pair in (ConvertTo-SetPairs $Set)) {
@@ -859,6 +902,12 @@ foreach ($pair in (ConvertTo-SetPairs $Set)) {
     $touchLocal = $true
     $changes += [PSCustomObject]@{ Key = $key; File = 'config.local.json'; Old = (Format-Value $old.Value); New = (Format-Value $value); Action = 'set' }
 
+    # A legacy spelling of the alias just written (tkWork for Work) is migrated: it
+    # is read as the bare name already, so the bare entry takes it over.
+    if ($key -match '^aliases\.([^.]+)\.[^.]+$') {
+        $migrationLines += @(Move-LegacyAliasToBare $Matches[1])
+    }
+
     # A nav shortcut of your own, set by its path. Two things the person typing
     # it cannot see: a local-only alias is registered only while `display` is
     # true, so it is written true here in the same write (a person who sets a
@@ -934,6 +983,41 @@ foreach ($rawKey in (ConvertTo-UnsetKeys $Unset)) {
             Write-Host "  spaces.$slug has no patch in config.local.json -- nothing to remove." -ForegroundColor DarkGray
         }
         continue
+    }
+
+    # A nav alias a file spells with the prefix (tkWork) stays manageable: -Unset of
+    # that spelling removes its field, and -Unset of the bare name removes the field
+    # from the bare entry and from every legacy spelling that holds it. A legacy
+    # entry left with no fields goes. Nothing is renamed by an -Unset.
+    if ($key -match '^aliases\.([^.]+)\.([^.]+)$' -and (Test-P20CommandName $Matches[1]) -and (@(Get-P20AliasFieldSchema | ForEach-Object { $_.key }) -contains $Matches[2])) {
+        $typedName = $Matches[1]
+        $aliasField = $Matches[2]
+        $bareName = ConvertTo-P20BareAliasKey -Key $typedName -Prefix (Get-P20SchemaPrefix)
+        $legacyTyped = ($typedName -cne $bareName)
+        $spellings = @()
+        if ($legacyTyped) { $spellings = @($typedName) }
+        else { $spellings = @(Get-LegacyAliasNames $pendingLocal $bareName) }
+        if ($legacyTyped -or $spellings.Count -gt 0) {
+            if (-not $legacyTyped) { $spellings = @($bareName) + $spellings }
+            $removedAny = $false
+            foreach ($spelling in $spellings) {
+                $path = "aliases.$spelling.$aliasField"
+                $old = (Get-PathValue $pendingLocal $path)
+                if (-not (Remove-PathValue $pendingLocal $path)) { continue }
+                $removedAny = $true
+                $touchLocal = $true
+                $changes += [PSCustomObject]@{ Key = $path; File = 'config.local.json'; Old = (Format-Value $old.Value); New = ''; Action = 'unset' }
+                $entry = Get-PathValue $pendingLocal "aliases.$spelling"
+                if ($spelling -cne $bareName -and $entry.Found -and ($entry.Value -is [System.Management.Automation.PSCustomObject]) -and @($entry.Value.PSObject.Properties).Count -eq 0) {
+                    [void](Remove-PathValue $pendingLocal "aliases.$spelling")
+                    $changes += [PSCustomObject]@{ Key = "aliases.$spelling"; File = 'config.local.json'; Old = 'no field left'; New = ''; Action = 'unset' }
+                }
+            }
+            if (-not $removedAny) {
+                Write-Host "  aliases.$typedName.$aliasField is not set in config.local.json -- nothing to remove." -ForegroundColor DarkGray
+            }
+            continue
+        }
     }
 
     $resolvedKey = Resolve-P20SchemaKey -Key $key -Schema $configSchema
@@ -1027,8 +1111,20 @@ if ($changes.Count -eq 0) {
 # comes out saying the new name where the old one stood. The keys a person
 # TYPES (`spaces.<slug>.status`, `activeOrg`) are the verb's vocabulary and
 # stay until stage 3 renames it.
-if ($touchLocal) { Write-ConfigJson -Path $localPath -Value $pendingLocal }
-if ($touchHub) { Write-ConfigJson -Path $hubPath -Value $pendingHub }
+# A write that cannot replace its file throws the stated sentence; it is a refusal, and the
+# file it names is as it was. The two files are written one after the other, so when the
+# second fails the first has already landed, and the refusal says so.
+$landedPaths = @()
+try {
+    if ($touchLocal) { Write-ConfigJson -Path $localPath -Value $pendingLocal; $landedPaths += $localPath }
+    if ($touchHub) { Write-ConfigJson -Path $hubPath -Value $pendingHub; $landedPaths += $hubPath }
+}
+catch {
+    $refusal = $_.Exception.Message
+    if ($landedPaths.Count -gt 0) { $refusal = "$refusal $($landedPaths -join ', ') was already written." }
+    Write-CliError -Message $refusal -Hint (Get-P20WriteRefusalHint)
+    exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
+}
 
 Write-Host ''
 foreach ($change in $changes) {
@@ -1048,6 +1144,10 @@ foreach ($change in $changes) {
 # ADO reachability probe and the resolved identity -- which `email` and a change
 # of org fall behind. The agent's PUT /api/config clears both after a write, so
 # a browser edit is immediate; a hand-run of this verb waits out the TTL.
+foreach ($line in $migrationLines) {
+    Write-Host ''
+    Write-Host "  $line"
+}
 foreach ($note in $aliasNotes) {
     Write-Host ''
     Write-Host "  $note" -ForegroundColor Yellow

@@ -79,7 +79,11 @@ if ($Ack) {
         $localCfg = [PSCustomObject]@{}
     }
     $localCfg | Add-Member -NotePropertyName 'errorsAckedAt' -NotePropertyValue (Get-Date -Format 'yyyy-MM-ddTHH:mm:ss') -Force
-    Write-ConfigJson -Path $localCfgPath -Value $localCfg
+    try { Write-ConfigJson -Path $localCfgPath -Value $localCfg }
+    catch {
+        Write-CliError -Message $_.Exception.Message -Hint (Get-P20WriteRefusalHint)
+        exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
+    }
     Write-Host "  Errors acknowledged - indicator dismissed until new errors occur." -ForegroundColor Green
     return
 }

@@ -477,6 +477,196 @@ try {
         Remove-Item -LiteralPath $nameBox -Recurse -Force -ErrorAction SilentlyContinue
     }
 
+    # A nav alias key that carries the prefix is refused as the verb is TYPED,
+    # in a fresh shell and from a script the module launched -- the shape every
+    # wrapper runs a script in, where a `$script:` read in a dot-sourced helper is
+    # that script's and comes back empty. A scratch copy of the package, its own
+    # log directory, and a file that must come out byte-identical (or still absent).
+    # A child's warning stream does not come back through the host helper's pipe, so the
+    # child sends every stream to a file and reads it back as its own output.
+    $runTyped = { param($c) ((Invoke-P20TestHost -Command ("`$capture = [System.IO.Path]::GetTempFileName(); & { $c } *> `$capture; Get-Content -LiteralPath `$capture -Encoding UTF8; Remove-Item -LiteralPath `$capture -Force") | ForEach-Object { [string]$_ }) -join "`n") }
+    $typedBox = Join-Path ([System.IO.Path]::GetTempPath()) "p20-typed-$([guid]::NewGuid().ToString('N').Substring(0, 8))"
+    try {
+        New-Item -ItemType Directory -Path $typedBox -Force | Out-Null
+        foreach ($item in @('Prompt20Toolkit', 'Scripts', 'Config', 'utilities.psm1', 'config.default.json', 'consts.json')) {
+            Copy-Item -LiteralPath (Join-Path $pkgRoot $item) -Destination $typedBox -Recurse
+        }
+        $typedHub = Join-Path $typedBox 'hub'
+        $typedFolder = Join-Path $typedBox 'folder'
+        $typedLogs = Join-Path $typedBox 'logs'
+        foreach ($d in @($typedHub, $typedFolder, $typedLogs)) { New-Item -ItemType Directory -Path $d -Force | Out-Null }
+        $typedLocalPath = Join-Path $typedBox 'config.local.json'
+        $typedLocalText = '{ "promptsRoot": ' + (ConvertTo-Json $typedHub) + ' }'
+        $typedHead = "`$env:PSModulePath = '$typedBox'; `$env:P20_USAGE_LOG_DIR = '$typedLogs'; Remove-Item Env:TOOLKIT_QUIET_STARTUP -ErrorAction SilentlyContinue; " + $noTracker + "Import-Module '$typedBox/Prompt20Toolkit/Prompt20Toolkit.psd1' -Force 3>`$null; "
+        $typedVerb = "tkConfig -Set aliases.tkHome.path='$typedFolder' *>&1 | ForEach-Object { `"`$_`" }; 'exit=' + `$LASTEXITCODE"
+        $typedProbe = Join-Path $typedBox 'typed-probe.ps1'
+        [System.IO.File]::WriteAllText($typedProbe, $typedVerb)
+        $typedShapes = [ordered]@{
+            'a fresh shell'                   = $typedHead + $typedVerb
+            'a script the module launched'    = $typedHead + "& (Get-Module utilities) { & '$typedProbe' }"
+        }
+        $typedSentence = "'tkHome' carries the command prefix. A nav alias key is bare -- set aliases.Home.path instead; the prefix is added when the alias is registered."
+        foreach ($shape in $typedShapes.Keys) {
+            foreach ($state in @('absent', 'present')) {
+                [System.IO.File]::WriteAllText($typedLocalPath, $typedLocalText)
+                if ($state -eq 'absent') { Remove-Item -LiteralPath $typedLocalPath }
+                Get-ChildItem -LiteralPath $typedLogs -Filter 'usage.*.log' -ErrorAction SilentlyContinue | Remove-Item -Force
+                $beforeBytes = if (Test-Path -LiteralPath $typedLocalPath) { [System.IO.File]::ReadAllText($typedLocalPath) } else { '<absent>' }
+                $out = (& $runTyped $typedShapes[$shape])
+                $label = "typed from $shape, config.local.json $state"
+                Assert-Contains "${label}: exit 2" $out 'exit=2'
+                Assert-Contains "${label}: states the refusal" $out $typedSentence
+                Assert-Equal "${label}: exactly one Error block" 1 ([regex]::Matches($out, '(?m)^\s*Error:').Count)
+                Assert-Contains "${label}: and a Hint" $out 'Hint:'
+                $afterBytes = if (Test-Path -LiteralPath $typedLocalPath) { [System.IO.File]::ReadAllText($typedLocalPath) } else { '<absent>' }
+                Assert-Equal "${label}: the file is not written" $beforeBytes $afterBytes
+                $logText = (Get-ChildItem -LiteralPath $typedLogs -Filter 'usage.*.log' -ErrorAction SilentlyContinue | ForEach-Object { Get-Content -LiteralPath $_.FullName -Raw -Encoding UTF8 }) -join ''
+                Assert-True "${label}: an ERR line carries the reason" ($logText -match "(?m)\tERR\t[^\t]*\t.*carries the command prefix") $logText
+            }
+        }
+
+        # The default prefix and the resolved one, asked from a launched script.
+        $prefixProbe = Join-Path $typedBox 'prefix-probe.ps1'
+        [System.IO.File]::WriteAllText($prefixProbe, "'DEFAULT=' + (Get-P20DefaultPrefix) + ' RESOLVED=' + (Resolve-P20ConfigPrefix -PackageRoot '$typedBox')")
+        $prefixOut = (& $runTyped ($typedHead + "& (Get-Module utilities) { & '$prefixProbe' }"))
+        Assert-Contains 'from a launched script the default prefix is the shipped one' $prefixOut 'DEFAULT=tk '
+        Assert-Contains 'and the resolved prefix is too' $prefixOut 'RESOLVED=tk'
+        $prefixPlain = (& $runTyped ($typedHead + "& '$prefixProbe'"))
+        Assert-Contains 'typed from a shell the default prefix is the shipped one' $prefixPlain 'DEFAULT=tk RESOLVED=tk'
+
+        # A file that ALREADY holds the prefixed key still loads: the alias is
+        # read as the bare name, with its one warning, and nothing throws.
+        [System.IO.File]::WriteAllText($typedLocalPath, ([ordered]@{ promptsRoot = $typedHub; aliases = [ordered]@{ tkHome = @{ path = $typedFolder; display = $true } } } | ConvertTo-Json -Depth 6))
+        $oldKey = (& $runTyped ("`$env:PSModulePath = '$typedBox'; `$env:P20_USAGE_LOG_DIR = '$typedLogs'; " + $noTracker + "Import-Module '$typedBox/Prompt20Toolkit/Prompt20Toolkit.psd1' -Force; 'imported=' + (Get-Module utilities).Name; 'alias=' + [bool](Get-Command tkHome -ErrorAction SilentlyContinue)"))
+        Assert-Contains 'a file already holding aliases.tkHome still imports' $oldKey 'imported=utilities'
+        Assert-Contains 'and is read as the bare name, with its warning' $oldKey 'tkHome -> Home'
+        Assert-Contains 'and the shortcut resolves' $oldKey 'alias=True'
+        Assert-True 'and nothing threw' ($oldKey -notmatch 'Exception|Cannot bind|is not recognized') $oldKey
+
+        # The schema's own constants, asked of the module's copy from a launched script.
+        $schemaProbe = Join-Path $typedBox 'schema-probe.ps1'
+        [System.IO.File]::WriteAllText($schemaProbe, "'SPACE=' + (Get-P20ConfigSpacePrefix) + ' LEGACY=' + (Get-P20ConfigLegacySpacePrefix) + ' ACTIVE=' + (Get-P20ConfigLegacyActiveKey) + ' TEAM=' + (Get-P20ConfigTeamWorkflowKey) + ' PATH=' + (Get-P20ConfigRecipientPath) + ' ALIAS=' + (Resolve-P20SchemaKey -Key 'activeOrg' -Schema @(@{ key = 'activeSpace' })).Alias")
+        $schemaOut = (& $runTyped ($typedHead + "& (Get-Module utilities) { & '$schemaProbe' }"))
+        Assert-Contains 'the schema constants answer from a launched script' $schemaOut 'SPACE=spaces LEGACY=orgs ACTIVE=activeOrg TEAM=managerWorkflow PATH=communication.recipients'
+        Assert-Contains 'and the legacy active key still maps' $schemaOut 'ALIAS=activeOrg'
+
+        # A custom prefix, in the launched-script shape: the prefixed key under
+        # THAT prefix is refused, and tkHome is just a name under p20.
+        [System.IO.File]::WriteAllText($typedLocalPath, ([ordered]@{ promptsRoot = $typedHub; commandPrefix = 'p20' } | ConvertTo-Json))
+        $p20Before = [System.IO.File]::ReadAllText($typedLocalPath)
+        $p20Probe = Join-Path $typedBox 'p20-probe.ps1'
+        [System.IO.File]::WriteAllText($p20Probe, "p20Config -Set aliases.p20Home.path='$typedFolder' *>&1 | ForEach-Object { `"`$_`" }; 'exit=' + `$LASTEXITCODE")
+        Get-ChildItem -LiteralPath $typedLogs -Filter 'usage.*.log' -ErrorAction SilentlyContinue | Remove-Item -Force
+        $p20Out = (& $runTyped ($typedHead + "& (Get-Module utilities) { & '$p20Probe' }"))
+        Assert-Contains 'under a p20 prefix, p20Home is refused: exit 2' $p20Out 'exit=2'
+        Assert-Contains 'with the sentence naming the key' $p20Out "'p20Home' carries the command prefix. A nav alias key is bare -- set aliases.Home.path instead"
+        Assert-Equal 'and one Error block' 1 ([regex]::Matches($p20Out, '(?m)^\s*Error:').Count)
+        Assert-Equal 'and the file is unchanged' $p20Before ([System.IO.File]::ReadAllText($typedLocalPath))
+        [System.IO.File]::WriteAllText($p20Probe, "p20Config -Set aliases.tkHome.path='$typedFolder' *>&1 | ForEach-Object { `"`$_`" }; 'exit=' + `$LASTEXITCODE")
+        $p20Ok = (& $runTyped ($typedHead + "& (Get-Module utilities) { & '$p20Probe' }"))
+        Assert-Contains 'under a p20 prefix, tkHome is accepted: exit 0' $p20Ok 'exit=0'
+        Assert-Contains 'and written' ([System.IO.File]::ReadAllText($typedLocalPath)) '"tkHome"'
+    }
+    finally {
+        Remove-Item -LiteralPath $typedBox -Recurse -Force -ErrorAction SilentlyContinue
+    }
+
+    # A nav alias a file still spells with the prefix (tkWork) stays manageable
+    # through Config: a -Set of the bare name migrates it, an -Unset removes the
+    # field from whichever spelling holds it (and renames nothing). The verb is
+    # typed in a fresh shell on a scratch package, as the drawer's PUT runs it.
+    $migBox = Join-Path ([System.IO.Path]::GetTempPath()) "p20-migrate-$([guid]::NewGuid().ToString('N').Substring(0, 8))"
+    try {
+        New-Item -ItemType Directory -Path $migBox -Force | Out-Null
+        foreach ($item in @('Prompt20Toolkit', 'Scripts', 'Config', 'utilities.psm1', 'config.default.json', 'consts.json')) {
+            Copy-Item -LiteralPath (Join-Path $pkgRoot $item) -Destination $migBox -Recurse
+        }
+        $migHub = Join-Path $migBox 'hub'
+        $migFolder = Join-Path $migBox 'folder'
+        $migLogs = Join-Path $migBox 'logs'
+        foreach ($d in @($migHub, $migFolder, $migLogs)) { New-Item -ItemType Directory -Path $d -Force | Out-Null }
+        $migLocal = Join-Path $migBox 'config.local.json'
+        $migHead = "`$env:PSModulePath = '$migBox'; `$env:P20_USAGE_LOG_DIR = '$migLogs'; Remove-Item Env:TOOLKIT_QUIET_STARTUP -ErrorAction SilentlyContinue; " + $noTracker + "Import-Module '$migBox/Prompt20Toolkit/Prompt20Toolkit.psd1' -Force 3>`$null; "
+        $migRun = {
+            param($Prefix, $Aliases, [string]$Verb)
+            $doc = [ordered]@{ promptsRoot = $migHub }
+            if ($Prefix -ne 'tk') { $doc.commandPrefix = $Prefix }
+            $doc.aliases = $Aliases
+            [System.IO.File]::WriteAllText($migLocal, ($doc | ConvertTo-Json -Depth 6))
+            $out = (& $runTyped ($migHead + "${Prefix}Config $Verb *>&1 | ForEach-Object { `"`$_`" }; 'exit=' + `$LASTEXITCODE"))
+            $after = (Get-Content -LiteralPath $migLocal -Raw -Encoding UTF8 | ConvertFrom-Json)
+            return @{ Out = $out; Aliases = $after.aliases }
+        }
+        $names = { param($a) @($a.PSObject.Properties | ForEach-Object { $_.Name }) -join ',' }
+
+        # 1. legacy only, -Set bare: migrated, the line printed, the other fields carried
+        $r = & $migRun 'tk' ([ordered]@{ tkWork = [ordered]@{ path = '/old'; display = $false; description = 'kept' } }) "-Set aliases.Work.path='$migFolder'"
+        Assert-Contains 'migration 1: exit 0' $r.Out 'exit=0'
+        Assert-Contains 'migration 1: the line is printed' $r.Out 'Renamed aliases.tkWork to aliases.Work.'
+        Assert-True 'migration 1: the line carries the same two-space indent as the summary lines' ($r.Out -match '(?m)^  Renamed aliases\.tkWork to aliases\.Work\.\r?$') $r.Out
+        Assert-Equal 'migration 1: only the bare key is left' 'Work' (& $names $r.Aliases)
+        Assert-Equal 'migration 1: the path is the new one' $migFolder $r.Aliases.Work.path
+        Assert-Equal 'migration 1: display is carried over' $false $r.Aliases.Work.display
+        Assert-Equal 'migration 1: description is carried over' 'kept' $r.Aliases.Work.description
+
+        # 2. both spellings, -Set bare: the bare fields win, the legacy goes
+        $r = & $migRun 'tk' ([ordered]@{ tkWork = [ordered]@{ path = '/old'; description = 'legacy'; display = $false }; Work = [ordered]@{ path = '/bare'; description = 'bare' } }) "-Set aliases.Work.path='$migFolder'"
+        Assert-Contains 'migration 2: the line is printed' $r.Out 'Renamed aliases.tkWork to aliases.Work.'
+        Assert-Equal 'migration 2: only the bare key is left' 'Work' (& $names $r.Aliases)
+        Assert-Equal 'migration 2: the bare description wins' 'bare' $r.Aliases.Work.description
+        Assert-Equal 'migration 2: the path set wins' $migFolder $r.Aliases.Work.path
+        Assert-Equal 'migration 2: a field only the legacy held is carried' $false $r.Aliases.Work.display
+
+        # 3. legacy with other fields, -Unset bare .path: the field goes, the rest stays under the legacy name
+        $r = & $migRun 'tk' ([ordered]@{ tkWork = [ordered]@{ path = '/old'; display = $false } }) "-Unset aliases.Work.path"
+        Assert-Contains 'unset 3: exit 0' $r.Out 'exit=0'
+        Assert-Equal 'unset 3: it stays under its legacy spelling, not renamed' 'tkWork' (& $names $r.Aliases)
+        Assert-Equal 'unset 3: the other field is kept' $false $r.Aliases.tkWork.display
+        Assert-True 'unset 3: the path is gone' (-not $r.Aliases.tkWork.PSObject.Properties['path']) ''
+        Assert-True 'unset 3: and no rename line is printed' ($r.Out -notmatch 'Renamed aliases') $r.Out
+
+        # 3b. both spellings hold a path: -Unset bare removes it from both
+        $r = & $migRun 'tk' ([ordered]@{ tkWork = [ordered]@{ path = '/old'; display = $false }; Work = [ordered]@{ path = '/bare'; description = 'd' } }) "-Unset aliases.Work.path"
+        Assert-True 'unset 3b: the path is gone from both spellings' ((-not $r.Aliases.tkWork.PSObject.Properties['path']) -and (-not $r.Aliases.Work.PSObject.Properties['path'])) ''
+        Assert-Equal 'unset 3b: their other fields stay' 'd' $r.Aliases.Work.description
+
+        # 4. -Unset of the prefixed spelling is allowed; -Set of it stays refused
+        $r = & $migRun 'tk' ([ordered]@{ tkWork = [ordered]@{ path = '/old'; display = $false } }) "-Unset aliases.tkWork.path"
+        Assert-Contains 'unset 4: the prefixed spelling is accepted' $r.Out 'exit=0'
+        Assert-True 'unset 4: its path is gone and its other field stays' ((-not $r.Aliases.tkWork.PSObject.Properties['path']) -and ($r.Aliases.tkWork.display -eq $false)) ''
+        $r = & $migRun 'tk' ([ordered]@{ tkWork = [ordered]@{ path = '/old' } }) "-Set aliases.tkWork.path='$migFolder'"
+        Assert-Contains 'set 4: -Set of the prefixed spelling is still refused' $r.Out 'exit=2'
+        Assert-Contains 'with the existing sentence' $r.Out "'tkWork' carries the command prefix. A nav alias key is bare -- set aliases.Work.path instead"
+        Assert-Equal 'and the file is as it was' '/old' $r.Aliases.tkWork.path
+
+        # 5. -Unset bare when only the legacy holds .path and it is its only field: the entry goes
+        $r = & $migRun 'tk' ([ordered]@{ tkWork = [ordered]@{ path = '/old' } }) "-Unset aliases.Work.path"
+        Assert-Equal 'unset 5: the legacy entry is removed entirely' '' (& $names $r.Aliases)
+
+        # 6. the drawer's clear: PUT /api/config sends the unset as one JSON array argument
+        $r = & $migRun 'tk' ([ordered]@{ tkWork = [ordered]@{ path = '/old' } }) "-Unset '[`"aliases.Work.path`"]'"
+        Assert-Contains 'drawer 6: the JSON-array form exits 0' $r.Out 'exit=0'
+        Assert-Equal 'drawer 6: and removes the legacy entry too' '' (& $names $r.Aliases)
+
+        # 7. a file nobody touches still imports with its warning, byte for byte
+        [System.IO.File]::WriteAllText($migLocal, ([ordered]@{ promptsRoot = $migHub; aliases = [ordered]@{ tkWork = [ordered]@{ path = $migFolder; display = $true } } } | ConvertTo-Json -Depth 6))
+        $migBytes = [System.IO.File]::ReadAllText($migLocal)
+        $r7 = (& $runTyped ("`$env:PSModulePath = '$migBox'; `$env:P20_USAGE_LOG_DIR = '$migLogs'; " + $noTracker + "Import-Module '$migBox/Prompt20Toolkit/Prompt20Toolkit.psd1' -Force; 'alias=' + [bool](Get-Command tkWork -ErrorAction SilentlyContinue)"))
+        Assert-Contains 'untouched 7: it imports and the shortcut resolves' $r7 'alias=True'
+        Assert-Contains 'untouched 7: with its warning' $r7 'tkWork -> Work'
+        Assert-Equal 'untouched 7: the file is unchanged on disk' $migBytes ([System.IO.File]::ReadAllText($migLocal))
+
+        # 8. row 1 under a configured prefix: p20Work, not tkWork
+        $r = & $migRun 'p20' ([ordered]@{ p20Work = [ordered]@{ path = '/old'; display = $false } }) "-Set aliases.Work.path='$migFolder'"
+        Assert-Contains 'p20 8: the line names the configured prefix' $r.Out 'Renamed aliases.p20Work to aliases.Work.'
+        Assert-Equal 'p20 8: only the bare key is left' 'Work' (& $names $r.Aliases)
+        Assert-Equal 'p20 8: display is carried over' $false $r.Aliases.Work.display
+    }
+    catch { Assert-True 'the migration rows ran to the end without a terminating error' $false $_.Exception.Message }
+    finally {
+        Remove-Item -LiteralPath $migBox -Recurse -Force -ErrorAction SilentlyContinue
+    }
+
     # A Space's checkout (spaceCheckouts.<slug>.path, #146): this machine's, so
     # config.local.json and never hub.json; keyed by a Space that exists; one
     # shape. And -List names the Space you are in, so the drawer has its field.
@@ -1622,6 +1812,248 @@ try {
 }
 catch { Assert-True 'the cases ran to the end without a terminating error' $false $_.Exception.Message }
 finally { Remove-Item $p405 -Recurse -Force -ErrorAction SilentlyContinue }
+
+Write-Host "-- A write that cannot replace the file leaves it as it was --" -ForegroundColor Cyan
+$onWindows = ([System.Environment]::OSVersion.Platform -eq [System.PlatformID]::Win32NT)
+$box = New-ConfigSandbox
+# A way to make the replacement itself fail while the temp file can still be created: the
+# target is made immutable. chflags on macOS and the BSDs; chattr on Linux, root only.
+$lockOn = $null
+$lockOff = $null
+$lockOffCmd = ''
+if (-not $onWindows) {
+    if (Get-Command chflags -ErrorAction SilentlyContinue) {
+        $lockOn = { param($f) & chflags uchg $f }
+        $lockOff = { param($f) & chflags nouchg $f }
+        $lockOffCmd = 'chflags nouchg'
+    }
+    elseif ((Get-Command chattr -ErrorAction SilentlyContinue) -and ((& id -u) -eq '0')) {
+        $lockOn = { param($f) & chattr +i $f }
+        $lockOff = { param($f) & chattr -i $f }
+        $lockOffCmd = 'chattr -i'
+    }
+}
+$localFile = $null
+$callDir = $null
+$hubFile = $null
+try {
+    $localFile = Join-Path $box.Pkg 'config.local.json'
+    $left = { @(Get-ChildItem -LiteralPath $box.Pkg -Filter '*.p20tmp' -Force -ErrorAction SilentlyContinue) }
+    $sameBytes = { param($x, $y) [System.Convert]::ToBase64String($x) -eq [System.Convert]::ToBase64String($y) }
+
+    $w1 = Invoke-Config $box @('-Set', 'isDemoDismissed=true')
+    $w2 = Invoke-Config $box @('-Set', 'quietStart=true')
+    Assert-True 'two writes in a row both land' ($w1.ExitCode -eq 0 -and $w2.ExitCode -eq 0) ($w1.Output + $w2.Output)
+    Assert-True 'and leave no temp file beside the target' ((& $left).Count -eq 0) ((& $left).Name -join ', ')
+
+    . (Join-Path $box.Pkg 'Scripts/Write-ConfigJson.ps1')
+    $t1 = New-P20ConfigTempPath -Path $localFile
+    $t2 = New-P20ConfigTempPath -Path $localFile
+    Assert-True 'the temp name is unique per write' ($t1 -ne $t2) "$t1 / $t2"
+    Assert-True 'and sits beside the target, so the replacement stays on one volume' ((Split-Path -Parent $t1) -eq (Split-Path -Parent $localFile) -and $t1.EndsWith('.p20tmp')) $t1
+    Assert-Equal 'the shared failure sentence, for a file that was there' 'Could not write x.json (why); the file is as it was.' (Get-P20WriteFailureSentence -Path 'x.json' -Reason 'why')
+    Assert-Equal 'and for a file that was not' 'Could not write x.json (why); there is still no file.' (Get-P20WriteFailureSentence -Path 'x.json' -Reason 'why' -Existed $false)
+    $policy = Get-P20ConfigReplacePolicy
+    Assert-True 'the replacement policy is a function: a short, growing list of waits' (@($policy.WaitsMs).Count -ge 3 -and @($policy.WaitsMs)[0] -lt @($policy.WaitsMs)[-1] -and (@($policy.WaitsMs) | Measure-Object -Sum).Sum -lt 2000) (@($policy.WaitsMs) -join ',')
+
+    # A script that dot-sources the writer and a CHILD script that calls it do not share
+    # script scope: the writer must not read a script variable of the file that defined it.
+    $callDir = Join-Path $box.Root 'callers'
+    New-Item -ItemType Directory -Path $callDir -Force | Out-Null
+    $childTarget = Join-Path $callDir 'child-target.json'
+    [System.IO.File]::WriteAllText($childTarget, '{"v": 0}')
+    $childScript = Join-Path $callDir 'child.ps1'
+    [System.IO.File]::WriteAllText($childScript, 'param($f) Write-ConfigJson -Path $f -Value ([pscustomobject]@{ v = 2; nested = [pscustomobject]@{ k = 1 } })')
+    & $childScript $childTarget
+    $childText = [System.IO.File]::ReadAllText($childTarget)
+    Assert-True 'a child script that calls the writer a parent dot-sourced writes the file' ($childText -match '"v": 2') $childText
+    Assert-True 'in the one format: two-space indent, nested one level further, LF' ($childText -eq ("{`n  `"v`": 2,`n  `"nested`": {`n    `"k`": 1`n  }`n}`n")) $childText
+    Assert-True 'and leaves no temp file' (@(Get-ChildItem -LiteralPath $callDir -Filter '*.p20tmp' -Force).Count -eq 0)
+
+    $beforeBytes = [System.IO.File]::ReadAllBytes($localFile)
+    if (-not $onWindows -and (Get-Command chmod -ErrorAction SilentlyContinue) -and (& id -u) -ne '0') {
+        & chmod '555' $box.Pkg
+        try { $refused = Invoke-Config $box @('-Set', 'isDemoDismissed=false') }
+        finally { & chmod '755' $box.Pkg }
+        $afterBytes = [System.IO.File]::ReadAllBytes($localFile)
+        Assert-Equal 'a write the folder will not take exits 2' 2 $refused.ExitCode
+        Assert-True 'and states it, and that the file is as it was' ($refused.Output -match 'Could not write .*config\.local\.json .*; the file is as it was\.') $refused.Output
+        Assert-True 'the reason is the cause, not the name of the call that failed' ($refused.Output -notmatch 'Exception calling') $refused.Output
+        Assert-True 'the target is byte-identical' (& $sameBytes $beforeBytes $afterBytes)
+        Assert-True 'and no temp file is left' ((& $left).Count -eq 0) ((& $left).Name -join ', ')
+    }
+    else { Write-Host '  SKIP  a folder that refuses the temp file -- needs POSIX permissions and a non-root user' -ForegroundColor DarkYellow }
+
+    if ($lockOn) {
+        # The temp file is created, then the replacement is refused every time: the retry runs
+        # out and the writer states it.
+        & $lockOn $localFile
+        try {
+            $locked = Invoke-Config $box @('-Set', 'isDemoDismissed=false')
+            $afterLocked = [System.IO.File]::ReadAllBytes($localFile)
+        }
+        finally { & $lockOff $localFile }
+        Assert-Equal 'a target whose replacement is refused every time: exits 2' 2 $locked.ExitCode
+        Assert-True 'with the stated sentence' ($locked.Output -match 'Could not write .*config\.local\.json .*; the file is as it was\.') $locked.Output
+        Assert-True 'the target is byte-identical' (& $sameBytes $beforeBytes $afterLocked)
+        Assert-True 'and no temp file is left' ((& $left).Count -eq 0) ((& $left).Name -join ', ')
+
+        # A refusal that lifts partway through the retry lands.
+        $briefTarget = Join-Path $callDir 'brief-target.json'
+        [System.IO.File]::WriteAllText($briefTarget, '{"v": 0}')
+        & $lockOn $briefTarget
+        $releaser = $null
+        $briefText = ''
+        $briefMs = 0
+        try {
+            $releaseScript = Join-Path $callDir 'release.sh'
+            [System.IO.File]::WriteAllText($releaseScript, "sleep 0.3`n$lockOffCmd '$briefTarget'`n")
+            $releaser = Start-Process -FilePath '/bin/sh' -ArgumentList @($releaseScript) -PassThru
+            $clock = [System.Diagnostics.Stopwatch]::StartNew()
+            & {
+                # Known waits, so the row proves a retry happened: 100 ms, 100, then 400.
+                function Get-P20ConfigReplacePolicy { return @{ WaitsMs = @(100, 100, 400) } }
+                Write-ConfigJson -Path $briefTarget -Value ([pscustomobject]@{ v = 3 })
+            }
+            $briefMs = $clock.ElapsedMilliseconds
+            $briefText = [System.IO.File]::ReadAllText($briefTarget)
+        }
+        catch { $briefText = 'THREW: ' + $_.Exception.Message }
+        finally {
+            if ($releaser) { $null = $releaser.WaitForExit(5000) }
+            & $lockOff $briefTarget
+        }
+        Assert-True 'a refusal that lifts after 300 ms: the writer waits and the write lands' ($briefText -match '"v": 3') $briefText
+        Assert-True 'and it took the retries to get there, not the first attempt' ($briefMs -ge 200) "$briefMs ms"
+        Assert-True 'and leaves no temp file' (@(Get-ChildItem -LiteralPath $callDir -Filter '*.p20tmp' -Force).Count -eq 0)
+    }
+    else { Write-Host '  SKIP  a replacement refused while the temp file can be made -- needs chflags (macOS, BSD) or chattr as root' -ForegroundColor DarkYellow }
+
+    # A temp write that fails part way (a full disk) must not put what it wrote in place.
+    $partialDir = Join-Path $callDir 'partial'
+    New-Item -ItemType Directory -Path $partialDir -Force | Out-Null
+    $partialTarget = Join-Path $partialDir 'config.local.json'
+    $script:partialSaid = ''
+    & {
+        function Write-CardText { param($Path, $Content, [switch]$New) [System.IO.File]::WriteAllText($Path, $Content.Substring(0, 5)); throw [System.IO.IOException]::new('No space left on device') }
+        try { Write-ConfigJson -Path $partialTarget -Value ([pscustomobject]@{ a = 1; b = 2 }); $script:partialSaid = 'RETURNED OK' }
+        catch { $script:partialSaid = $_.Exception.Message }
+    }
+    Assert-True 'a first write whose temp file is cut short states it and says there is still no file' ($script:partialSaid -match 'No space left on device' -and $script:partialSaid -match 'there is still no file\.$') $script:partialSaid
+    Assert-True 'creates no target, whole or in part' (-not (Test-Path -LiteralPath $partialTarget))
+    Assert-True 'and leaves no temp file' (@(Get-ChildItem -LiteralPath $partialDir -Force).Count -eq 0)
+
+    # A temp file of the wrong length is never put in place, even when the writer returned.
+    $shortTarget = Join-Path $partialDir 'short.json'
+    [System.IO.File]::WriteAllText($shortTarget, '{"v": 0}')
+    $script:shortSaid = ''
+    & {
+        function Write-CardText { param($Path, $Content, [switch]$New) [System.IO.File]::WriteAllText($Path, $Content.Substring(0, 5)) }
+        try { Write-ConfigJson -Path $shortTarget -Value ([pscustomobject]@{ a = 1; b = 2 }); $script:shortSaid = 'RETURNED OK' }
+        catch { $script:shortSaid = $_.Exception.Message }
+    }
+    Assert-True 'a temp file that returned short is refused, not moved into place' ($script:shortSaid -match 'Could not write ' -and $script:shortSaid -ne 'RETURNED OK') $script:shortSaid
+    Assert-Equal 'and the target is as it was' '{"v": 0}' ([System.IO.File]::ReadAllText($shortTarget))
+    Assert-True 'with no temp file left' (@(Get-ChildItem -LiteralPath $partialDir -Filter '*.p20tmp' -Force).Count -eq 0)
+
+    # Two files in one call: the second cannot be written, the first already was.
+    Set-HubRoot $box
+    [void](Invoke-Config $box @('-Set', 'spaces.fx.name=Fixture Space', '-Hub'))
+    $hubFile = Join-Path $box.Hub 'hub.json'
+    $hubBefore = [System.IO.File]::ReadAllBytes($hubFile)
+    $localBefore = [System.IO.File]::ReadAllBytes($localFile)
+    $lockHubDir = (-not $lockOn) -and (-not $onWindows) -and (Get-Command chmod -ErrorAction SilentlyContinue) -and ((& id -u) -ne '0')
+    if ($lockOn -or $lockHubDir) {
+        if ($lockOn) { & $lockOn $hubFile } else { & chmod '555' $box.Hub }
+        try { $two = Invoke-Config $box @('-Set', '{"isDemoDismissed": false, "spaces.fx.name": "Changed"}') }
+        finally { if ($lockOn) { & $lockOff $hubFile } else { & chmod '755' $box.Hub } }
+        Assert-Equal 'a call that changes two files, the second refused: exits 2' 2 $two.ExitCode
+        Assert-True 'saying it could not write hub.json, and that config.local.json was already written' ($two.Output -match 'Could not write .*hub\.json .*; the file is as it was\.' -and $two.Output -match 'config\.local\.json was already written\.') $two.Output
+        Assert-True 'with the shared hint' ($two.Output -match 'Close the program that has it open, or check that its folder can be written, then run the same command again\.') $two.Output
+        Assert-True 'the refused file is byte-identical' (& $sameBytes $hubBefore ([System.IO.File]::ReadAllBytes($hubFile)))
+        Assert-True 'and the first one carries the change' (-not (& $sameBytes $localBefore ([System.IO.File]::ReadAllBytes($localFile))))
+    }
+    else { Write-Host '  SKIP  a two-file Config -Set whose second file is refused -- needs chflags, chattr as root, or POSIX permissions as a non-root user' -ForegroundColor DarkYellow }
+
+    # Log -Ack states its refusal the same way.
+    $ackScript = Join-Path $box.Pkg 'Scripts/Get-ToolkitLog.ps1'
+    $ackBefore = [System.IO.File]::ReadAllBytes($localFile)
+    if ($lockOn -or $lockHubDir) {
+        if ($lockOn) { & $lockOn $localFile } else { & chmod '555' $box.Pkg }
+        try {
+            $ackCmd = "& '" + ($ackScript -replace "'", "''") + "' -Ack; exit `$LASTEXITCODE"
+            $ackOut = & (Get-P20TestHost) -NoProfile -NonInteractive -EncodedCommand ([Convert]::ToBase64String([System.Text.Encoding]::Unicode.GetBytes($ackCmd))) 2>&1 | Out-String
+            $ackCode = $LASTEXITCODE
+        }
+        finally { if ($lockOn) { & $lockOff $localFile } else { & chmod '755' $box.Pkg } }
+        Assert-Equal 'Log -Ack with its file refused: exits 2' 2 $ackCode
+        Assert-True 'with the sentence and the hint' ($ackOut -match 'Could not write .*config\.local\.json .*; the file is as it was\.' -and $ackOut -match 'run the same command again\.') $ackOut
+        Assert-True 'and the file byte-identical' (& $sameBytes $ackBefore ([System.IO.File]::ReadAllBytes($localFile)))
+    }
+    else { Write-Host '  SKIP  Log -Ack with its file refused -- needs chflags, chattr as root, or POSIX permissions as a non-root user' -ForegroundColor DarkYellow }
+
+    if ($onWindows) {
+        # Held for the whole run: every attempt fails, so the refusal is the one deterministic outcome.
+        # The rows above wrote this file again (the hub root), so its bytes are read here, just before the hold.
+        $heldBefore = [System.IO.File]::ReadAllBytes($localFile)
+        $holder = New-Object System.IO.FileStream($localFile, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::Read)
+        try { $held = Invoke-Config $box @('-Set', 'isDemoDismissed=false') }
+        finally { $holder.Dispose() }
+        $afterHeld = [System.IO.File]::ReadAllBytes($localFile)
+        Assert-Equal 'a target held open with FileShare.Read for the whole run: exits 2' 2 $held.ExitCode
+        Assert-True 'with the stated sentence, the target byte-identical and no temp file left' ($held.Output -match 'the file is as it was\.' -and (& $sameBytes $heldBefore $afterHeld) -and (& $left).Count -eq 0) $held.Output
+        $again = Invoke-Config $box @('-Set', 'isDemoDismissed=false')
+        Assert-Equal 'once the hold is gone the write lands' 0 $again.ExitCode
+
+        # Held briefly by a second process: the writer waits and the write lands.
+        $briefTarget = Join-Path $callDir 'brief-held.json'
+        [System.IO.File]::WriteAllText($briefTarget, '{"v": 0}')
+        $held1 = Join-Path $callDir 'held.marker'
+        $go = Join-Path $callDir 'go.marker'
+        $holderScript = Join-Path $callDir 'hold.ps1'
+        [System.IO.File]::WriteAllText($holderScript, @'
+param($Target, $Held, $Go)
+$f = New-Object System.IO.FileStream($Target, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::Read)
+[System.IO.File]::WriteAllText($Held, 'held')
+while (-not (Test-Path -LiteralPath $Go)) { Start-Sleep -Milliseconds 10 }
+Start-Sleep -Milliseconds 250
+$f.Dispose()
+'@)
+        $hostPath = Get-P20TestHost
+        $holderArgs = @('-NoProfile', '-NonInteractive', '-File', ('"' + $holderScript + '"'), ('"' + $briefTarget + '"'), ('"' + $held1 + '"'), ('"' + $go + '"'))
+        $holderProc = Start-Process -FilePath $hostPath -ArgumentList $holderArgs -PassThru -WindowStyle Hidden
+        $briefText = ''
+        $briefMs = 0
+        $holderOpened = $false
+        try {
+            $wait = 0
+            while (-not (Test-Path -LiteralPath $held1) -and $wait -lt 200) { Start-Sleep -Milliseconds 50; $wait++ }
+            $holderOpened = (Test-Path -LiteralPath $held1)
+            if ($holderOpened) {
+                [System.IO.File]::WriteAllText($go, 'release')
+                $clock = [System.Diagnostics.Stopwatch]::StartNew()
+                try { Write-ConfigJson -Path $briefTarget -Value ([pscustomobject]@{ v = 3 }); $briefText = [System.IO.File]::ReadAllText($briefTarget) }
+                catch { $briefText = 'THREW: ' + $_.Exception.Message }
+                $briefMs = $clock.ElapsedMilliseconds
+            }
+        }
+        finally { if ($holderProc) { $null = $holderProc.WaitForExit(5000) } }
+        Assert-True 'the second process had the file open before the write began' $holderOpened
+        Assert-True 'and the write took at least 150 ms, so a retry happened' ($briefMs -ge 150) "$briefMs ms"
+        Assert-True 'a target held with FileShare.Read for about 250 ms by another process: the writer waits and the write lands' ($briefText -match '"v": 3') $briefText
+        Assert-True 'and leaves no temp file' (@(Get-ChildItem -LiteralPath $callDir -Filter '*.p20tmp' -Force).Count -eq 0)
+    }
+    else { Write-Host '  SKIP  a target held open with FileShare.Read -- a Windows sharing mode; runs on Windows PowerShell 5.1 and 7 there' -ForegroundColor DarkYellow }
+}
+catch { Assert-True 'the write-failure cases ran to the end without a terminating error' $false $_.Exception.Message }
+finally {
+    if ($lockOff -and $localFile) { try { & $lockOff $localFile } catch { $null = $_ } }
+    if ($lockOff -and $hubFile) { try { & $lockOff $hubFile } catch { $null = $_ } }
+    if (-not $onWindows -and (Get-Command chmod -ErrorAction SilentlyContinue)) { & chmod '755' $box.Hub }
+    if (-not $onWindows -and (Get-Command chmod -ErrorAction SilentlyContinue)) { & chmod '755' $box.Pkg }
+    if ($lockOff -and $callDir) { Get-ChildItem -LiteralPath $callDir -File -ErrorAction SilentlyContinue | ForEach-Object { try { & $lockOff $_.FullName } catch { $null = $_ } } }
+    Remove-Item $box.Root -Recurse -Force -ErrorAction SilentlyContinue
+}
 
 Write-Host "-- No row reached a tracker --" -ForegroundColor Cyan
 $reached = @(Get-P20TrackerStubCalls $script:trackerStubs)
