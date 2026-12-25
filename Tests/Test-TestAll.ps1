@@ -296,8 +296,8 @@ Assert-True 'the verify job reads ps51''s result and holds it in the same loop a
 Assert-True 'the verify job does not wait for the windows job' ($jVerify -notmatch 'needs\.windows\.|, windows')
 
 $wfUses = @([regex]::Matches($workflow, '(?m)^\s+(?:- )?uses: (\S+)\s*$') | ForEach-Object { $_.Groups[1].Value })
-Assert-True 'verify.yml uses no action but actions/checkout, actions/setup-node and actions/setup-python, each pinned to a major version' `
-    (($wfUses.Count -gt 0) -and (@($wfUses | Where-Object { $_ -notmatch '^actions/(checkout|setup-node|setup-python)@v\d+$' }).Count -eq 0)) ($wfUses -join ', ')
+Assert-True 'verify.yml uses no action but actions/checkout, actions/setup-node, actions/setup-python and actions/upload-artifact, each pinned to a major version' `
+    (($wfUses.Count -gt 0) -and (@($wfUses | Where-Object { $_ -notmatch '^actions/(checkout|setup-node|setup-python|upload-artifact)@v\d+$' }).Count -eq 0)) ($wfUses -join ', ')
 Assert-True 'verify.yml asks for no secret and reads with contents: read' (($workflow -notmatch 'secrets\.') -and ($workflow -match '(?m)^permissions:\s*\r?\n\s+contents: read'))
 foreach ($mode in @('matrix', 'a11y')) {
     Assert-True "verify.yml reads the browser smoke's $mode mode through Test-CiHalf.ps1" ($workflow -match ('npm run smoke:' + $mode + ' 2>&1 \| Tee-Object[^\r\n]*\r?\n[^\r\n]*\r?\n[^\r\n]*Test-CiHalf\.ps1 -Half smoke\b'))
@@ -404,7 +404,7 @@ Assert-True 'a scheduled run has a concurrency group of its own and cancel-in-pr
     (($workflow -match "group: verify-\$\{\{ github\.event_name == 'schedule'") -and ($workflow -match "cancel-in-progress: \$\{\{ github\.event_name == 'pull_request' \}\}"))
 Assert-True 'a push to main has the concurrency group of its own commit, so no run on main queues behind or replaces another' `
     ($workflow -match "(?m)^\s+group: verify-\$\{\{ github\.event_name == 'schedule' && 'schedule' \|\| \(github\.event_name == 'push' && github\.sha \|\| github\.ref\) \}\}\s*$")
-Assert-True 'every job in verify.yml has a timeout' (($jobCount -eq $wfJobs.Count) -and ([regex]::Matches($workflow, '(?m)^\s+timeout-minutes: \d+').Count -eq $jobCount)) "$jobCount runs-on, $($wfJobs.Count) jobs"
+Assert-True 'every job in verify.yml has a timeout (a step may carry its own as well)' (($jobCount -eq $wfJobs.Count) -and ([regex]::Matches($workflow, '(?m)^ {4}timeout-minutes: \d+').Count -eq $jobCount)) "$jobCount runs-on, $($wfJobs.Count) jobs"
 
 # -- 1c. CI's scope and the counts file -----------------------------------------
 # Get-P20CiScope over one row per path class (Tests/fixtures/ci-scope/table.json),
@@ -1540,6 +1540,207 @@ $plainProbe = Join-Path $crashDir 'plain-probe.ps1'
 Set-Content -LiteralPath $plainProbe -Value 'exit 2' -Encoding UTF8
 $plainSub = Invoke-CrashSubRun -ChildScript $plainProbe
 Assert-True 'a plain exit 2 sub-run keeps its code and prints no crash line, information stream included' ($plainSub.Code -eq 2 -and $plainSub.Text -notmatch 'runtime crash')
+# Invoke-P20TestChild hands a suite the child's output and code and flags a crash. It runs in a sub-run for the
+# same reason as above: the host helper's crash line goes to the console.
+foreach ($row in @(@{ Code = 134; Crashed = 'True' }, @{ Code = 139; Crashed = 'True' }, @{ Code = 0; Crashed = 'False' })) {
+    $rowProbe = Join-Path $crashDir ("child-$($row.Code).ps1")
+    Set-Content -LiteralPath $rowProbe -Value "'said-hello'; exit $($row.Code)" -Encoding UTF8
+    $rowHelper = (Join-Path $scriptDir 'Get-TestHost.ps1') -replace "'", "''"
+    $rowSub = Join-Path $crashDir ("sub-child-$($row.Code).ps1")
+    $rowProbeEsc = $rowProbe -replace "'", "''"
+    Set-Content -LiteralPath $rowSub -Encoding UTF8 -Value @(". '$rowHelper'", "`$r = Invoke-P20TestChild -File '$rowProbeEsc'", "'RESULT crashed=' + `$r.Crashed + ' code=' + `$r.ExitCode + ' output=' + (`$r.Output -match 'said-hello') + ' message=' + (`$r.CrashMessage -match 'exited $($row.Code) ') + ' hung=' + `$r.Hung")
+    $rowText = (& (Get-P20TestHost) -NoProfile -File $rowSub *>&1 | ForEach-Object { [string]$_ }) -join "`n"
+    $wantMessage = if ($row.Crashed -eq 'True') { 'True' } else { 'False' }
+    Assert-True "Invoke-P20TestChild on a child exiting $($row.Code): Crashed=$($row.Crashed), the code and the output come back" ($rowText -match [regex]::Escape("RESULT crashed=$($row.Crashed) code=$($row.Code) output=True message=$wantMessage hung=False")) $rowText
+}
+# The child helper can not wait for anyone: a timeout kills the tree and reports Hung (never Crashed), stdin is
+# closed, -NonInteractive is always on, and a path with a space reaches a -File child as itself.
+function Invoke-ChildHelperSubRun {
+    param([string]$Name, [string]$Body)
+    $helperEsc = (Join-Path $scriptDir 'Get-TestHost.ps1') -replace "'", "''"
+    $subPath = Join-Path $crashDir "sub-$Name.ps1"
+    Set-Content -LiteralPath $subPath -Encoding UTF8 -Value (@(". '$helperEsc'", $Body) -join "`n")
+    $clock = [System.Diagnostics.Stopwatch]::StartNew()
+    $savedBeat = $env:P20_TEST_HEARTBEAT
+    $env:P20_TEST_HEARTBEAT = $null
+    $savedEap = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try { $text = (& (Get-P20TestHost) -NoProfile -File $subPath *>&1 | ForEach-Object { [string]$_ }) -join "`n" }
+    finally { $ErrorActionPreference = $savedEap; $env:P20_TEST_HEARTBEAT = $savedBeat }
+    return [PSCustomObject]@{ Text = $text; Seconds = $clock.Elapsed.TotalSeconds }
+}
+$hangSub = Invoke-ChildHelperSubRun -Name 'hang' -Body @'
+$r = Invoke-P20TestChild -Command '[Console]::Out.WriteLine("before-the-sleep"); [Console]::Out.Flush(); Start-Sleep -Seconds 30' -TimeoutSeconds 2
+'RESULT hung=' + $r.Hung + ' crashed=' + $r.Crashed + ' message=' + $r.HangMessage + ' partial=' + ($r.Output -match 'before-the-sleep')
+'@
+Assert-True 'a child that sleeps past -TimeoutSeconds comes back Hung, not Crashed, with its sentence' ($hangSub.Text -match 'RESULT hung=True crashed=False message=did not finish within 2 s; output so far: before-the-sleep.*partial=True') $hangSub.Text
+Assert-True 'and the helper prints a HANG line naming the command' ($hangSub.Text -match 'HANG did not finish within 2 s.*Start-Sleep -Seconds 30') $hangSub.Text
+Assert-True 'and does not take the full sleep' ($hangSub.Seconds -lt 15) "$($hangSub.Seconds) s"
+$stdinSub = Invoke-ChildHelperSubRun -Name 'stdin' -Body @'
+$r = Invoke-P20TestChild -Command '$l = [Console]::In.ReadLine(); $v = if ($null -eq $l) { "null" } else { "len=" + $l.Length + " first=" + (($l.Substring(0, [Math]::Min(40, $l.Length)).ToCharArray() | ForEach-Object { "{0:X4}" -f [int]$_ }) -join " ") }; "read " + $v' -TimeoutSeconds 20
+'RESULT hung=' + $r.Hung + ' output=' + $r.Output.Trim()
+'@
+# What a host returns for a read on a closed stdin differs (null on 7, a value on 5.1); what is relied on is that it returns.
+Assert-True 'a child that reads stdin is not left waiting: it returns within the bound, not Hung' ($stdinSub.Text -match 'RESULT hung=False output=read ' -and $stdinSub.Seconds -lt 20) "$($stdinSub.Text) ($($stdinSub.Seconds) s)"
+$promptSub = Invoke-ChildHelperSubRun -Name 'prompt' -Body @'
+$r = Invoke-P20TestChild -Command 'Read-Host "answer"; "after-prompt"' -TimeoutSeconds 20
+'RESULT hung=' + $r.Hung + ' code=' + $r.ExitCode + ' reached=' + ($r.Output -match 'after-prompt')
+'@
+# 5.1 refuses the prompt (non-zero, nothing after it runs); 7 reads the closed stdin as an empty answer. Either way it returns.
+Assert-True 'a child that calls Read-Host returns promptly under -NonInteractive with stdin closed, instead of waiting' ($promptSub.Text -match 'RESULT hung=False code=\d+ reached=(True|False)' -and $promptSub.Seconds -lt 20) "$($promptSub.Text) ($($promptSub.Seconds) s)"
+$niSub = Invoke-ChildHelperSubRun -Name 'ni' -Body @'
+$r = Invoke-P20TestChild -Command '[Environment]::GetCommandLineArgs() -contains "-NonInteractive"' -TimeoutSeconds 20
+'RESULT output=' + $r.Output.Trim()
+'@
+Assert-True 'the child is always started with -NonInteractive, whether or not the caller asked' ($niSub.Text -match 'RESULT output=True') $niSub.Text
+# A 5.1 child writes CLIXML on a redirected stderr; the helper renders it as the old 2>&1 path did.
+$clixmlSub = Invoke-ChildHelperSubRun -Name 'clixml' -Body @'
+$canned = "#< CLIXML`n" + '<Objs Version="1.1.0.1" xmlns="http://schemas.microsoft.com/powershell/2004/04"><Obj S="progress" RefId="0"><TN RefId="0"><T>System.Management.Automation.PSCustomObject</T></TN><MS><I64 N="SourceId">1</I64><PR N="Record"><AV>Preparing modules for first use.</AV><AI>0</AI><Nil /><PI>-1</PI><PC>-1</PC><T>Completed</T><SR>-1</SR><SD> </SD></PR></MS></Obj><S S="Error">boom-text_x000D__x000A_</S></Objs>'
+$cmd = "[Console]::Out.Write('stdout-line'); [Console]::Error.Write('" + ($canned -replace "'", "''") + "')"
+$r = Invoke-P20TestChild -Command $cmd -TimeoutSeconds 20
+'RESULT progress=' + ($r.Output -match 'Preparing modules') + ' marker=' + ($r.Output -match 'CLIXML') + ' error=' + ($r.Output -match 'boom-text(\r?\n|$)') + ' escape=' + ($r.Output -match '_x000D_') + ' stdout=' + ($r.Output -match '^stdout-line')
+'@
+Assert-True 'a CLIXML stderr is decoded: progress and the marker gone, the error text there and unescaped, stdout untouched' ($clixmlSub.Text -match 'RESULT progress=False marker=False error=True escape=False stdout=True') $clixmlSub.Text
+$mixedSub = Invoke-ChildHelperSubRun -Name 'mixed' -Body @'
+$doc = '<Objs Version="1.1.0.1" xmlns="http://schemas.microsoft.com/powershell/2004/04"><Obj S="progress" RefId="0"><MS><I64 N="SourceId">1</I64></MS></Obj><Obj S="information" RefId="1"><ToString>info-dup</ToString></Obj><S S="Error">{0}</S></Objs>'
+$canned = "plain-before`n#< CLIXML`n" + ($doc -f 'first-error') + "`nplain-between`n#< CLIXML`n" + ($doc -f 'second-error') + "`nplain-after`n" + ($doc -f 'unmarked-error')
+$cmd = "[Console]::Error.Write('" + ($canned -replace "'", "''") + "')"
+$r = Invoke-P20TestChild -Command $cmd -TimeoutSeconds 20
+'RESULT ' + (($r.Output -split "\r?\n" | Where-Object { $_ }) -join '|')
+'@
+Assert-True 'CLIXML is decoded wherever the marker is: plain text before, between and after stays in order, progress and information are gone' ($mixedSub.Text -match [regex]::Escape('RESULT plain-before|first-error|plain-between|second-error|plain-after|unmarked-error')) $mixedSub.Text
+$splitSub = Invoke-ChildHelperSubRun -Name 'split' -Body @'
+$whole = '<Objs Version="1.1.0.1" xmlns="http://schemas.microsoft.com/powershell/2004/04"><Obj S="information" RefId="3"><TN RefId="1"><T>System.Management.Automation.InformationRecord</T></TN><ToString>info-dup</ToString><Props><Obj N="Tags" RefId="5"><LST><S>PSHOST</S></LST></Obj></Props></Obj><S S="Error">split-error_x000D__x000A_</S></Objs>'
+$cut = $whole.IndexOf('<Obj N="Tags" ') + 14
+$canned = "plain-first`n" + $whole.Substring(0, $cut) + "`n" + $whole.Substring($cut) + "`nplain-last`n" + $whole.Substring(0, 80)
+$cmd = "[Console]::Error.Write('" + ($canned -replace "'", "''") + "')"
+$r = Invoke-P20TestChild -Command $cmd -TimeoutSeconds 20
+$lines = @($r.Output -split "\r?\n" | Where-Object { $_ })
+'RESULT ' + ($lines[0..2] -join '|') + ' info=' + ($r.Output -match 'info-dup') + ' refid=' + (($lines[1..2] -join '') -match 'RefId=') + ' tail=' + ($lines[3] -match '^<Objs Version')
+'@
+Assert-True 'a CLIXML document cut by a write boundary is joined and decoded: information dropped, the error decoded, nothing of it left raw; an unclosed one is kept as text' ($splitSub.Text -match [regex]::Escape('RESULT plain-first|split-error|plain-last info=False refid=False tail=True')) $splitSub.Text
+# A real 5.1 stderr, scrubbed of host and user names: one document is cut at a write boundary by a second, complete
+# one, and its second half follows on the next line (a first line of 9617 characters, a second of 104041).
+$clixmlFixture = Join-Path $scriptDir 'fixtures/clixml/split-interleaved.txt'
+$fixtureText = [System.IO.File]::ReadAllText($clixmlFixture)
+$fixtureLines = @($fixtureText -split "\r?\n")
+Assert-True 'the interleaved CLIXML fixture keeps the shape of the real one: two long lines, a document cut inside the first' ($fixtureLines[0].Length -eq 9617 -and $fixtureLines[1].Length -eq 104041 -and ([regex]::Matches($fixtureText, '<Objs ').Count -eq 2)) "$($fixtureLines[0].Length) / $($fixtureLines[1].Length)"
+$fixtureOut = ConvertFrom-P20Clixml ($fixtureText + "plain-after`n")
+Assert-True 'the real interleaved CLIXML decodes: progress and information dropped, nothing of the documents left, the text after it kept' ($fixtureOut.Trim() -eq 'plain-after' -and $fixtureOut -notmatch '<Objs|RefId=') $fixtureOut.Substring(0, [Math]::Min(200, $fixtureOut.Length))
+$brokenOut = ConvertFrom-P20Clixml ("<Objs Version=`"1.1.0.1`"><Obj S=`"progress`" RefId=`"0`"><broken></Objs>`nplain-after`n")
+Assert-True 'a document that does not parse is kept as text, never dropped' ($brokenOut -match '<broken>' -and $brokenOut -match 'plain-after') $brokenOut
+$plainErrSub = Invoke-ChildHelperSubRun -Name 'plainerr' -Body @'
+$r = Invoke-P20TestChild -Command '[Console]::Error.Write("plain <Objs> text")' -TimeoutSeconds 20
+'RESULT output=' + $r.Output
+'@
+Assert-True 'a stderr that does not start with the marker is kept as it is' ($plainErrSub.Text -match [regex]::Escape('RESULT output=plain <Objs> text')) $plainErrSub.Text
+if ([System.IO.Path]::DirectorySeparatorChar -ne '\' -and (Test-Path /bin/sleep)) {
+    # A process the child started still holds the output after the child has exited: reported as a hang,
+    # and the sentence says what became of the leftover.
+    $leftSub = Invoke-ChildHelperSubRun -Name 'leftover' -Body @'
+$r = Invoke-P20TestChild -Command '"early-output"; $i = New-Object System.Diagnostics.ProcessStartInfo; $i.FileName = "/bin/sleep"; $i.Arguments = "40"; $i.UseShellExecute = $false; $null = [System.Diagnostics.Process]::Start($i)' -TimeoutSeconds 60
+'RESULT hung=' + $r.Hung + ' message=' + $r.HangMessage
+'@
+    Assert-True 'a child that exits leaving a process holding its output is reported Hung, with the sentence saying what became of it' ($leftSub.Text -match 'RESULT hung=True message=the child exited but .*(killed|none could be found|not found or killed)' -and $leftSub.Seconds -lt 35) "$($leftSub.Text) ($($leftSub.Seconds) s)"
+}
+$spaceDir = Join-Path $crashDir 'a dir with spaces'
+New-Item -ItemType Directory -Path $spaceDir -Force | Out-Null
+$spaceProbe = Join-Path $spaceDir 'echo args.ps1'
+Set-Content -LiteralPath $spaceProbe -Encoding UTF8 -Value 'param($A, $B); "A=[$A] B=[$B]"; exit 3'
+$spaceProbeEsc = $spaceProbe -replace "'", "''"
+$spaceSub = Invoke-ChildHelperSubRun -Name 'space' -Body @"
+`$r = Invoke-P20TestChild -File '$spaceProbeEsc' -Arguments @('two words', 'plain') -TimeoutSeconds 20
+'RESULT hung=' + `$r.Hung + ' code=' + `$r.ExitCode + ' output=' + `$r.Output.Trim()
+"@
+Assert-True 'a -File path and an argument with a space reach the child intact, and its exit code and output come back' ($spaceSub.Text -match [regex]::Escape('RESULT hung=False code=3 output=A=[two words] B=[plain]')) $spaceSub.Text
+$beatFile = Join-Path $crashDir 'heartbeat.log'
+$beatSub = Invoke-ChildHelperSubRun -Name 'beat' -Body @"
+`$env:P20_TEST_HEARTBEAT = '$($beatFile -replace "'", "''")'
+`$null = Invoke-P20TestChild -Command '1' -TimeoutSeconds 20
+"@
+$beatLines = if (Test-Path -LiteralPath $beatFile) { @(Get-Content -LiteralPath $beatFile -Encoding UTF8) } else { @() }
+Assert-True 'a heartbeat file named in the environment gets a start line and an end line per child' ($beatLines.Count -eq 2 -and $beatLines[0] -match '^start \S+ 1$' -and $beatLines[1] -match '^end \d+ exit 0$') ($beatLines -join ' | ')
+# Test-Config starts every child through Invoke-ConfigChild. Read as an AST, so a command string a child runs
+# is a string and not a launch: a call to a host or to the host helper, a call through a variable or an
+# expression that names a host, a Start-Process outside the two named below, and the child helper itself
+# used anywhere but inside the wrapper, are each a finding.
+function Get-ChildLaunchFindings {
+    param([string]$Path)
+    $tokens = $null; $errs = $null
+    $ast = [System.Management.Automation.Language.Parser]::ParseFile($Path, [ref]$tokens, [ref]$errs)
+    $hostNames = @('pwsh', 'pwsh.exe', 'powershell', 'powershell.exe', 'invoke-p20testhost')
+    $hostLike = '(?i)host|exe|pwsh|powershell|shell|Get-Process|Get-Command|Get-P20TestHost'
+    # Two Start-Process calls are kept, each by exact shape: sh running a release script (its arguments name no
+    # PowerShell host), and the lock row's holder, whose -FilePath is exactly $hostPath inside `if ($onWindows)`.
+    # Asking for the host at all (Get-P20TestHost, or the running process's path) is a finding too, bar the one
+    # assignment to $hostPath that holder uses, inside the same block.
+    $inWindowsBlock = {
+        param($node)
+        for ($q = $node.Parent; $q; $q = $q.Parent) {
+            if ($q -is [System.Management.Automation.Language.IfStatementAst]) {
+                foreach ($clause in $q.Clauses) {
+                    if ($clause.Item1.Extent.Text -eq '$onWindows' -and $clause.Item2.Extent.StartOffset -le $node.Extent.StartOffset -and $clause.Item2.Extent.EndOffset -ge $node.Extent.EndOffset) { return $true }
+                }
+            }
+        }
+        return $false
+    }
+    $found = @()
+    foreach ($cmd in $ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.CommandAst] }, $true)) {
+        $name = [string]$cmd.GetCommandName()
+        $line = $cmd.Extent.StartLineNumber
+        if ($name -and ($hostNames -contains $name.ToLowerInvariant())) { $found += "line ${line}: $name"; continue }
+        if ($name -eq 'Invoke-P20TestChild') {
+            $inWrapper = $false
+            for ($p = $cmd.Parent; $p; $p = $p.Parent) {
+                if ($p -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $p.Name -eq 'Invoke-ConfigChild') { $inWrapper = $true }
+            }
+            if (-not $inWrapper) { $found += "line ${line}: Invoke-P20TestChild outside Invoke-ConfigChild" }
+            continue
+        }
+        if ($name -eq 'Get-P20TestHost') {
+            $isHolder = ($cmd.Parent.Parent -is [System.Management.Automation.Language.AssignmentStatementAst]) -and ($cmd.Parent.Parent.Left.Extent.Text -eq '$hostPath') -and (& $inWindowsBlock $cmd)
+            if (-not $isHolder) { $found += "line ${line}: Get-P20TestHost" }
+            continue
+        }
+        if ($name -eq 'Get-Process' -and $cmd.Extent.Text -match '\$PID') { $found += "line ${line}: the running host's path"; continue }
+        if ($name -eq 'Start-Process') {
+            $filePath = ''
+            for ($e = 0; $e -lt $cmd.CommandElements.Count - 1; $e++) {
+                $el = $cmd.CommandElements[$e]
+                if ($el -is [System.Management.Automation.Language.CommandParameterAst] -and $el.ParameterName -eq 'FilePath') { $filePath = $cmd.CommandElements[$e + 1].Extent.Text }
+            }
+            $isSh = ($filePath -eq "'/bin/sh'") -and ($cmd.Extent.Text -notmatch '(?i)pwsh|powershell')
+            $isHolder = ($filePath -eq '$hostPath') -and (& $inWindowsBlock $cmd)
+            if (-not ($isSh -or $isHolder)) { $found += "line ${line}: Start-Process" }
+            continue
+        }
+        if (-not $name -and $cmd.CommandElements.Count -gt 0 -and $cmd.InvocationOperator -eq 'Ampersand') {
+            $el = $cmd.CommandElements[0]
+            if ($el -isnot [System.Management.Automation.Language.StringConstantExpressionAst] -and $el.Extent.Text -match $hostLike) {
+                $found += "line ${line}: invocation of $($el.Extent.Text)"
+            }
+        }
+    }
+    return $found
+}
+$configSuitePath = Join-Path $scriptDir 'Test-Config.ps1'
+$configFindings = @(Get-ChildLaunchFindings -Path $configSuitePath)
+Assert-True 'Test-Config starts every child through Invoke-ConfigChild (an AST read: no host call, no host helper call, no invocation of a host variable)' ($configFindings.Count -eq 0) ($configFindings -join '; ')
+$mutantDir = Join-Path $crashDir 'mutants'
+New-Item -ItemType Directory -Path $mutantDir -Force | Out-Null
+$configBase = [System.IO.File]::ReadAllText($configSuitePath)
+foreach ($mutation in @('& $hostExe -NoProfile -Command 1', 'Invoke-P20TestHost @a', '& pwsh -c 1', 'pwsh -c 1', '& powershell.exe -c 1', 'Invoke-P20TestChild -Command 1', 'Start-Process -FilePath $other',
+        '$p = Get-P20TestHost; & $p -NoProfile -Command 1', '$bin = (Get-Process -Id $PID).Path; & $bin -c 1',
+        'Start-Process -FilePath $hostPath -ArgumentList 1', 'Start-Process -FilePath $hostPathX -ArgumentList 1',
+        "Start-Process -FilePath '/bin/sh' -ArgumentList @('-c', 'pwsh -c 1')")) {
+    $mutant = Join-Path $mutantDir 'mutant.ps1'
+    [System.IO.File]::WriteAllText($mutant, $configBase + "`n" + $mutation + "`n")
+    Assert-True "the Test-Config launch pin catches: $mutation" (@(Get-ChildLaunchFindings -Path $mutant).Count -ge 1) 'no finding'
+}
+$toolkitRunnerText = [System.IO.File]::ReadAllText((Join-Path $scriptDir 'Test-Toolkit.ps1'))
+Assert-True 'the CLI runner gives its children a startup cache folder of its own and restores the caller''s in the finally' (
+    $toolkitRunnerText -match '(?s)SetEnvironmentVariable\(\$cacheHomeEnv, \$scratchCacheHome\).*finally \{.*SetEnvironmentVariable\(\$cacheHomeEnv, \$previousCacheHome\).*Remove-Item -LiteralPath \$scratchCacheHome')
 Remove-Item -LiteralPath $crashDir -Recurse -Force -ErrorAction SilentlyContinue
 
 Write-Host ""

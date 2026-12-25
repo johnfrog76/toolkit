@@ -53,11 +53,11 @@ function global:New-P20WorkReview {
     $inv = Resolve-InvokedCommand $MyInvocation.InvocationName 'NewWorkReview'
     if ($Help) { Show-CommandHelp 'NewWorkReview'; return }
     $pkgRoot = (Get-P20ModuleState).PackageRoot
-    # Forwarded without a try/catch that re-reports: this one writes JSON to
-    # stdout for the agent to parse, and a second error line on top of the
-    # script's own {"error": "..."} would break every caller that parses it.
-    & "$($pkgRoot)/Scripts/Generate-Review.ps1" @PSBoundParameters
-    Write-ToolkitLog -Type CMD -Source $inv.Name -Detail 'ok'
+    # Through the guard: it prints nothing on success and nothing on a stated
+    # refusal, so the JSON this writes to stdout for the agent to parse is never
+    # followed by a second line. A script's own {"error": ...} is not a refusal.
+    Invoke-ToolkitScript -Path "$($pkgRoot)/Scripts/Generate-Review.ps1" -Parameters $PSBoundParameters `
+        -Name $inv.Name -Prefix $inv.Prefix
 }
 
 function global:Publish-P20WorkReview {

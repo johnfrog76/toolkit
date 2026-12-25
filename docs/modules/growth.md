@@ -233,7 +233,10 @@ move or delete the file, as with a card.
 
 Answers in JSON on stdout -- `{ review, file_path, files_scanned, files_included }`
 or `{ error }` -- because the agent parses it. It therefore never prints prose
-on the success path and never exits non-zero for a user error.
+on the success path. A date left out is the one refusal that is not JSON: `Error:
+-StartDate and -EndDate are required.` with a `Hint:` giving an example, exit 2, logged
+as an error and not as a success, and no help printed after it. A bad format, reversed
+dates and an empty range still answer `{ error }` and exit 0.
 
 `PROMPTS_REVIEWS_DIR` redirects the physical write while `file_path` stays the
 logical `reviews/...` path. That is how the suite runs it against a scratch hub.

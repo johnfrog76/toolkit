@@ -1530,7 +1530,6 @@ $childPwshAllowed = @{
     'Tests/Test-BackfillStamps.ps1'         = $childPwshReason
     'Tests/Test-Billable.ps1'               = $childPwshReason
     'Tests/Test-CloseWorkItem.ps1'          = $childPwshReason
-    'Tests/Test-Config.ps1'                 = $childPwshReason
     'Tests/Test-Cover.ps1'                  = $childPwshReason
     'Tests/Test-DocCounts.ps1'              = $childPwshReason
     'Tests/Test-EditItem.ps1'               = $childPwshReason
@@ -1562,7 +1561,7 @@ $childPwshAllowed = @{
     'Tests/Test-WorkReview.ps1'             = $childPwshReason
 }
 $childPwshFirstList = @('Tests/Test-Agent.ps1', 'Tests/Test-Archive.ps1', 'Tests/Test-Autoload.ps1', 'Tests/Test-BackfillStamps.ps1', 'Tests/Test-Billable.ps1', 'Tests/Test-CloseWorkItem.ps1', 'Tests/Test-Config.ps1', 'Tests/Test-Cover.ps1', 'Tests/Test-DocCounts.ps1', 'Tests/Test-EditItem.ps1', 'Tests/Test-Environment.ps1', 'Tests/Test-ExitCodes.ps1', 'Tests/Test-GitRoot.ps1', 'Tests/Test-HubJson.ps1', 'Tests/Test-Menu.ps1', 'Tests/Test-ModuleCommands.ps1', 'Tests/Test-Move.ps1', 'Tests/Test-NewMeeting.ps1', 'Tests/Test-Plan.ps1', 'Tests/Test-Portability.ps1', 'Tests/Test-PublishPR.ps1', 'Tests/Test-Reminders.ps1', 'Tests/Test-Rituals.ps1', 'Tests/Test-SendTeams.ps1', 'Tests/Test-Setup.ps1', 'Tests/Test-StandupRemind.ps1', 'Tests/Test-Start.ps1', 'Tests/Test-StartWork.ps1', 'Tests/Test-Status.ps1', 'Tests/Test-Sync.ps1', 'Tests/Test-Tag.ps1', 'Tests/Test-TestAll.ps1', 'Tests/Test-ThreadHash.ps1', 'Tests/Test-Update.ps1', 'Tests/Test-Web.ps1', 'Tests/Test-WorkReview.ps1')
-$childPwshMoved = @('Tests/Test-HowWeWork.ps1', 'Tests/Test-Land.ps1')
+$childPwshMoved = @('Tests/Test-HowWeWork.ps1', 'Tests/Test-Land.ps1', 'Tests/Test-Config.ps1')
 $childPwshSuites = @(Get-ChildItem (Join-Path $pkgRoot 'Tests') -Filter 'Test-*.ps1' -File | Where-Object { $_.Name -ne 'Test-Toolkit.ps1' })
 $childPwshHits = @()
 $childPwshStale = @()
