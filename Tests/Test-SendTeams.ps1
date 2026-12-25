@@ -283,6 +283,40 @@ catch {
 }
 finally { Remove-Item $envPkg -Recurse -Force -ErrorAction SilentlyContinue }
 
+# -- The verb, typed in a fresh shell ----------------------------------------------
+# A scratch package with the communication module on and a configured port that is not one:
+# the module imports, and SendTeams typed as a verb refuses once, in Agent's words, exit 2,
+# under -WhatIf, with no generic exit-code block. Nothing is sent: it refuses before any request.
+Write-Host ""
+Write-Host "-- web.agentPort through the verb --------------------------" -ForegroundColor Cyan
+$verbPkg = Join-Path ([System.IO.Path]::GetTempPath()) ("p20-sendverb-" + [guid]::NewGuid().ToString('N').Substring(0, 8))
+try {
+    $verbHub = Join-Path $verbPkg 'hub'
+    New-Item -ItemType Directory -Path $verbHub -Force | Out-Null
+    foreach ($item in @('utilities.psm1', 'config.default.json', 'consts.json')) { Copy-Item (Join-Path $pkgRoot $item) $verbPkg -Force }
+    foreach ($folder in @('Scripts', 'Config', 'Prompt20Toolkit', 'templates')) { Copy-Item (Join-Path $pkgRoot $folder) $verbPkg -Recurse -Force }
+    $verbPrefix = ((Get-Content (Join-Path $verbPkg 'config.default.json') -Raw -Encoding UTF8) | ConvertFrom-Json).commandPrefix
+    $verbPkgQ = $verbPkg -replace "'", "''"
+    $verbHubQ = ($verbHub -replace '\\', '/') -replace "'", "''"
+    foreach ($row in @(@{ J = '70000'; Shown = '70000' }, @{ J = '"abc"'; Shown = 'abc' })) {
+        [System.IO.File]::WriteAllText((Join-Path $verbPkg 'config.local.json'),
+            "{ `"promptsRoot`": `"$verbHubQ`", `"quietStart`": true, `"features`": { `"communication`": true }, `"web`": { `"agentPort`": $($row.J) } }",
+            (New-Object System.Text.UTF8Encoding($false)))
+        $body = "Get-ChildItem Env: | Where-Object { `$_.Name.StartsWith('$($consts.env.teamsWebhookPrefix)') } | ForEach-Object { Remove-Item (""Env:\"" + `$_.Name) }; " +
+            "`$env:PSModulePath = '$verbPkgQ'; `$env:PROMPTS_ROOT = '$verbHubQ'; Remove-Item Env:P20_ACTIVE_SPACE -ErrorAction SilentlyContinue; " +
+            "Import-Module '$verbPkgQ/Prompt20Toolkit/Prompt20Toolkit.psd1' -Force 3>`$null 6>`$null; " +
+            "${verbPrefix}SendTeams manager 'hello' -WhatIf; 'CODE=' + `$LASTEXITCODE"
+        $verbOut = Invoke-PwshText -Command $body
+        Assert-True "SendTeams typed as a verb with web.agentPort $($row.J): one stated refusal in Agent's words, exit 2, no generic block" (
+            $verbOut -match 'CODE=2\b' -and $verbOut.Contains("Error: web.agentPort is $($row.Shown), which is not a port.") -and
+            @([regex]::Matches($verbOut, '(?m)^Error: ')).Count -eq 1 -and $verbOut -notmatch 'exit code' -and -not $verbOut.Contains('Dry run')) $verbOut
+    }
+}
+catch {
+    Assert-True 'the cases ran to the end without a terminating error' $false $_.Exception.Message
+}
+finally { Remove-Item $verbPkg -Recurse -Force -ErrorAction SilentlyContinue }
+
 # -- The Sent line -----------------------------------------------------------------
 # One writer for "Sent to <recipient>: <date>", shared by -Session and the web
 # button through consts.json.
@@ -527,7 +561,11 @@ foreach ($row in @(@{ V = 65536; S = '65536' }, @{ V = -5; S = '-5' }, @{ V = 'a
     }
     finally { Remove-SendSandbox $sandbox }
 }
-foreach ($row in @(@{ V = $null; Port = $DeadPort }, @{ V = 4100; Port = 4100 }, @{ V = 65535; Port = 65535 }, @{ V = 0; Port = $DeadPort })) {
+# Ports a request is aimed at are ports nothing listens on: the suite's dead port, and one more
+# probed free. The range edges (1, 65535) are in the pure tables of the other suites.
+$probeFree = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, 0)
+$probeFree.Start(); $freePort = $probeFree.LocalEndpoint.Port; $probeFree.Stop()
+foreach ($row in @(@{ V = $null; Port = $DeadPort }, @{ V = $freePort; Port = $freePort }, @{ V = 0; Port = $DeadPort })) {
     $local = $null
     if ($null -ne $row.V) { $local = @{ web = @{ agentPort = $row.V } } }
     $sandbox = New-SendSandbox -LocalConfig $local

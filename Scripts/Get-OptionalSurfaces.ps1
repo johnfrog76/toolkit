@@ -573,15 +573,24 @@ function Get-P20OptionalSurfaces {
     # -- The web half ----------------------------------------------------------
     # Opt in by starting it: the agent and the shell are a surface the CLI does
     # not need, and a machine that never runs them loses nothing.
+    # The port is the launchers' own resolver over the two config files. An
+    # inventory names things and never refuses: a configured value that is not a
+    # port makes the row `off` with the sentence Agent gives, and unset (0 too)
+    # is `not configured`.
     $port = 0
-    # An inventory names things and never refuses: a value that is not a port reads as no port.
-    if ($Config -and $Config.AgentPort) {
-        $portValue = 0
-        if ([int]::TryParse(([string]$Config.AgentPort).Trim(), [ref]$portValue) -and (Test-P20PortNumber $portValue)) { $port = $portValue }
+    $portRefusal = ''
+    if ($PackageRoot) {
+        try { $port = Get-P20AgentPort -RepoRoot $PackageRoot }
+        catch {
+            $port = 0
+            if ($_.Exception.Data -and $_.Exception.Data['P20AgentPortRefusal']) { $portRefusal = $_.Exception.Message }
+        }
     }
+    elseif ($Config -and $Config.AgentPort) { $port = [int]$Config.AgentPort }
     $webNote = 'start it with ' + $Prefix + 'Web -Dev'
     $webState = $states.On
     if ($port -le 0) { $webState = $states.Unset }
+    if ($portRefusal) { $webState = $states.Off; $webNote = $portRefusal }
     $rows += New-P20SurfaceRow -Key 'web' -Title 'Web UI and agent' -State $webState `
         -Config "$($Prefix)Config -Set web.agentPort=<port>" -Note $webNote
 

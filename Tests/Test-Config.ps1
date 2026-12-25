@@ -1327,15 +1327,18 @@ $helpPortDir = Join-Path ([System.IO.Path]::GetTempPath()) ("p20-config-helpport
 New-Item -ItemType Directory -Path $helpPortDir -Force | Out-Null
 try {
     [System.IO.File]::WriteAllText((Join-Path $helpPortDir 'config.default.json'), '{ "web": { "agentPort": 4100 } }', (New-Object System.Text.UTF8Encoding($false)))
-    $helpScript = ((Join-Path $pkgRoot 'Scripts/Show-ConfigHelp.ps1') -replace "'", "''")
-    $helpDirQ = $helpPortDir -replace "'", "''"
+    $helpScript = Join-Path $pkgRoot 'Scripts/Show-ConfigHelp.ps1'
     foreach ($row in @(@{ J = $null; Want = 4100 }, @{ J = '0'; Want = 4100 }, @{ J = '4222'; Want = 4222 }, @{ J = '65535'; Want = 65535 },
             @{ J = '65536'; Want = 4100 }, @{ J = '-5'; Want = 4100 }, @{ J = '"abc"'; Want = 4100 }, @{ J = '4100.5'; Want = 4100 })) {
         $localPath = Join-Path $helpPortDir 'config.local.json'
         Remove-Item $localPath -ErrorAction SilentlyContinue
         if ($null -ne $row.J) { [System.IO.File]::WriteAllText($localPath, "{ `"web`": { `"agentPort`": $($row.J) } }", (New-Object System.Text.UTF8Encoding($false))) }
-        $helpOut = & pwsh -NoProfile -Command ". '$helpScript'; 'PORT=' + (Get-P20HelpPorts -RepoRoot '$helpDirQ').AgentPort" 2>&1 | Out-String
-        Assert-True "help names port $($row.Want) for a configured web.agentPort of '$($row.J)', and never refuses" ($helpOut -match "PORT=$($row.Want)\b" -and $helpOut -notmatch '(?i)error') $helpOut
+        # In this process, in a child scope: the reader is dot-sourced there and calls nothing that refuses.
+        $got = $null
+        $threw = ''
+        try { $got = & { . $helpScript; (Get-P20HelpPorts -RepoRoot $helpPortDir).AgentPort } }
+        catch { $threw = $_.Exception.Message }
+        Assert-True "help names port $($row.Want) for a configured web.agentPort of '$($row.J)', and never refuses" ($threw -eq '' -and $got -eq $row.Want) "$threw | $got"
     }
 }
 catch { Assert-True 'the help port rows ran to the end' $false $_.Exception.Message }

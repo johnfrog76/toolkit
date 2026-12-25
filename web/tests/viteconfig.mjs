@@ -1,5 +1,5 @@
 /**
- * The build contract of web/vite.config.ts -- a handful of assertions, no browser and
+ * The build contract of web/vite.config.ts -- a few assertions, no browser and
  * no servers, so this runs anywhere `npm ci` has.
  *
  * It exists because of one defect: the dev server's `/api` proxy target is
@@ -97,55 +97,34 @@ check(
   missing.length ? `Dockerfile lacks: ${missing.map((m) => `COPY ${m} /${m}`).join("; ")}` : `aliases: ${outside.join(", ")}`,
 );
 
-// 6. web.agentPort is a port, 1 to 65535, the one rule the CLI holds (the file
-// config.local.json is gitignored; any file already there is put back).
-const LOCAL = path.join(WEB_ROOT, "..", "config.local.json");
-const hadLocal = fs.existsSync(LOCAL);
-const savedLocal = hadLocal ? fs.readFileSync(LOCAL) : null;
-const defaultPort = JSON.parse(
-  fs.readFileSync(path.join(WEB_ROOT, "..", "config.default.json"), "utf8"),
-).web.agentPort;
-const targetWith = async (localPort, envValue) => {
-  fs.writeFileSync(LOCAL, JSON.stringify({ web: { agentPort: localPort } }));
-  if (envValue === undefined) delete process.env[envName];
-  else process.env[envName] = envValue;
+// 6. web.agentPort is a port, 1 to 65535 -- the rule vite.config.ts hands the
+// files and the environment to, driven here with plain values and no file access.
+const { configuredPort, resolveAgentPort } = await import("../vite-rules/agentPortRule.ts");
+const sentence = (shown) => `web.agentPort is ${shown}, which is not a port. Set a whole number from 1 to 65535.`;
+const outcome = (fn) => {
   try {
-    return { target: (await load("serve")).server?.proxy?.["/api"]?.target };
+    return { value: fn() };
   } catch (e) {
     return { error: String(e?.message ?? e) };
   }
 };
-try {
-  for (const [local, port] of [[4222, 4222], [65535, 65535], [0, defaultPort]]) {
-    const r = await targetWith(local, undefined);
-    check(
-      `a configured web.agentPort of ${local} proxies at ${port}`,
-      r.target === `http://localhost:${port}`,
-      JSON.stringify(r),
-    );
-  }
-  for (const [local, shown] of [[65536, "65536"], [-5, "-5"], ["abc", "abc"], [4100.5, "4100.5"]]) {
-    const r = await targetWith(local, undefined);
-    check(
-      `a configured web.agentPort of ${shown} throws the CLI's sentence`,
-      r.error?.includes(`web.agentPort is ${shown}, which is not a port. Set a whole number from 1 to 65535.`) === true,
-      JSON.stringify(r),
-    );
-  }
-  for (const bad of ["70000", "0", "-5", "abc"]) {
-    const r = await targetWith(4222, bad);
-    check(
-      `${envName}=${bad} is ignored and the config decides`,
-      r.target === "http://localhost:4222",
-      JSON.stringify(r),
-    );
-  }
-} finally {
-  if (hadLocal) fs.writeFileSync(LOCAL, savedLocal);
-  else fs.rmSync(LOCAL, { force: true });
-  if (saved === undefined) delete process.env[envName];
-  else process.env[envName] = saved;
+for (const [value, want] of [
+  [undefined, null], [null, null], ["", null], [0, null], ["0", null],
+  [4100, 4100], ["4100", 4100], [" 4100 ", 4100], [1, 1], [65535, 65535],
+  [65536, "throws"], [-5, "throws"], [4100.5, "throws"], [true, "throws"],
+  ["0x10", "throws"], ["1e3", "throws"], [" ", "throws"], ["abc", "throws"],
+]) {
+  const r = outcome(() => configuredPort(value));
+  const ok = want === "throws" ? r.error === sentence(String(value)) : r.value === want;
+  check(`a configured web.agentPort of ${JSON.stringify(value)} is ${want === "throws" ? "refused in the CLI's words" : String(want)}`, ok, JSON.stringify(r));
 }
+for (const env of ["70000", "0", "-5", "abc", " 4321", ""]) {
+  check(`${envName}=${JSON.stringify(env)} is ignored and the files decide`, resolveAgentPort(env, [4100, 4222]) === 4222);
+}
+check(`${envName} holding a port wins over the files`, resolveAgentPort("4321", [4100, 4222]) === 4321);
+check("a 0 in the later file leaves the earlier file's port", resolveAgentPort(undefined, [4100, 0]) === 4100);
+check("nothing set anywhere resolves to 0 for the caller to refuse", resolveAgentPort(undefined, [undefined, undefined]) === 0);
+check("a good environment value is answered before a bad configured one is read", outcome(() => resolveAgentPort("4321", [4100, 70000])).value === 4321);
 
 console.log(
   failures === 0

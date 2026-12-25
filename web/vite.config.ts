@@ -6,6 +6,7 @@ import type { Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 
 // With its extension, as Vite's native config loader will require.
+import { resolveAgentPort } from "./vite-rules/agentPortRule.ts";
 
 // import.meta.dirname, not __dirname: Vite 8 warns that the CommonJS name will
 // not exist once its native config loader becomes the default.
@@ -41,26 +42,15 @@ const consts = readJson("consts.json");
  */
 function agentPort(): number {
   const envName: string = consts.env.agentPort;
-  const fromEnv = process.env[envName];
-  const isPort = (n: number) => Number.isInteger(n) && n >= 1 && n <= 65535;
-  // An environment value that is not a port is ignored, and the files decide.
-  if (fromEnv && /^[0-9]+$/.test(fromEnv) && isPort(Number(fromEnv))) return Number(fromEnv);
-  let port = 0;
-  for (const name of ["config.default.json", "config.local.json"]) {
-    let value: unknown;
+  const configured = ["config.default.json", "config.local.json"].map((name) => {
     try {
-      value = readJson(name)?.web?.agentPort;
+      return readJson(name)?.web?.agentPort;
     } catch {
       // Absent or unreadable: the other file decides.
-      continue;
+      return undefined;
     }
-    // Unset, and 0 as well, leaves the other file's value standing.
-    if (value === undefined || value === null || value === "" || Number(value) === 0) continue;
-    if (typeof value === "boolean" || !isPort(Number(value))) {
-      throw new Error(`web.agentPort is ${String(value)}, which is not a port. Set a whole number from 1 to 65535.`);
-    }
-    port = Number(value);
-  }
+  });
+  const port = resolveAgentPort(process.env[envName], configured);
   if (!port) {
     throw new Error(
       `web.agentPort is not set in config.default.json or config.local.json, and ${envName} ` +
