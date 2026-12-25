@@ -231,8 +231,13 @@ try {
     Assert-True 'consts.json names the review file the help prints' (-not [string]::IsNullOrWhiteSpace($reviewFile)) 'reviews.fileName is empty'
     $helpOut = (& $reviewScript -Help 6>&1 | Out-String)
     Assert-Contains "-Help names the review's file in its OUTPUT line" $helpOut "/<start>_<end>/$reviewFile, and JSON"
-    $missingOut = (& $reviewScript -StartDate '2026-05-11' 6>&1 | Out-String)
-    Assert-Contains "a missing date prints the help with the review's file named" $missingOut "/<start>_<end>/$reviewFile, and JSON"
+    # A date left out is a stated refusal: one Error, the help's first example as the hint, exit 2, no help.
+    foreach ($case in @(@{ N = 'end date'; A = @('-StartDate', '2026-05-11') }, @{ N = 'start date'; A = @('-EndDate', '2026-05-11') })) {
+        $missingOut = (Invoke-P20TestHost -Command "& '$($reviewScript -replace "'", "''")' $($case.A -join ' ') ; 'X=' + `$LASTEXITCODE" | Out-String)
+        Assert-True "a missing $($case.N) states one Error and exits 2" ($missingOut -match '(?m)^Error: -StartDate and -EndDate are required\.' -and @([regex]::Matches($missingOut, '(?m)^Error: ')).Count -eq 1 -and $missingOut -match 'X=2') $missingOut
+        Assert-True "a missing $($case.N) hints the example" ($missingOut -match '(?m)^Hint:\s+For example: .*NewWorkReview -StartDate 2026-01-01 -EndDate 2026-04-18') $missingOut
+        Assert-True "a missing $($case.N) prints no ERROR: line and no help" ($missingOut -cnotmatch 'ERROR:' -and $missingOut -notmatch 'USAGE:') $missingOut
+    }
 
     # -- 6. Multi-org ----------------------------------------------------------
     Write-Host ""

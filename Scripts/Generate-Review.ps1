@@ -72,9 +72,9 @@ function Show-Help {
 
 if ($Help) { Show-Help; return }
 if (-not $StartDate -or -not $EndDate) {
-    Write-Host "ERROR: -StartDate and -EndDate are required." -ForegroundColor Red
-    Show-Help
-    return
+    Write-CliError -Message '-StartDate and -EndDate are required.' `
+        -Hint "For example: $(Get-CliPrefix)NewWorkReview -StartDate 2026-01-01 -EndDate 2026-04-18"
+    exit 2
 }
 
 # -- Validate dates ----------------------------------------------------------
@@ -301,6 +301,9 @@ try {
         # preference is 'Stop', and a hub that is not a repository answers on stderr.
         $gitRun = Invoke-P20TrackerRead 'git' (@('log', '--name-only', '--format=', "--after=$afterDate", "--before=$beforeDate", '--') + @($scanFolders))
         $gitOutput = $gitRun.Lines
+        # A hub that is not a repository is tolerated, so git's failing code is not this script's:
+        # left in place, the wrapper reads it as the script's own failure.
+        $global:LASTEXITCODE = 0
 
         # On a hub that is not a repository git answers with an error line, not
         # with paths; nothing in it ends .md, so the filter below leaves nothing.
