@@ -218,7 +218,17 @@ function ConvertFrom-P20Clixml {
     $render = {
         param([string]$docText)
         $doc = $null
-        try { $doc = New-Object System.Xml.XmlDocument; $doc.LoadXml($docText) } catch { $out.Add($docText); return }
+        try { $doc = New-Object System.Xml.XmlDocument; $doc.LoadXml($docText) }
+        catch {
+            # A control character a value escaped is still refused by the strict reader; a lax one takes it.
+            try {
+                $settings = New-Object System.Xml.XmlReaderSettings
+                $settings.CheckCharacters = $false
+                $reader = [System.Xml.XmlReader]::Create((New-Object System.IO.StringReader $docText), $settings)
+                try { $doc = New-Object System.Xml.XmlDocument; $doc.Load($reader) } finally { $reader.Close() }
+            }
+            catch { $out.Add($docText); return }
+        }
         foreach ($node in @($doc.DocumentElement.ChildNodes)) {
             if ($node.NodeType -ne 'Element') { continue }
             $stream = [string]$node.GetAttribute('S')
@@ -238,28 +248,44 @@ function ConvertFrom-P20Clixml {
             if ($text) { foreach ($l in ($text.TrimEnd("`r", "`n") -split "\r?\n")) { $out.Add($l) } }
         }
     }
-    # A marker can follow a document with no line break. A document can be cut by a write boundary, so a line
-    # that opens one keeps taking the lines after it, joined with nothing, until </Objs>; what follows the close
-    # on that line is read again. An unclosed document at the end is kept as text.
-    $acc = $null
-    foreach ($line in (($Text -replace '#< CLIXML', "`n") -split "\r?\n")) {
-        $cur = $line
-        while ($cur.Length -gt 0) {
-            if ($null -ne $acc) { $acc += $cur; $cur = '' }
-            elseif ($cur.TrimStart().StartsWith('<Objs')) { $acc = $cur.TrimStart(); $cur = '' }
-            else { if ($cur.Trim().Length -gt 0) { $out.Add($cur) }; $cur = '' }
-            if ($null -ne $acc) {
-                $end = $acc.IndexOf('</Objs>')
-                if ($end -ge 0) {
-                    $docText = $acc.Substring(0, $end + 7)
-                    $cur = $acc.Substring($end + 7)
-                    $acc = $null
-                    & $render $docText
-                }
-            }
+    # Two writers can share one stderr (the child and a host it started), and a write can end mid-element, so a
+    # document can be cut by another one that begins and ends inside it, and its second half follows on the next
+    # line. Documents are therefore read with a stack: an <Objs opens one on top of whatever is open, </Objs>
+    # closes the top one, line breaks inside a document are dropped (a real one has none; a newline in a value is
+    # an escape), and text outside any document is kept as lines, in order. Unclosed documents at the end are
+    # kept as text, outermost first.
+    $rest = ($Text -replace '#< CLIXML', "`n")
+    $stack = New-Object System.Collections.Generic.List[System.Text.StringBuilder]
+    $at = 0
+    while ($at -lt $rest.Length) {
+        $open = $rest.IndexOf('<Objs ', $at, [StringComparison]::Ordinal)
+        $close = $rest.IndexOf('</Objs>', $at, [StringComparison]::Ordinal)
+        if ($stack.Count -eq 0) {
+            $stop = if ($open -ge 0) { $open } else { $rest.Length }
+            foreach ($plain in ($rest.Substring($at, $stop - $at) -split "\r?\n")) { if ($plain.Trim().Length -gt 0) { $out.Add($plain) } }
+            if ($open -lt 0) { break }
+            $stack.Add((New-Object System.Text.StringBuilder '<Objs '))
+            $at = $open + 6
+            continue
+        }
+        $top = $stack[$stack.Count - 1]
+        if ($open -ge 0 -and ($close -lt 0 -or $open -lt $close)) {
+            $null = $top.Append(($rest.Substring($at, $open - $at) -replace "[\r\n]", ''))
+            $stack.Add((New-Object System.Text.StringBuilder '<Objs '))
+            $at = $open + 6
+        }
+        elseif ($close -ge 0) {
+            $null = $top.Append(($rest.Substring($at, $close + 7 - $at) -replace "[\r\n]", ''))
+            $stack.RemoveAt($stack.Count - 1)
+            $at = $close + 7
+            & $render $top.ToString()
+        }
+        else {
+            $null = $top.Append(($rest.Substring($at) -replace "[\r\n]", ''))
+            $at = $rest.Length
         }
     }
-    if ($null -ne $acc) { $out.Add($acc) }
+    foreach ($left in $stack) { $out.Add($left.ToString()) }
     if ($out.Count -eq 0) { return '' }
     return (($out -join "`n") + "`n")
 }

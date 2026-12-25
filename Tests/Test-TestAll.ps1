@@ -1619,6 +1619,16 @@ $lines = @($r.Output -split "\r?\n" | Where-Object { $_ })
 'RESULT ' + ($lines[0..2] -join '|') + ' info=' + ($r.Output -match 'info-dup') + ' refid=' + (($lines[1..2] -join '') -match 'RefId=') + ' tail=' + ($lines[3] -match '^<Objs Version')
 '@
 Assert-True 'a CLIXML document cut by a write boundary is joined and decoded: information dropped, the error decoded, nothing of it left raw; an unclosed one is kept as text' ($splitSub.Text -match [regex]::Escape('RESULT plain-first|split-error|plain-last info=False refid=False tail=True')) $splitSub.Text
+# A real 5.1 stderr, scrubbed of host and user names: one document is cut at a write boundary by a second, complete
+# one, and its second half follows on the next line (a first line of 9617 characters, a second of 104041).
+$clixmlFixture = Join-Path $scriptDir 'fixtures/clixml/split-interleaved.txt'
+$fixtureText = [System.IO.File]::ReadAllText($clixmlFixture)
+$fixtureLines = @($fixtureText -split "\r?\n")
+Assert-True 'the interleaved CLIXML fixture keeps the shape of the real one: two long lines, a document cut inside the first' ($fixtureLines[0].Length -eq 9617 -and $fixtureLines[1].Length -eq 104041 -and ([regex]::Matches($fixtureText, '<Objs ').Count -eq 2)) "$($fixtureLines[0].Length) / $($fixtureLines[1].Length)"
+$fixtureOut = ConvertFrom-P20Clixml ($fixtureText + "plain-after`n")
+Assert-True 'the real interleaved CLIXML decodes: progress and information dropped, nothing of the documents left, the text after it kept' ($fixtureOut.Trim() -eq 'plain-after' -and $fixtureOut -notmatch '<Objs|RefId=') $fixtureOut.Substring(0, [Math]::Min(200, $fixtureOut.Length))
+$brokenOut = ConvertFrom-P20Clixml ("<Objs Version=`"1.1.0.1`"><Obj S=`"progress`" RefId=`"0`"><broken></Objs>`nplain-after`n")
+Assert-True 'a document that does not parse is kept as text, never dropped' ($brokenOut -match '<broken>' -and $brokenOut -match 'plain-after') $brokenOut
 $plainErrSub = Invoke-ChildHelperSubRun -Name 'plainerr' -Body @'
 $r = Invoke-P20TestChild -Command '[Console]::Error.Write("plain <Objs> text")' -TimeoutSeconds 20
 'RESULT output=' + $r.Output
