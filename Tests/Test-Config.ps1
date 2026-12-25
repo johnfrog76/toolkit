@@ -100,8 +100,14 @@ function Invoke-ConfigChild {
       inside the .NET runtime reported as a CRASH and failed by name rather than
       read as a wrong exit code.
     #>
-    param([string]$Command, [string]$File, [string[]]$Arguments = @(), [switch]$NonInteractive)
+    param([string]$Command, [string]$File, [string[]]$Arguments = @(), [switch]$NonInteractive, [int]$TimeoutSeconds = (Get-P20TestChildTimeoutSeconds))
     $r = Invoke-P20TestChild @PSBoundParameters
+    if ($r.Hung) {
+        # A hang is its own failure, named by the row; it is not a runtime crash and is not retried.
+        $what = if ($File) { $File } else { $Command }
+        if ($what.Length -gt 120) { $what = $what.Substring(0, 120) }
+        Assert-True "a child finished within $TimeoutSeconds s: $what" $false $r.HangMessage
+    }
     if ($r.Crashed) { Assert-True "a child pwsh did not crash inside the runtime (exit $($r.ExitCode))" $false $r.CrashMessage; $script:childCrashed = $true }
     return $r
 }
@@ -2200,7 +2206,8 @@ try {
 param($Target, $Held, $Go)
 $f = New-Object System.IO.FileStream($Target, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::Read)
 [System.IO.File]::WriteAllText($Held, 'held')
-while (-not (Test-Path -LiteralPath $Go)) { Start-Sleep -Milliseconds 10 }
+$deadline = [DateTime]::UtcNow.AddSeconds(60)
+while (-not (Test-Path -LiteralPath $Go) -and [DateTime]::UtcNow -lt $deadline) { Start-Sleep -Milliseconds 10 }
 Start-Sleep -Milliseconds 250
 $f.Dispose()
 '@)

@@ -138,31 +138,126 @@ function Invoke-P20TestHost {
     $null = Write-P20RuntimeCrash -ExitCode $LASTEXITCODE
 }
 
+function Get-P20TestChildTimeoutSeconds {
+    <# How long Invoke-P20TestChild lets one child run before it kills the tree and reports a hang. #>
+    return 300
+}
+
+function Get-P20TestChildDrainSeconds {
+    <# How long Invoke-P20TestChild waits, after the child has exited, for its output to end. #>
+    return 15
+}
+
+function Stop-P20TestProcessTree {
+    # Ends a process and everything it started. Never throws: it is called from a path that is already a failure.
+    param([System.Diagnostics.Process]$Process)
+    $previous = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        if ([System.IO.Path]::DirectorySeparatorChar -eq '\') {
+            $null = & taskkill /PID $Process.Id /T /F 2>&1
+        }
+        else {
+            try { $Process.Kill($true) } catch { $Process.Kill() }
+        }
+    }
+    catch { $null = $_ }
+    finally { $ErrorActionPreference = $previous }
+    try { $null = $Process.WaitForExit(5000) } catch { $null = $_ }
+}
+
 function Invoke-P20TestChild {
     <#
-      Runs a child through Invoke-P20TestHost and hands back what a suite reads:
-        Output        every line the child wrote, stdout and stderr, as one string
+      Runs one child in the suite's own host and hands back what a suite reads:
+        Output        what the child wrote to stdout, then what it wrote to stderr, as one string
         ExitCode      the child's exit code, unchanged
         Crashed       true when the code is a runtime crash (139 or 134)
         CrashMessage  the classifier's sentence for it, else ''
-      The classification is Get-P20RuntimeCrashMessage's, the same one the
-      host helper prints a line from; nothing is retried, so a crash stays
-      visible. A suite that wants the run to fail on one asserts on Crashed.
+        Hung          true when the child did not finish, or finished and left a process holding its output
+        HangMessage   the sentence for it, else ''
+      The child can not wait for anyone: it is always -NonInteractive, its stdin is closed
+      before it runs, it has -TimeoutSeconds (default Get-P20TestChildTimeoutSeconds) and the whole tree is
+      killed when that passes, and the reads of its output are bounded after it exits. A hang is checked
+      first, so the code of a killed child is never read as a crash. Nothing is retried. A hang prints a
+      HANG line naming the command or file, so a stalled run says which row stalled.
+      When $env:P20_TEST_HEARTBEAT names a file, a start line and an end line per child are appended to it.
     #>
     param(
         [string]$Command,
         [string]$File,
         [string[]]$Arguments = @(),
-        [switch]$NonInteractive
+        [switch]$NonInteractive,
+        [int]$TimeoutSeconds = (Get-P20TestChildTimeoutSeconds)
     )
-    $lines = @(Invoke-P20TestHost @PSBoundParameters -TextOutput)
-    $code = $LASTEXITCODE
-    $message = Get-P20RuntimeCrashMessage -ExitCode $code
+    $hostArgs = @('-NoProfile', '-NonInteractive', '-OutputFormat', 'Text')
+    if ($File) {
+        $hostArgs += @('-File', $File) + @($Arguments)
+    }
+    else {
+        $encoded = [Convert]::ToBase64String([System.Text.Encoding]::Unicode.GetBytes($Command))
+        if ($encoded.Length -gt 30000) { throw "Invoke-P20TestChild: the command is $($Command.Length) characters, too long for -EncodedCommand; pass a -File." }
+        $hostArgs += @('-EncodedCommand', $encoded)
+    }
+    # Process.Arguments is one string on both hosts, so every argument is quoted here, by the shipped rule
+    # (the edition's own: whitespace wrapped, trailing backslashes doubled when wrapped).
+    $quoted = foreach ($a in $hostArgs) {
+        $q = ConvertTo-P20NativeArgument ([string]$a) -Desktop $true
+        if ($q -ne '""' -and $q -match '\s') { $q = '"' + $q + '"' }
+        $q
+    }
+    $label = if ($File) { (@($File) + @($Arguments)) -join ' ' } else { $Command }
+    if ($label.Length -gt 120) { $label = $label.Substring(0, 120) }
+    $label = $label -replace '\s+', ' '
+
+    $beat = $env:P20_TEST_HEARTBEAT
+    $started = [System.Diagnostics.Stopwatch]::StartNew()
+    if ($beat) { try { [System.IO.File]::AppendAllText($beat, "start $([DateTime]::UtcNow.ToString('o')) $label`n", (New-Object System.Text.UTF8Encoding $false)) } catch { $null = $_ } }
+
+    $psi = New-Object System.Diagnostics.ProcessStartInfo
+    $psi.FileName = Get-P20TestHost
+    $psi.Arguments = ($quoted -join ' ')
+    $psi.UseShellExecute = $false
+    $psi.CreateNoWindow = $true
+    $psi.RedirectStandardInput = $true
+    $psi.RedirectStandardOutput = $true
+    $psi.RedirectStandardError = $true
+    $psi.StandardOutputEncoding = [Console]::OutputEncoding
+    $psi.StandardErrorEncoding = [Console]::OutputEncoding
+    $p = [System.Diagnostics.Process]::Start($psi)
+    $p.StandardInput.Close()
+    $o = $p.StandardOutput.ReadToEndAsync()
+    $e = $p.StandardError.ReadToEndAsync()
+
+    $hang = ''
+    if (-not $p.WaitForExit([int]($TimeoutSeconds * 1000))) {
+        Stop-P20TestProcessTree -Process $p
+        $hang = "did not finish within $TimeoutSeconds s"
+    }
+    else {
+        $drained = [System.Threading.Tasks.Task]::WaitAll([System.Threading.Tasks.Task[]]@($o, $e), [int]((Get-P20TestChildDrainSeconds) * 1000))
+        if (-not $drained) { $hang = 'the child exited but a process it started still holds its output' }
+    }
+    $code = $p.ExitCode
+    $text = ''
+    if (-not $hang) { $text = [string]$o.Result + [string]$e.Result }
+    else {
+        # Whatever has arrived: a finished read, else nothing.
+        foreach ($t in @($o, $e)) { if ($t.Status -eq 'RanToCompletion') { $text += [string]$t.Result } }
+    }
+    $p.Dispose()
+    $global:LASTEXITCODE = $code
+    if ($beat) { try { [System.IO.File]::AppendAllText($beat, "end $($started.ElapsedMilliseconds) exit $code$(if ($hang) { ' HUNG' })`n", (New-Object System.Text.UTF8Encoding $false)) } catch { $null = $_ } }
+
+    $message = ''
+    if ($hang) { Write-Host "  HANG ${hang}: $label" -ForegroundColor Red }
+    else { $message = Write-P20RuntimeCrash -ExitCode $code }
     return [PSCustomObject]@{
-        Output       = ($lines | Out-String)
+        Output       = $text
         ExitCode     = $code
         Crashed      = [bool]$message
         CrashMessage = $message
+        Hung         = [bool]$hang
+        HangMessage  = $hang
     }
 }
 
