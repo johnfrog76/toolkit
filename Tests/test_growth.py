@@ -360,6 +360,26 @@ class ReviewsTests(_RoutesCase):
                 self.assertEqual(r.status_code, 400)
                 self.assertEqual(r.json()["detail"], sentence)
 
+    def test_generate_keeps_a_500_for_the_bridges_own_failures(self):
+        for code in (2, 127):
+            with self.subTest(code=code):
+                r = self._generate_through_the_bridge(code, stderr="bridge.ps1: no toolkit manifest\n")
+                self.assertEqual(r.status_code, 500)
+                self.assertIn("bridge.ps1", r.json()["detail"])
+
+    def test_the_preview_keeps_a_500_for_a_throw(self):
+        import subprocess
+
+        from agent.ado import bridge
+
+        done = subprocess.CompletedProcess(["pwsh"], 1, "", "it threw\n")
+        with (
+            mock.patch.object(bridge, "command_map", return_value={"PublishWorkReview": "Publish-P20WorkReview"}),
+            mock.patch.object(bridge, "_run", return_value=done),
+        ):
+            r = self.client.get("/api/review-preview")
+        self.assertEqual(r.status_code, 500)
+
     def test_generate_answers_a_success_unchanged(self):
         body = {"review": "# R", "file_path": "reviews/test/2026/x/review.md", "files_scanned": 3, "files_included": 2}
         r = self._generate_through_the_bridge(0, stdout=json.dumps(body))

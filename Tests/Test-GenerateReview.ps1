@@ -240,7 +240,7 @@ try {
     $emptyOut = Invoke-ReviewChild "-StartDate 2020-01-01 -EndDate 2020-01-31"
     Assert-Refused 'a range with no work says so rather than writing an empty file, exit 2' $emptyOut 'No work artifacts found between 2020-01-01 and 2020-01-31' 'Widen the date range'
     $missingHub = Join-Path $hub 'no-such-hub'
-    $noHubOut = (Invoke-P20TestHost -Command "`$env:PROMPTS_ROOT = '$($missingHub -replace "'", "''")'; & '$($reviewScript -replace "'", "''")' -StartDate 2026-05-11 -EndDate 2026-05-13 ; 'X=' + `$LASTEXITCODE" | Out-String)
+    $noHubOut = (Invoke-P20TestHost -Command "`$global:P20Config = [PSCustomObject]@{ PromptsRoot = '$($missingHub -replace "'", "''")'; PromptsFolder = 'first'; Spaces = @() }; `$env:PROMPTS_ROOT = '$($missingHub -replace "'", "''")'; & '$($reviewScript -replace "'", "''")' -StartDate 2026-05-11 -EndDate 2026-05-13 ; 'X=' + `$LASTEXITCODE" | Out-String)
     Assert-Refused 'a hub that is not there is refused, exit 2' $noHubOut 'PromptsRoot not configured' 'Set the hub''s folder with '
     Assert-True 'and writes nothing for it' (-not (Test-Path (Join-Path $hub 'reviews/first/2020'))) $emptyOut
 

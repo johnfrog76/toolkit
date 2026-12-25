@@ -1005,7 +1005,7 @@ Move-P20HubFile -Source '$((Join-Path $helperDir 'hub/cur/f.md') -replace "'", "
         # Left out and nothing else to review, the verb refuses (exit 2) and its message names the link;
         # otherwise the answer's outside_hub does.
         $line = Format-P20OutOfHubLine -Path $cardLink
-        $named = if ($null -ne $j) { @($j.outside_hub) -contains $line } else { $ran.All.Contains($line) }
+        $named = if ($null -ne $j) { @($j.outside_hub) -contains $line } else { $ran.All.Contains($line) -and $ran.Exit -eq '2' -and @([regex]::Matches($ran.All, '(?m)^Error: ')).Count -eq 1 }
         Assert-Equal '  outside_hub names it exactly when it is left out' ([string](-not $row.included)) ([string]$named) $ran.All
         & $clearEntry $cardLink
     }

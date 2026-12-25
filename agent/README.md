@@ -417,8 +417,10 @@ and every path above is resolved through `hub_folder()`.
 
 `/review-preview`, `/resume-preview` and `POST /review/generate` do their work by running a CLI
 verb -- `PublishWorkReview -Preview`, `UpdateResume -Preview`, `NewWorkReview` -- and parsing the
-JSON it prints; a stated refusal of `NewWorkReview` arrives as a non-zero exit with its sentence on stderr, and
-`POST /review/generate` answers it as a 400 carrying that sentence. They go through **`bridge._run`**, with the function resolved out of the CLI's own
+JSON it prints; a stated refusal of `NewWorkReview` arrives as bridge exit 1 (the function threw) with its sentence on
+stderr, and `POST /review/generate` answers exit 1 as a 400 carrying that sentence -- a bug that throws reads
+the same until the bridge marks stated refusals. Any other non-zero code (2, 127: the bridge's own pre-flight
+failures) is a 500, as is every failure on the preview routes. They go through **`bridge._run`**, with the function resolved out of the CLI's own
 command table and the parameters travelling as argv.
 
 That is the point of the row rather than an implementation note: there is one thing in this repo

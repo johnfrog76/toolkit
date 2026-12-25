@@ -254,6 +254,38 @@ try {
         Assert-True "refused: NewWorkReview with $($r.Name) is one Error, a Hint, exit 2 and no JSON" ($out -match 'X=2' -and $out -match ('(?m)^Error: ' + [regex]::Escape($r.Want)) -and (@([regex]::Matches($out, '(?m)^Error: ')).Count -eq 1) -and $out -match ('(?m)^Hint:\s+' + [regex]::Escape($r.Hint)) -and $out -notmatch '"error"' -and $out -notmatch 'exit code') $out
     }
 
+    # A review folder that leads out of the hub is refused before anything is made: one Error, its Hint, exit 2, no JSON.
+    $outsideDir = Join-Path $scratch 'outside-reviews'
+    New-Item -ItemType Directory -Path $outsideDir -Force | Out-Null
+    $reviewsLink = Join-Path $plain 'reviews'
+    Remove-Item $reviewsLink -Recurse -Force -ErrorAction SilentlyContinue
+    $linked = $true
+    try { $null = New-Item -ItemType SymbolicLink -Path $reviewsLink -Target $outsideDir -ErrorAction Stop } catch { $linked = $false }
+    if ($linked) {
+        $out = Invoke-Verbs "tkNewWorkReview -StartDate 2026-05-01 -EndDate 2026-05-31 -Slugs first; 'X=' + `$LASTEXITCODE" -HubRoot $plainJson
+        Assert-True 'refused: NewWorkReview into a reviews folder that leads out of the hub is one Error, its Hint, exit 2 and no JSON' ($out -match 'X=2' -and $out -match '(?m)^Error: .* is a link that leads out of the hub; not followed\. Nothing was written\.' -and (@([regex]::Matches($out, '(?m)^Error: ')).Count -eq 1) -and $out -match '(?m)^Hint:\s+Make the reviews folder a real folder inside the hub' -and $out -notmatch '"error"' -and $out -notmatch '(?m)^\s*\{' -and $out -notmatch 'exit code') $out
+        Assert-True 'and nothing was written out of the hub' (@(Get-ChildItem $outsideDir -Recurse -Force).Count -eq 0) $outsideDir
+        $reviewsItem = Get-Item -LiteralPath $reviewsLink -Force
+        if ($reviewsItem.Attributes -band [System.IO.FileAttributes]::ReparsePoint) { $reviewsItem.Delete() } else { Remove-Item $reviewsLink -Recurse -Force }
+    }
+    else { Write-Host '  SKIP  a link could not be made on this host; the outside-the-hub refusal is not asserted' -ForegroundColor Yellow }
+
+    # A range whose history names only a file that is gone from disk has nothing readable.
+    $goneCard = Join-Path $hub 'first/archive/Task7-gone.prompt.md'
+    New-Item -ItemType Directory -Path (Split-Path $goneCard) -Force | Out-Null
+    [System.IO.File]::WriteAllText($goneCard, "# Task 7: Gone`n`n**Created:** 2026-03-05`n", $utf8)
+    $env:GIT_AUTHOR_DATE = '2026-03-05T10:00:00'; $env:GIT_COMMITTER_DATE = '2026-03-05T10:00:00'
+    $null = Invoke-Git @('add', '-A'); $null = Invoke-Git @('commit', '-q', '-m', 'a card')
+    Remove-Item $goneCard -Force
+    $env:GIT_AUTHOR_DATE = '2026-03-06T10:00:00'; $env:GIT_COMMITTER_DATE = '2026-03-06T10:00:00'
+    $null = Invoke-Git @('add', '-A'); $null = Invoke-Git @('commit', '-q', '-m', 'the card goes')
+    $env:GIT_AUTHOR_DATE = $null; $env:GIT_COMMITTER_DATE = $null
+    Get-ChildItem $logDir -File -ErrorAction SilentlyContinue | Remove-Item -Force
+    $out = Invoke-Verbs "tkNewWorkReview -StartDate 2026-03-01 -EndDate 2026-03-31 -Slugs first; 'X=' + `$LASTEXITCODE"
+    Assert-True 'refused: NewWorkReview over a range whose files are gone is one Error, its Hint, exit 2 and no JSON' ($out -match 'X=2' -and $out -match '(?m)^Error: No readable files found in date range' -and (@([regex]::Matches($out, '(?m)^Error: ')).Count -eq 1) -and $out -match '(?m)^Hint:\s+Widen the date range, or check that the cards in it can be read\.' -and $out -notmatch '"error"' -and $out -notmatch '(?m)^\s*\{' -and $out -notmatch 'exit code') $out
+    $usage = ((Get-ChildItem $logDir -File -ErrorAction SilentlyContinue | ForEach-Object { Get-Content -LiteralPath $_.FullName -Encoding UTF8 }) -join "`n")
+    Assert-True 'and the usage log says ERR for it' ($usage -match "ERR\t[^\t]*\ttkNewWorkReview\tNo readable files" -and $usage -notmatch 'CMD\t[^\t]*\ttkNewWorkReview') $usage
+
     # The generic bridge, the way POST /api/cmd/NewWorkReview runs it: non-zero, the stated sentence on stderr,
     # which the route reports as status error carrying that sentence.
     $bridge = Join-Path $pkg 'agent/ado/bridge.ps1'

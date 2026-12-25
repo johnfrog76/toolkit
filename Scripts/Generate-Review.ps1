@@ -503,7 +503,7 @@ try {
 
     if ($items.Count -eq 0) {
         Write-CliError -Message (@('No readable files found in date range') + @(& $outsideLines) -join "`n") `
-            -Hint 'Widen the date range, or check the cards in it can be opened.'
+            -Hint 'Widen the date range, or check that the cards in it can be read.'
         exit 2
     }
 
