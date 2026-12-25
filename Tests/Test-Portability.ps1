@@ -780,11 +780,10 @@ $scopeFileAllow = [ordered]@{
     'Get-PRComments.ps1'        = $localReason
     'Move-Design.ps1'           = $localReason
     'Test-Prerequisites.ps1'    = $localReason
-    'Generate-Review.ps1'       = $localReason
     'Repair-CardLinks.ps1'      = $dotReason
     'Get-WorkItemRecord.ps1'    = $dotReason
 }
-$scopeFileAllowCeiling = 13
+$scopeFileAllowCeiling = 12
 $localOnlyFiles = @($scopeFileAllow.Keys | Where-Object { $scopeFileAllow[$_] -eq $localReason })
 $allHits = @(); $allFns = 0; $allSeen = @{}
 $allFiles = @(Get-ChildItem -LiteralPath (Join-Path $pkgRoot 'Scripts') -Filter '*.ps1' -File) + @(Get-ChildItem -LiteralPath (Join-Path $pkgRoot 'Config') -Filter '*.ps1' -File)
