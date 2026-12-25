@@ -1609,6 +1609,16 @@ $r = Invoke-P20TestChild -Command $cmd -TimeoutSeconds 20
 'RESULT ' + (($r.Output -split "\r?\n" | Where-Object { $_ }) -join '|')
 '@
 Assert-True 'CLIXML is decoded wherever the marker is: plain text before, between and after stays in order, progress and information are gone' ($mixedSub.Text -match [regex]::Escape('RESULT plain-before|first-error|plain-between|second-error|plain-after|unmarked-error')) $mixedSub.Text
+$splitSub = Invoke-ChildHelperSubRun -Name 'split' -Body @'
+$whole = '<Objs Version="1.1.0.1" xmlns="http://schemas.microsoft.com/powershell/2004/04"><Obj S="information" RefId="3"><TN RefId="1"><T>System.Management.Automation.InformationRecord</T></TN><ToString>info-dup</ToString><Props><Obj N="Tags" RefId="5"><LST><S>PSHOST</S></LST></Obj></Props></Obj><S S="Error">split-error_x000D__x000A_</S></Objs>'
+$cut = $whole.IndexOf('<Obj N="Tags" ') + 14
+$canned = "plain-first`n" + $whole.Substring(0, $cut) + "`n" + $whole.Substring($cut) + "`nplain-last`n" + $whole.Substring(0, 80)
+$cmd = "[Console]::Error.Write('" + ($canned -replace "'", "''") + "')"
+$r = Invoke-P20TestChild -Command $cmd -TimeoutSeconds 20
+$lines = @($r.Output -split "\r?\n" | Where-Object { $_ })
+'RESULT ' + ($lines[0..2] -join '|') + ' info=' + ($r.Output -match 'info-dup') + ' refid=' + (($lines[1..2] -join '') -match 'RefId=') + ' tail=' + ($lines[3] -match '^<Objs Version')
+'@
+Assert-True 'a CLIXML document cut by a write boundary is joined and decoded: information dropped, the error decoded, nothing of it left raw; an unclosed one is kept as text' ($splitSub.Text -match [regex]::Escape('RESULT plain-first|split-error|plain-last info=False refid=False tail=True')) $splitSub.Text
 $plainErrSub = Invoke-ChildHelperSubRun -Name 'plainerr' -Body @'
 $r = Invoke-P20TestChild -Command '[Console]::Error.Write("plain <Objs> text")' -TimeoutSeconds 20
 'RESULT output=' + $r.Output

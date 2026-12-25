@@ -215,13 +215,10 @@ function ConvertFrom-P20Clixml {
         [regex]::Replace($t, '_x([0-9A-Fa-f]{4})_', { param($m) [string][char][Convert]::ToInt32($m.Groups[1].Value, 16) })
     }
     $out = New-Object System.Collections.Generic.List[string]
-    # A marker can follow a document with no line break, and two documents can share a line.
-    $lines = @(($Text -replace '#< CLIXML', "`n") -split "\r?\n" | ForEach-Object { $_ -split '(?<=</Objs>)' })
-    foreach ($line in $lines) {
-        if ($line.Trim().Length -eq 0) { continue }
-        if (-not $line.TrimStart().StartsWith('<Objs')) { if ($line.Length -gt 0) { $out.Add($line) }; continue }
+    $render = {
+        param([string]$docText)
         $doc = $null
-        try { $doc = New-Object System.Xml.XmlDocument; $doc.LoadXml($line.Trim()) } catch { $out.Add($line); continue }
+        try { $doc = New-Object System.Xml.XmlDocument; $doc.LoadXml($docText) } catch { $out.Add($docText); return }
         foreach ($node in @($doc.DocumentElement.ChildNodes)) {
             if ($node.NodeType -ne 'Element') { continue }
             $stream = [string]$node.GetAttribute('S')
@@ -241,6 +238,28 @@ function ConvertFrom-P20Clixml {
             if ($text) { foreach ($l in ($text.TrimEnd("`r", "`n") -split "\r?\n")) { $out.Add($l) } }
         }
     }
+    # A marker can follow a document with no line break. A document can be cut by a write boundary, so a line
+    # that opens one keeps taking the lines after it, joined with nothing, until </Objs>; what follows the close
+    # on that line is read again. An unclosed document at the end is kept as text.
+    $acc = $null
+    foreach ($line in (($Text -replace '#< CLIXML', "`n") -split "\r?\n")) {
+        $cur = $line
+        while ($cur.Length -gt 0) {
+            if ($null -ne $acc) { $acc += $cur; $cur = '' }
+            elseif ($cur.TrimStart().StartsWith('<Objs')) { $acc = $cur.TrimStart(); $cur = '' }
+            else { if ($cur.Trim().Length -gt 0) { $out.Add($cur) }; $cur = '' }
+            if ($null -ne $acc) {
+                $end = $acc.IndexOf('</Objs>')
+                if ($end -ge 0) {
+                    $docText = $acc.Substring(0, $end + 7)
+                    $cur = $acc.Substring($end + 7)
+                    $acc = $null
+                    & $render $docText
+                }
+            }
+        }
+    }
+    if ($null -ne $acc) { $out.Add($acc) }
     if ($out.Count -eq 0) { return '' }
     return (($out -join "`n") + "`n")
 }
