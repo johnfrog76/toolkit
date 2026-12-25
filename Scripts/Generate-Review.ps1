@@ -46,6 +46,10 @@ param(
 . (Join-Path $PSScriptRoot 'Initialize-CliFallbacks.ps1')
 
 function Show-Help {
+    # The help is printed before the script loads its constants below, so it reads
+    # the review's file name itself.
+    if (-not (Test-Path Function:\Get-P20Consts)) { . (Join-Path $PSScriptRoot 'Get-Consts.ps1') }
+    $reviewFile = (Get-P20Consts).reviews.fileName
     $p = Get-CliPrefix
     Write-Host ""
     Write-Host "  $($p)NewWorkReview - write a review scaffold from local history" -ForegroundColor Cyan
@@ -60,7 +64,7 @@ function Show-Help {
     Write-Host "    -Slugs       comma-joined org slugs; omit for the active Space"
     Write-Host ""
     Write-Host "  OUTPUT:" -ForegroundColor Yellow
-    Write-Host "    reviews/<slug-set>/<year>/<start>_<end>/$($script:Consts.reviews.fileName), and JSON on stdout:"
+    Write-Host "    reviews/<slug-set>/<year>/<start>_<end>/$reviewFile, and JSON on stdout:"
     Write-Host "    { review, file_path, files_scanned, files_included }"
     Write-Host ""
     return
