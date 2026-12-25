@@ -296,8 +296,8 @@ Assert-True 'the verify job reads ps51''s result and holds it in the same loop a
 Assert-True 'the verify job does not wait for the windows job' ($jVerify -notmatch 'needs\.windows\.|, windows')
 
 $wfUses = @([regex]::Matches($workflow, '(?m)^\s+(?:- )?uses: (\S+)\s*$') | ForEach-Object { $_.Groups[1].Value })
-Assert-True 'verify.yml uses no action but actions/checkout, actions/setup-node and actions/setup-python, each pinned to a major version' `
-    (($wfUses.Count -gt 0) -and (@($wfUses | Where-Object { $_ -notmatch '^actions/(checkout|setup-node|setup-python)@v\d+$' }).Count -eq 0)) ($wfUses -join ', ')
+Assert-True 'verify.yml uses no action but actions/checkout, actions/setup-node, actions/setup-python and actions/upload-artifact, each pinned to a major version' `
+    (($wfUses.Count -gt 0) -and (@($wfUses | Where-Object { $_ -notmatch '^actions/(checkout|setup-node|setup-python|upload-artifact)@v\d+$' }).Count -eq 0)) ($wfUses -join ', ')
 Assert-True 'verify.yml asks for no secret and reads with contents: read' (($workflow -notmatch 'secrets\.') -and ($workflow -match '(?m)^permissions:\s*\r?\n\s+contents: read'))
 foreach ($mode in @('matrix', 'a11y')) {
     Assert-True "verify.yml reads the browser smoke's $mode mode through Test-CiHalf.ps1" ($workflow -match ('npm run smoke:' + $mode + ' 2>&1 \| Tee-Object[^\r\n]*\r?\n[^\r\n]*\r?\n[^\r\n]*Test-CiHalf\.ps1 -Half smoke\b'))
@@ -404,7 +404,7 @@ Assert-True 'a scheduled run has a concurrency group of its own and cancel-in-pr
     (($workflow -match "group: verify-\$\{\{ github\.event_name == 'schedule'") -and ($workflow -match "cancel-in-progress: \$\{\{ github\.event_name == 'pull_request' \}\}"))
 Assert-True 'a push to main has the concurrency group of its own commit, so no run on main queues behind or replaces another' `
     ($workflow -match "(?m)^\s+group: verify-\$\{\{ github\.event_name == 'schedule' && 'schedule' \|\| \(github\.event_name == 'push' && github\.sha \|\| github\.ref\) \}\}\s*$")
-Assert-True 'every job in verify.yml has a timeout' (($jobCount -eq $wfJobs.Count) -and ([regex]::Matches($workflow, '(?m)^\s+timeout-minutes: \d+').Count -eq $jobCount)) "$jobCount runs-on, $($wfJobs.Count) jobs"
+Assert-True 'every job in verify.yml has a timeout (a step may carry its own as well)' (($jobCount -eq $wfJobs.Count) -and ([regex]::Matches($workflow, '(?m)^ {4}timeout-minutes: \d+').Count -eq $jobCount)) "$jobCount runs-on, $($wfJobs.Count) jobs"
 
 # -- 1c. CI's scope and the counts file -----------------------------------------
 # Get-P20CiScope over one row per path class (Tests/fixtures/ci-scope/table.json),
@@ -1548,11 +1548,57 @@ foreach ($row in @(@{ Code = 134; Crashed = 'True' }, @{ Code = 139; Crashed = '
     $rowHelper = (Join-Path $scriptDir 'Get-TestHost.ps1') -replace "'", "''"
     $rowSub = Join-Path $crashDir ("sub-child-$($row.Code).ps1")
     $rowProbeEsc = $rowProbe -replace "'", "''"
-    Set-Content -LiteralPath $rowSub -Encoding UTF8 -Value @(". '$rowHelper'", "`$r = Invoke-P20TestChild -File '$rowProbeEsc'", "'RESULT crashed=' + `$r.Crashed + ' code=' + `$r.ExitCode + ' output=' + (`$r.Output -match 'said-hello') + ' message=' + (`$r.CrashMessage -match 'exited $($row.Code) ')")
+    Set-Content -LiteralPath $rowSub -Encoding UTF8 -Value @(". '$rowHelper'", "`$r = Invoke-P20TestChild -File '$rowProbeEsc'", "'RESULT crashed=' + `$r.Crashed + ' code=' + `$r.ExitCode + ' output=' + (`$r.Output -match 'said-hello') + ' message=' + (`$r.CrashMessage -match 'exited $($row.Code) ') + ' hung=' + `$r.Hung")
     $rowText = (& (Get-P20TestHost) -NoProfile -File $rowSub *>&1 | ForEach-Object { [string]$_ }) -join "`n"
     $wantMessage = if ($row.Crashed -eq 'True') { 'True' } else { 'False' }
-    Assert-True "Invoke-P20TestChild on a child exiting $($row.Code): Crashed=$($row.Crashed), the code and the output come back" ($rowText -match [regex]::Escape("RESULT crashed=$($row.Crashed) code=$($row.Code) output=True message=$wantMessage")) $rowText
+    Assert-True "Invoke-P20TestChild on a child exiting $($row.Code): Crashed=$($row.Crashed), the code and the output come back" ($rowText -match [regex]::Escape("RESULT crashed=$($row.Crashed) code=$($row.Code) output=True message=$wantMessage hung=False")) $rowText
 }
+# The child helper can not wait for anyone: a timeout kills the tree and reports Hung (never Crashed), stdin is
+# closed, -NonInteractive is always on, and a path with a space reaches a -File child as itself.
+function Invoke-ChildHelperSubRun {
+    param([string]$Name, [string]$Body)
+    $helperEsc = (Join-Path $scriptDir 'Get-TestHost.ps1') -replace "'", "''"
+    $subPath = Join-Path $crashDir "sub-$Name.ps1"
+    Set-Content -LiteralPath $subPath -Encoding UTF8 -Value (@(". '$helperEsc'", $Body) -join "`n")
+    $clock = [System.Diagnostics.Stopwatch]::StartNew()
+    $text = (& (Get-P20TestHost) -NoProfile -File $subPath *>&1 | ForEach-Object { [string]$_ }) -join "`n"
+    return [PSCustomObject]@{ Text = $text; Seconds = $clock.Elapsed.TotalSeconds }
+}
+$hangSub = Invoke-ChildHelperSubRun -Name 'hang' -Body @'
+$r = Invoke-P20TestChild -Command 'Start-Sleep -Seconds 30' -TimeoutSeconds 2
+'RESULT hung=' + $r.Hung + ' crashed=' + $r.Crashed + ' message=' + $r.HangMessage
+'@
+Assert-True 'a child that sleeps past -TimeoutSeconds comes back Hung, not Crashed, with its sentence' ($hangSub.Text -match 'RESULT hung=True crashed=False message=did not finish within 2 s') $hangSub.Text
+Assert-True 'and the helper prints a HANG line naming the command' ($hangSub.Text -match 'HANG did not finish within 2 s: Start-Sleep -Seconds 30') $hangSub.Text
+Assert-True 'and does not take the full sleep' ($hangSub.Seconds -lt 15) "$($hangSub.Seconds) s"
+$stdinSub = Invoke-ChildHelperSubRun -Name 'stdin' -Body @'
+$r = Invoke-P20TestChild -Command '$l = [Console]::In.ReadLine(); if ($null -eq $l) { "stdin-closed" } else { "stdin-open" }' -TimeoutSeconds 20
+'RESULT hung=' + $r.Hung + ' output=' + $r.Output.Trim()
+'@
+Assert-True 'a child that reads stdin finds it closed and returns promptly' ($stdinSub.Text -match 'RESULT hung=False output=stdin-closed' -and $stdinSub.Seconds -lt 20) "$($stdinSub.Text) ($($stdinSub.Seconds) s)"
+$promptSub = Invoke-ChildHelperSubRun -Name 'prompt' -Body @'
+$r = Invoke-P20TestChild -Command 'Read-Host "answer"; "after-prompt"' -TimeoutSeconds 20
+'RESULT hung=' + $r.Hung + ' code=' + $r.ExitCode + ' reached=' + ($r.Output -match 'after-prompt')
+'@
+# 5.1 refuses the prompt (non-zero, nothing after it runs); 7 reads the closed stdin as an empty answer. Either way it returns.
+Assert-True 'a child that calls Read-Host returns promptly under -NonInteractive with stdin closed, instead of waiting' ($promptSub.Text -match 'RESULT hung=False code=\d+ reached=(True|False)' -and $promptSub.Seconds -lt 20) "$($promptSub.Text) ($($promptSub.Seconds) s)"
+$spaceDir = Join-Path $crashDir 'a dir with spaces'
+New-Item -ItemType Directory -Path $spaceDir -Force | Out-Null
+$spaceProbe = Join-Path $spaceDir 'echo args.ps1'
+Set-Content -LiteralPath $spaceProbe -Encoding UTF8 -Value 'param($A, $B); "A=[$A] B=[$B]"; exit 3'
+$spaceProbeEsc = $spaceProbe -replace "'", "''"
+$spaceSub = Invoke-ChildHelperSubRun -Name 'space' -Body @"
+`$r = Invoke-P20TestChild -File '$spaceProbeEsc' -Arguments @('two words', 'plain') -TimeoutSeconds 20
+'RESULT hung=' + `$r.Hung + ' code=' + `$r.ExitCode + ' output=' + `$r.Output.Trim()
+"@
+Assert-True 'a -File path and an argument with a space reach the child intact, and its exit code and output come back' ($spaceSub.Text -match [regex]::Escape('RESULT hung=False code=3 output=A=[two words] B=[plain]')) $spaceSub.Text
+$beatFile = Join-Path $crashDir 'heartbeat.log'
+$beatSub = Invoke-ChildHelperSubRun -Name 'beat' -Body @"
+`$env:P20_TEST_HEARTBEAT = '$($beatFile -replace "'", "''")'
+`$null = Invoke-P20TestChild -Command '1' -TimeoutSeconds 20
+"@
+$beatLines = if (Test-Path -LiteralPath $beatFile) { @(Get-Content -LiteralPath $beatFile -Encoding UTF8) } else { @() }
+Assert-True 'a heartbeat file named in the environment gets a start line and an end line per child' ($beatLines.Count -eq 2 -and $beatLines[0] -match '^start \S+ 1$' -and $beatLines[1] -match '^end \d+ exit 0$') ($beatLines -join ' | ')
 # Test-Config starts every child through Invoke-ConfigChild. Read as an AST, so a command string a child runs
 # is a string and not a launch: a call to a host or to the host helper, a call through a variable or an
 # expression that names a host, a Start-Process outside the two named below, and the child helper itself

@@ -593,9 +593,19 @@ The shared helpers in `Tests/Get-TestHost.ps1` report either code with a failure
 `runtime crash (exit 139/134)` and the actual code, so it reads as an environment failure and not as a verb
 returning the wrong code. The child's exit code is kept, so a row that checks it fails, and a row that checks only the output relies on its own assertions; nothing is retried and nothing is hidden. The line starts `CRASH`, not `FAIL`, so a `FAIL` line is still only a counted failure. A whole suite that dies this way carries the same text in its recorded detail.
 
-`Invoke-P20TestChild` (same file) is the one call for a suite that wants a child's result: it runs the child
-through `Invoke-P20TestHost` and returns `Output`, `ExitCode`, `Crashed` and `CrashMessage`, classified by the
-same function, so a suite that asserts on `Crashed` fails the run by name, as `Test-Config` does. That suite starts every child through the helper, bar the lock-test holder started with `Start-Process` (it runs on Windows only) and a
+`Invoke-P20TestChild` (same file) is the one call for a suite that wants a child's result: it starts the child
+itself, in the host the suite runs in, and returns `Output`, `ExitCode`, `Crashed`, `CrashMessage`, `Hung` and
+`HangMessage`, so a suite that asserts on `Crashed` fails the run by name, as `Test-Config` does. **The child
+cannot wait for anyone.** It is always `-NonInteractive`, its stdin is closed before it runs (a `Read-Host` or a
+`[Console]::In.ReadLine()` fails or returns at once), and it has `-TimeoutSeconds`, 300 by default
+(`Get-P20TestChildTimeoutSeconds`): past that the whole process tree is killed (`taskkill /T /F` on Windows) and the
+result is `Hung`, never `Crashed`, because a killed child's code is not a crash. A child that exits but leaves a
+process holding its output pipes is `Hung` too, after 15 seconds. A hang prints `HANG <message>: <the command or
+file>` in red, and `Test-Config` records it as a failed row named `a child finished within N s: <command>`; it
+is neither retried nor treated as a crash. `Output` is stdout followed by stderr, not interleaved. When
+`$env:P20_TEST_HEARTBEAT` names a file, the helper appends a `start` line and an `end` line for every child, and
+the Windows 5.1 job sets it and uploads the file as an artifact, so a run that is cancelled still says which child
+it was in. The runner streams each suite's output as it is written, so a stalled run shows the row it stalled on. That suite starts every child through the helper, bar the lock-test holder started with `Start-Process` (it runs on Windows only) and a
 release script run by `sh`. It records one named failure per crash, and from then on skips every later row (the
 summary says how many, `N rows skipped after a child crashed`), because a runtime crash is an environment failure
 and nothing after it can be trusted. A crash is never retried: the next step is to rerun the suite alone. A

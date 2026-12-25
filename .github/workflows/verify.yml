@@ -764,9 +764,22 @@ jobs:
       # well: Clause 22 of Tests/Test-Portability.ps1 lists them, and the list
       # only shrinks. PSModulePath is set inside that shell. The runner's Total
       # line.
+      # The step ends before the job does, so a hang leaves the heartbeat file (one
+      # start and end line per child, Tests/Get-TestHost.ps1) to be uploaded below.
       - name: The CLI in Windows PowerShell 5.1 -- Tests/Test-Toolkit.ps1
+        timeout-minutes: 140
+        env:
+          P20_TEST_HEARTBEAT: ${{ runner.temp }}/child-heartbeat.log
         run: |
           $log = Join-Path $env:RUNNER_TEMP 'cli-51.log'
           powershell.exe -NoProfile -Command '$env:PSModulePath = (Resolve-Path .); & ./Tests/Test-Toolkit.ps1; exit $LASTEXITCODE' 2>&1 | Tee-Object -FilePath $log
           $code = $LASTEXITCODE
           pwsh -NoProfile -File Scripts/Test-CiHalf.ps1 -Half cli -Path $log -ExitCode $code
+
+      - name: Keep the child heartbeat
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: child-heartbeat-51
+          path: ${{ runner.temp }}/child-heartbeat.log
+          if-no-files-found: ignore
