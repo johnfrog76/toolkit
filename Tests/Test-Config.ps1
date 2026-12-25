@@ -1353,7 +1353,10 @@ try {
     $tableScript = Join-Path $pkgRoot 'Scripts/Get-AgentPort.ps1'
     $noBom = New-Object System.Text.UTF8Encoding($false)
     foreach ($row in @($portTable.rows)) {
-        if ($row.PSObject.Properties['decimalPoint'] -and $PSVersionTable.PSVersion.Major -lt 6) { continue }
+        if ($row.PSObject.Properties['decimalPoint'] -and $PSVersionTable.PSVersion.Major -lt 6) {
+            Write-Host "  SKIP  port table: $($row.id) -- Windows PowerShell 5.1's JSON reader may keep the decimal point" -ForegroundColor DarkYellow
+            continue
+        }
         foreach ($pair in @(@{ Key = 'default'; File = 'config.default.json' }, @{ Key = 'local'; File = 'config.local.json' })) {
             $file = Join-Path $tableDir $pair.File
             Remove-Item $file -ErrorAction SilentlyContinue
