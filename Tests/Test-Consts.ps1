@@ -484,6 +484,31 @@ $expectedVersion = '1.11.0'
 Assert-Equal 'version' $expectedVersion ([string]$c.version)
 Assert-True 'the version is three dotted numbers' ([string]$c.version -match '^\d+\.\d+\.\d+$') "got '$($c.version)'"
 
+# A shared pattern reads digits as [0-9]: \d and \D read every script's digits in .NET and
+# Python and only ASCII in JavaScript, so the halves would disagree.
+$patternKeys = New-Object System.Collections.Generic.List[object]
+$walkPatterns = {
+    param($Node, [string]$Trail)
+    if ($Node -is [string]) {
+        $leaf = ($Trail -split '\.')[-1]
+        if ($Trail.StartsWith('regex.') -or $leaf.EndsWith('Regex')) { $patternKeys.Add(@($Trail, $Node)) }
+    }
+    elseif ($Node -is [System.Management.Automation.PSCustomObject]) {
+        foreach ($p in $Node.PSObject.Properties) {
+            if ($p.Name -eq '_') { continue }
+            & $walkPatterns $p.Value $(if ($Trail) { "$Trail.$($p.Name)" } else { $p.Name })
+        }
+    }
+    elseif ($Node -is [System.Collections.IEnumerable]) {
+        foreach ($item in $Node) { & $walkPatterns $item $Trail }
+    }
+}
+& $walkPatterns $c ''
+foreach ($pk in $patternKeys) {
+    Assert-True "$($pk[0]) reads digits as [0-9], not \d or \D" ($pk[1] -cnotmatch '\\[dD]') "got '$($pk[1])'"
+}
+Assert-True 'the pattern walk found the shared patterns' ($patternKeys.Count -ge 20) "found $($patternKeys.Count)"
+
 $manifestFile = Join-Path $pkgRoot 'Prompt20Toolkit/Prompt20Toolkit.psd1'
 $manifestVersion = [string](Import-PowerShellDataFile -Path $manifestFile).ModuleVersion
 Assert-True 'Prompt20Toolkit/Prompt20Toolkit.psd1 ModuleVersion is consts.json version' `

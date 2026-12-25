@@ -604,6 +604,25 @@ class TheFileParses(unittest.TestCase):
             with self.subTest(key=f"{group}.{key}"):
                 self.assertEqual(raw[group][key], value)
 
+    def test_no_pattern_reads_digits_with_a_unicode_class(self):
+        """A shared pattern reads digits as [0-9]: \\d and \\D read every script's digits in
+        .NET and Python and only ASCII in JavaScript, so the halves would disagree."""
+        raw = json.loads(CONSTS_PATH.read_text(encoding="utf-8-sig"))
+
+        def patterns(node, trail):
+            if isinstance(node, dict):
+                for k, v in node.items():
+                    yield from patterns(v, trail + [k] if k != "_" else None)
+            elif isinstance(node, str) and trail and (trail[0] == "regex" or trail[-1].endswith("Regex")):
+                yield ".".join(trail), node
+            elif isinstance(node, list) and trail:
+                for item in node:
+                    yield from patterns(item, trail)
+
+        for key, text in patterns(raw, []):
+            with self.subTest(key=key):
+                self.assertNotRegex(text, r"\\[dD]", f"{key} reads digits with a class that is not ASCII-only")
+
     def test_every_key_in_the_file_is_accounted_for(self):
         """A key added to consts.json without a line here is a key nobody agreed to."""
         raw = json.loads(CONSTS_PATH.read_text(encoding="utf-8-sig"))

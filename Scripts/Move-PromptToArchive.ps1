@@ -199,7 +199,7 @@ if (-not $File) {
 # One rule for "what did they mean?", shared with every verb that takes a card:
 # Resolve-P20CardArgument. An id -- a work item number, or the four-character id
 # of a card with no work item, typed in any case -- matches that id and NEVER
-# falls to a partial name. It used to be '^[0-9]+$' here.
+# falls to a partial name. It used to be '^\d+$' here.
 # current/ and backlog/, named on purpose: a planned card is archived as one in play is.
 # -AllowPath: a card's full path is that card, whichever Space is active; its
 # archive/ is then the one beside it, in its own Space (below).

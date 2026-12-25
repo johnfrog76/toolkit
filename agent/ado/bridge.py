@@ -46,6 +46,7 @@ import asyncio
 import hashlib
 import json
 import os
+import re
 import subprocess
 import time
 from pathlib import Path
@@ -280,6 +281,8 @@ def command_timeout(name: str) -> int:
     entry = (load_config().get("commands") or {}).get(name) or {}
     value = entry.get("bridgeTimeoutSeconds")
     try:
+        if not re.fullmatch(r"[+-]?[0-9]+", str(value).strip()):
+            raise ValueError(value)
         seconds = int(value)
     except (TypeError, ValueError):
         return DEFAULT_TIMEOUT_SECONDS
