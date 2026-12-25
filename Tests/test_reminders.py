@@ -308,6 +308,24 @@ class ARefThatNamesACard(TheRoute):
         self._reminder("T6RA", "401")
         self.assertEqual(self._item("T6RA")["card"]["folder"], "current")
 
+    def test_a_note_beside_a_card_is_never_its_card(self):
+        # The note lists before the card and carries the same id.
+        self._card("test/current", "K9AC-a-plan.notes.md", "Notes on the plan")
+        self._card("test/current", "K9AC-tidy-the-hub.prompt.md", "Tidy the hub")
+        self._reminder("T6RA", "K9AC")
+        card = self._item("T6RA")["card"]
+        self.assertEqual((card["title"], card["file"]), ("Tidy the hub", "K9AC-tidy-the-hub.prompt.md"))
+
+    def test_a_note_alone_is_no_card(self):
+        self._card("test/current", "K9AD-a-plan.notes.md", "Notes on the plan")
+        self._reminder("T6RA", "K9AD")
+        self.assertIsNone(self._item("T6RA")["card"])
+
+    def test_a_card_kind_in_capitals_is_a_card(self):
+        self._card("test/current", "K9AE-shout.MD", "Shouted card")
+        self._reminder("T6RA", "K9AE")
+        self.assertEqual(self._item("T6RA")["card"]["file"], "K9AE-shout.MD")
+
     def test_a_ref_that_is_prose_stays_plain_text(self):
         for ref in ("401 and the review", "daily at 09:00", "2026-09-24", "k9ac", "41-retry"):
             with self.subTest(ref=ref):
