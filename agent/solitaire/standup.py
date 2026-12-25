@@ -74,6 +74,7 @@ from ..ado import accounting
 from ..core import disk_cache, log_writer, model
 from ..core.config import API_PREFIX, REPO_ROOT, hub_files, hub_root, load_config, org_folder, tracker
 from ..core.consts import (
+    billing_text,
     card_kinds,
     folder_archive,
     folder_current,
@@ -508,7 +509,7 @@ def since_refusal(as_of: datetime, since: str) -> str:
     except ValueError:
         day = None
     if day is None:
-        return f"since '{since}' is not a day: yyyy-MM-dd."
+        return billing_text()["notADay"].replace("{name}", "since").replace("{value}", since)
     if day > as_of.date():
         return f"since '{since}' is after {as_of.date().isoformat()}: a window looks back."
     return ""

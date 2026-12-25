@@ -182,6 +182,85 @@ function New-P20ConfigTempPath {
     return "$Path.$PID.$suffix$(Get-P20ConfigTempSuffix)"
 }
 
+function Get-P20InnermostException {
+    <# The exception at the bottom of the chain: the operating system's reason, not a wrapper's. #>
+    param([Parameter(Mandatory = $true)]$Exception)
+    $inner = $Exception
+    while ($inner.InnerException) { $inner = $inner.InnerException }
+    return $inner
+}
+
+function Install-P20TempFile {
+    <#
+        Put a finished temp file over its target, or say why not. The one replacement step for
+        every file this package writes whole: Write-ConfigJson and Staff both end here.
+
+        The temp file is whole only when its writer returned AND it holds exactly -ExpectedBytes
+        (-1 skips the length check): a write that failed part way leaves a part of the text there,
+        and that is never put in place of anything. -WriteFailure is the exception the temp
+        write threw, if it did. The replacement is File.Replace where the target exists, File.Move
+        where it does not; one the OS refuses -- on Windows, the target open elsewhere -- is tried
+        again after each wait of Get-P20ConfigReplacePolicy. On failure the temp file is removed, the
+        target is untouched, and the throw carries Get-P20WriteFailureSentence with the innermost
+        exception's message.
+    #>
+    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '', Justification = 'Inner helper; the calling verb owns the ShouldProcess decision.')]
+    param(
+        [Parameter(Mandatory = $true)][string]$Temp,
+        [Parameter(Mandatory = $true)][string]$Path,
+        [long]$ExpectedBytes = -1,
+        $WriteFailure = $null
+    )
+
+    $waits = @((Get-P20ConfigReplacePolicy).WaitsMs)
+    $failure = $null
+    if ($WriteFailure) { $failure = Get-P20InnermostException $WriteFailure }
+    $written = $false
+    $tempReady = $false
+    $replacing = $false
+    if (-not $failure) {
+        try {
+            $tempReady = (Test-Path -LiteralPath $Temp -PathType Leaf)
+            if ($tempReady -and $ExpectedBytes -ge 0) { $tempReady = ((Get-Item -LiteralPath $Temp -Force).Length -eq $ExpectedBytes) }
+            if (-not $tempReady) { throw (New-Object System.IO.IOException 'the temp file does not hold the text that was written to it') }
+            for ($attempt = 0; $attempt -le $waits.Count; $attempt++) {
+                $failure = $null
+                try {
+                    # Asked again each time: another writer may have made the file in between.
+                    $replacing = (Test-Path -LiteralPath $Path -PathType Leaf)
+                    if ($replacing) {
+                        [System.IO.File]::Replace($Temp, $Path, [NullString]::Value)
+                    }
+                    else {
+                        [System.IO.File]::Move($Temp, $Path)
+                    }
+                    $written = $true
+                    break
+                }
+                catch {
+                    $failure = Get-P20InnermostException $_.Exception
+                    $retryable = ($failure -is [System.IO.IOException]) -or ($failure -is [System.UnauthorizedAccessException])
+                    if (-not $retryable -or $attempt -ge $waits.Count) { break }
+                    Start-Sleep -Milliseconds $waits[$attempt]
+                }
+            }
+        }
+        catch { $failure = Get-P20InnermostException $_.Exception }
+    }
+    if ($written) { return }
+    if (-not $failure) { $failure = New-Object System.InvalidOperationException 'the replacement did not run' }
+    # A replacement that fails part way can leave the target gone and the new bytes in the
+    # temp file: put them in place rather than delete the only copy. Only after a whole temp
+    # file and a failed replacement of a file that was there.
+    if ($tempReady -and $replacing -and -not (Test-Path -LiteralPath $Path -PathType Leaf) -and (Test-Path -LiteralPath $Temp -PathType Leaf)) {
+        try { [System.IO.File]::Move($Temp, $Path); return }
+        catch { throw (Get-P20WriteFailureSentence -Path $Path -Reason ("$($failure.Message); the new text is kept in $Temp") -Existed $false) }
+    }
+    Remove-Item -LiteralPath $Temp -Force -ErrorAction SilentlyContinue
+    $stillThere = Test-Path -LiteralPath $Path -PathType Leaf
+    throw (Get-P20WriteFailureSentence -Path $Path -Reason $failure.Message -Existed $stillThere)
+}
+
 function Write-ConfigJson {
     <#
         Replace a config file with the serialised object, atomically.
@@ -218,58 +297,11 @@ function Write-ConfigJson {
 
     $text = (ConvertTo-P20ConfigJson $Value) + "`n"
     $temp = New-P20ConfigTempPath -Path $Path
-    $waits = @((Get-P20ConfigReplacePolicy).WaitsMs)
-    $failure = $null
-    $written = $false
-    $tempReady = $false
-    $replacing = $false
     # The byte count the temp file must have, worked out as Write-CardText -New writes it:
     # UTF-8 with no BOM, line endings LF.
     $expectedBytes = (New-Object System.Text.UTF8Encoding $false).GetByteCount(($text -replace "`r`n", "`n"))
-    try {
-        Write-CardText -Path $temp -Content $text -New
-        # The temp file is whole only when the writer returned AND it holds exactly the bytes
-        # meant: a write that failed part way leaves a part of the text there, and that is
-        # never put in place of anything.
-        $tempReady = ((Test-Path -LiteralPath $temp -PathType Leaf) -and ((Get-Item -LiteralPath $temp -Force).Length -eq $expectedBytes))
-        if (-not $tempReady) { throw (New-Object System.IO.IOException 'the temp file does not hold the text that was written to it') }
-        for ($attempt = 0; $attempt -le $waits.Count; $attempt++) {
-            $failure = $null
-            try {
-                # Asked again each time: another writer may have made the file in between.
-                $replacing = (Test-Path -LiteralPath $Path -PathType Leaf)
-                if ($replacing) {
-                    [System.IO.File]::Replace($temp, $Path, [NullString]::Value)
-                }
-                else {
-                    [System.IO.File]::Move($temp, $Path)
-                }
-                $written = $true
-                break
-            }
-            catch {
-                $failure = $_.Exception
-                while ($failure.InnerException) { $failure = $failure.InnerException }
-                $retryable = ($failure -is [System.IO.IOException]) -or ($failure -is [System.UnauthorizedAccessException])
-                if (-not $retryable -or $attempt -ge $waits.Count) { break }
-                Start-Sleep -Milliseconds $waits[$attempt]
-            }
-        }
-    }
-    catch {
-        $failure = $_.Exception
-        while ($failure.InnerException) { $failure = $failure.InnerException }
-    }
-    if ($written) { return }
-    if (-not $failure) { $failure = New-Object System.InvalidOperationException 'the replacement did not run' }
-    # A replacement that fails part way can leave the target gone and the new bytes in the
-    # temp file: put them in place rather than delete the only copy. Only after a whole temp
-    # file and a failed replacement of a file that was there.
-    if ($tempReady -and $replacing -and -not (Test-Path -LiteralPath $Path -PathType Leaf) -and (Test-Path -LiteralPath $temp -PathType Leaf)) {
-        try { [System.IO.File]::Move($temp, $Path); return }
-        catch { throw (Get-P20WriteFailureSentence -Path $Path -Reason ("$($failure.Message); the new text is kept in $temp") -Existed $false) }
-    }
-    Remove-Item -LiteralPath $temp -Force -ErrorAction SilentlyContinue
-    $stillThere = Test-Path -LiteralPath $Path -PathType Leaf
-    throw (Get-P20WriteFailureSentence -Path $Path -Reason $failure.Message -Existed $stillThere)
+    $writeFailure = $null
+    try { Write-CardText -Path $temp -Content $text -New }
+    catch { $writeFailure = Get-P20InnermostException $_.Exception }
+    Install-P20TempFile -Temp $temp -Path $Path -ExpectedBytes $expectedBytes -WriteFailure $writeFailure
 }

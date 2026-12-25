@@ -859,29 +859,47 @@ if ($WhatIf) {
 }
 
 # Crash-safe: the new bytes go to a sibling temp file, through Write-CardText,
-# and are renamed over org.json, as Write-ConfigJson replaces a config file. An
-# edit starts the temp as a copy of the file, so Write-CardText reads the file's
-# own line ending there; a create is -New (LF). A write that fails removes the
-# temp and leaves org.json as it was.
-$temp = "$orgPath$(Get-P20ConfigTempSuffix)"
+# and are put over org.json by Install-P20TempFile, the step Write-ConfigJson
+# ends in too: a temp name unique to this write, the replacement retried while
+# another process has org.json open, and a failure that removes the temp and
+# leaves org.json as it was. An edit starts the temp as a copy of the file, so
+# Write-CardText reads the file's own line ending there; a create is -New (LF).
+$temp = New-P20ConfigTempPath -Path $orgPath
 $raced = $false
+$writeFailure = $null
+$expectedBytes = -1
 try {
     if ($exists) {
-        Copy-Item -LiteralPath $orgPath -Destination $temp -Force -ErrorAction Stop
+        # Its bytes only: a copy would carry the file's flags (read-only, immutable) to the temp.
+        $seed = [System.IO.File]::ReadAllBytes($orgPath)
+        [System.IO.File]::WriteAllBytes($temp, $seed)
         Write-CardText -Path $temp -Content $text
+        # The length the temp must have: the text in UTF-8 with no BOM, in the line ending of the
+        # bytes it was seeded with (the same ones Write-CardText read).
+        $ending = $text -replace "`r`n", "`n"
+        if ([System.Text.Encoding]::UTF8.GetString($seed).Contains("`r`n")) { $ending = $ending -replace "`n", "`r`n" }
+        $expectedBytes = (New-Object System.Text.UTF8Encoding $false).GetByteCount($ending)
     }
-    else { Write-CardText -Path $temp -Content $text -New }
-    # -IfMatch holds to the last moment: a file changed while this ran is not overwritten.
-    if ($seating -and $PSBoundParameters.ContainsKey('IfMatch') -and (Get-StaffHash (Get-StaffBytes)) -ne $readHash) {
-        Remove-Item -LiteralPath $temp -Force -ErrorAction SilentlyContinue
-        $raced = $true
+    else {
+        Write-CardText -Path $temp -Content $text -New
+        $expectedBytes = (New-Object System.Text.UTF8Encoding $false).GetByteCount(($text -replace "`r`n", "`n"))
     }
-    else { Move-Item -LiteralPath $temp -Destination $orgPath -Force -ErrorAction Stop }
 }
-catch {
-    Remove-Item -LiteralPath $temp -Force -ErrorAction SilentlyContinue
-    Stop-Staff (Get-P20WriteFailureSentence -Path $orgPath -Reason $_.Exception.Message -Existed ([bool]$exists)) `
-        "Check that the hub's folder can be written, then run ${p}Staff again."
+catch { $writeFailure = Get-P20InnermostException $_.Exception }
+# -IfMatch holds to the last moment: a file changed, or gone, while this ran is not overwritten.
+if (-not $writeFailure -and $seating -and $PSBoundParameters.ContainsKey('IfMatch')) {
+    try {
+        $nowBytes = Get-StaffBytes
+        if ($null -eq $nowBytes -or (Get-StaffHash $nowBytes) -ne $readHash) { $raced = $true }
+    }
+    catch { $writeFailure = Get-P20InnermostException $_.Exception }
+}
+if ($raced) { Remove-Item -LiteralPath $temp -Force -ErrorAction SilentlyContinue }
+else {
+    try { Install-P20TempFile -Temp $temp -Path $orgPath -ExpectedBytes $expectedBytes -WriteFailure $writeFailure }
+    catch {
+        Stop-Staff ([string]$_.Exception.Message) "$(Get-P20WriteRefusalHint)"
+    }
 }
 if ($raced) { Stop-Staff $conflict $conflictHint }
 Write-Output $what
