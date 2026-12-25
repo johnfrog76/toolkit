@@ -1060,6 +1060,34 @@ try {
     Assert-True "no marker: the guard does not fire" ($output -notmatch "own checkout during a test run")
     Assert-True "no marker: Sync commits as it always did" (@((Invoke-P20TestGit -C $pkg16 log --format=%s).Out) -contains 'auto-commit before sync')
 
+    # Today's shape: a scratch package copy that is NOT a git repository, and a hub
+    # that is a fake checkout (a repository holding the module manifest), for the
+    # root and for a subfolder of it. Both refuse, and nothing is committed.
+    $pkgCopy16 = Join-Path $base16 'pkgcopy'
+    New-Item -ItemType Directory -Path $pkgCopy16 -Force | Out-Null
+    Copy-Item (Join-Path $pkgRoot 'Scripts') (Join-Path $pkgCopy16 'Scripts') -Recurse
+    Copy-Item (Join-Path $pkgRoot 'consts.json') (Join-Path $pkgCopy16 'consts.json')
+    $fake16 = Join-Path $base16 'fakecheckout'
+    New-Item -ItemType Directory -Path (Join-Path $fake16 'Prompt20Toolkit') -Force | Out-Null
+    New-Item -ItemType Directory -Path (Join-Path $fake16 'sub/hub') -Force | Out-Null
+    [System.IO.File]::WriteAllText((Join-Path $fake16 'Prompt20Toolkit/Prompt20Toolkit.psd1'), "@{}`n")
+    [System.IO.File]::WriteAllText((Join-Path $fake16 'sub/hub/keep.txt'), "x`n")
+    $null = Invoke-P20TestGit -C $fake16 init --quiet
+    $null = Invoke-P20TestGit -C $fake16 checkout -B main --quiet
+    Set-RepoIdentity $fake16
+    $null = Invoke-P20TestGit -C $fake16 add -A
+    $null = Invoke-P20TestGit -C $fake16 commit -m 'checkout' --quiet
+    $fakeHead16 = "$((Invoke-P20TestGit -C $fake16 rev-parse HEAD).Out)".Trim()
+    [System.IO.File]::WriteAllText((Join-Path $fake16 'pending.txt'), "pending work`n")
+    foreach ($case in @(@{ Name = 'a fake checkout'; Hub = $fake16 }, @{ Name = 'a subfolder of a fake checkout'; Hub = (Join-Path $fake16 'sub/hub') })) {
+        $output = Invoke-SyncRawChild -ScriptPath (Join-Path $pkgCopy16 'Scripts/Sync-Prompts.ps1') -Hub $case.Hub -Marker $true
+        Assert-Contains "scratch package copy, hub is $($case.Name): Sync refuses" $output "Sync will not run on the Toolkit's own checkout during a test run"
+        Assert-Contains "$($case.Name): exits 2" $output 'SYNC-EXITCODE=2'
+        Assert-True "$($case.Name): the error is said exactly once" (@([regex]::Matches($output, 'Error:')).Count -eq 1)
+        Assert-Equal "$($case.Name): nothing was committed" $fakeHead16 "$((Invoke-P20TestGit -C $fake16 rev-parse HEAD).Out)".Trim()
+        Assert-True "$($case.Name): the pending file is still uncommitted" (@((Invoke-P20TestGit -C $fake16 status --porcelain).Out) -contains '?? pending.txt')
+    }
+
     # A scratch hub that is a repository of its own still syncs under the marker.
     $hub16 = Join-Path $base16 'hub'
     New-Item -ItemType Directory -Path (Join-Path $hub16 'current') -Force | Out-Null

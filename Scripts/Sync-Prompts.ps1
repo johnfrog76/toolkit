@@ -113,7 +113,11 @@ if (-not (Test-Path Function:\Get-P20Consts)) { . (Join-Path $PSScriptRoot 'Get-
 if ([System.Environment]::GetEnvironmentVariable([string](Get-P20Consts).env.testRunMarker)) {
     $packageTop = Get-P20GitToplevel -Path (Split-Path -Parent $PSScriptRoot)
     $hubTop = Get-P20GitToplevel -Path $promptsRoot
-    if ($packageTop -and $hubTop -and ($packageTop -eq $hubTop)) {
+    # A checkout is recognised by the module manifest at its root, so a scratch
+    # copy of the package (which has no git root of its own) is still stopped
+    # from syncing a developer's checkout named as the hub.
+    $hubIsCheckout = $hubTop -and (Test-Path -LiteralPath (Join-Path $hubTop 'Prompt20Toolkit/Prompt20Toolkit.psd1'))
+    if ($hubIsCheckout -or ($packageTop -and $hubTop -and ($packageTop -eq $hubTop))) {
         Write-CliError -Message "Sync will not run on the Toolkit's own checkout during a test run: $promptsRoot." `
             -Hint "Set PROMPTS_ROOT to a scratch hub before importing the module."
         exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
