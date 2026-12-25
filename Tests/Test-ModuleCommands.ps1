@@ -542,6 +542,50 @@ foreach ($case in @(
     Assert-True "$($case.Verb): it carries git's own sentence and a hint" ($hookOut -match 'Error: the commit failed -- .*hook says no' -and $hookOut -match 'Hint:') $hookOut
     Assert-True "$($case.Verb): and the wrapper adds no second, generic block" ($hookOut -notmatch 'exit code') $hookOut
 }
+# -- A refused Sync is carried: exit 2, one block ---------------------------
+# Both verbs commit and then run Sync. A remote that rejects the push makes Sync
+# refuse, and the verb has to exit 2 with Sync's own sentence, said once.
+$pushHub = Join-Path $script:ScratchRoot 'push-hub'
+$pushRemote = Join-Path $script:ScratchRoot 'push-remote.git'
+New-Item -ItemType Directory -Path (Join-Path $pushHub 'resume') -Force | Out-Null
+New-Item -ItemType Directory -Path (Join-Path $pushHub 'reviews/x') -Force | Out-Null
+[System.IO.File]::WriteAllText((Join-Path $pushHub 'resume/resume.md'), "# Resume`n", $utf8)
+[System.IO.File]::WriteAllText((Join-Path $pushHub 'reviews/x/review.md'), "# Review`n", $utf8)
+$syncPkg = New-ScratchPackage -Name 'sync-git'
+Set-ScratchConfig -Package $syncPkg -Local @{ quietStart = $true; storeSync = 'git'; features = @{ growth = $true } }
+$null = Invoke-P20TestGit init --quiet --bare -b main $pushRemote
+Push-Location $pushHub
+try {
+    $null = Invoke-P20TestGit init --quiet -b main
+    $null = Invoke-P20TestGit config user.email 'test@example.invalid'
+    $null = Invoke-P20TestGit config user.name 'Push test'
+    $null = Invoke-P20TestGit config core.autocrlf false
+    $null = Invoke-P20TestGit remote add origin $pushRemote
+    $null = Invoke-P20TestGit add -A
+    $null = Invoke-P20TestGit commit -m 'seed' --quiet
+    $null = Invoke-P20TestGit push --quiet -u origin main
+}
+finally { Pop-Location }
+# The remote takes the seed, then refuses every push after it.
+$denyHook = Join-Path $pushRemote 'hooks/pre-receive'
+New-Item -ItemType Directory -Path (Split-Path $denyHook) -Force | Out-Null
+[System.IO.File]::WriteAllText($denyHook, "#!/bin/sh`necho 'remote says no'`nexit 1`n")
+if (Get-Command chmod -ErrorAction SilentlyContinue) { & chmod '+x' $denyHook }
+# Before the import: the module reads the hub once, at import, and Sync reads it from there.
+# The runner exports PROMPTS_ROOT as the checkout, so without this Sync would run on the checkout.
+$pushPre = "`$env:PROMPTS_ROOT = '$($pushHub -replace "'", "''")'; "
+foreach ($case in @(
+        @{ Verb = 'UpdateResume'; File = 'resume/resume.md' }
+        @{ Verb = 'PublishWorkReview'; File = 'reviews/x/review.md' }
+    )) {
+    [System.IO.File]::WriteAllText((Join-Path $pushHub $case.File), "# Changed by $($case.Verb)`n", $utf8)
+    $pushOut = Invoke-InScratch -Package $syncPkg -Preamble $pushPre -Snippet "tk$($case.Verb); 'PUSH-EXIT=' + `$LASTEXITCODE"
+    Assert-True "$($case.Verb): a Sync that refuses makes the verb exit 2" ($pushOut -match 'PUSH-EXIT=2') $pushOut
+    Assert-True "$($case.Verb): Sync ran on the scratch hub" ($pushOut -match 'Syncing prompts repo \([^)]*push-hub\)') $pushOut
+    Assert-True "$($case.Verb): the refusal is the push rejection" ($pushOut -match 'Error: git push failed' -and $pushOut -match 'Hint:' -and $pushOut -notmatch 'not the root of a git repository') $pushOut
+    Assert-True "$($case.Verb): said once, with no generic block" (([regex]::Matches($pushOut, 'Error:')).Count -eq 1 -and $pushOut -notmatch 'exit code') $pushOut
+}
+
 $peerOut = Invoke-InScratch -Package $onPkg -Snippet ($hookEnv + "tkLogPeerReview; 'PEER-EXIT=' + `$LASTEXITCODE")
 Assert-True 'LogPeerReview with no id is a stated refusal: exit 2, no generic block' `
     ($peerOut -match 'PEER-EXIT=2' -and $peerOut -match 'Error:' -and $peerOut -notmatch 'exit code') $peerOut
