@@ -124,7 +124,7 @@ function Update-P20SpaceKeysInFile {
       there, not JSON, or already spelled `spaces` is left alone and answers
       $false. The write itself can refuse -- Write-ConfigJson throws its stated
       sentence when it cannot replace the file, leaving it as it was -- and that
-      throw is not caught here; Sync catches it, says it after the push, and
+      throw is re-thrown here marked (Data['P20WriteRefusal']); Sync catches only that, says it after the push, and
       exits 2.
     #>
     param([Parameter(Mandatory = $true)][string]$Path)
@@ -142,7 +142,16 @@ function Update-P20SpaceKeysInFile {
     if (-not (Get-Command Write-ConfigJson -ErrorAction SilentlyContinue)) {
         . (Join-Path $PSScriptRoot 'Write-ConfigJson.ps1')
     }
-    Write-ConfigJson -Path $Path -Value (ConvertTo-P20SpaceSpelling $data)
+    $spelled = ConvertTo-P20SpaceSpelling $data
+    try { Write-ConfigJson -Path $Path -Value $spelled }
+    catch {
+        # Only the writer's own refusal carries the marker; Sync collects that and lets
+        # any other failure propagate.
+        $refusal = New-Object System.InvalidOperationException ($_.Exception.Message)
+        $refusal.Data['P20WriteRefusal'] = $true
+        $refusal.Data['P20WritePath'] = $Path
+        throw $refusal
+    }
     return $true
 }
 

@@ -231,7 +231,17 @@ try {
     $notUpdated = @()
     $spaceKeysChanged = $false
     try { $spaceKeysChanged = Update-P20SpaceKeysInFile -Path $manifestPath }
-    catch { $notUpdated += [pscustomobject]@{ Path = $manifestPath; Sentence = $_.Exception.Message } }
+    catch {
+        # Only the writer's marked refusal; anything else is not ours to swallow.
+        if (-not $_.Exception.Data['P20WriteRefusal']) { throw }
+        $notUpdated += [pscustomobject]@{ Path = $manifestPath; Sentence = $_.Exception.Message }
+        # The writer's "there is still no file" case: never stage and push a deleted hub.json.
+        if (-not (Test-Path -LiteralPath $manifestPath)) {
+            Write-CliError -Message "$($_.Exception.Message) Sync stopped before staging or pushing, so the hub.json deletion was not published." `
+                -Hint (Get-P20WriteRefusalHint)
+            exit 2  # stated refusal
+        }
+    }
     if ($spaceKeysChanged) {
         Write-Host "  hub.json now says spaces -- the Space rename." -ForegroundColor DarkGray
         $null = Invoke-P20TrackerRead 'git' @('add', '--', (Get-P20HubManifestName))

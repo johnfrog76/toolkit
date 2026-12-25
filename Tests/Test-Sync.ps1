@@ -1019,7 +1019,7 @@ $onWin16 = ($PSVersionTable.PSEdition -eq 'Desktop') -or $IsWindows
 $hold16 = $null
 $release16 = $null
 if ($onWin16) {
-    $hold16 = { param($f) $script:stream16 = [System.IO.File]::Open($f, 'Open', 'Read', 'None') }
+    $hold16 = { param($f) $script:stream16 = [System.IO.File]::Open($f, 'Open', 'Read', 'Read') }
     $release16 = { param($f) if ($script:stream16) { $script:stream16.Dispose(); $script:stream16 = $null } }
 }
 elseif (Get-Command chflags -ErrorAction SilentlyContinue) {
@@ -1057,7 +1057,7 @@ else {
         Assert-Contains "refused: the Error says the hub is synced and names the file" $output16 "Error: The hub is synced, but $manifest16 was not updated; the next Sync tries again. Could not write $manifest16 ("
         Assert-Contains "refused: and that the file is as it was" $output16 '); the file is as it was.'
         Assert-Contains "refused: the Hint is the writer's" $output16 'Hint:  Close the program that has it open, or check that its folder can be written, then run the same command again.'
-        Assert-True "refused: the Error comes after the push, last" ($output16.IndexOf('Refreshed package links') -ge 0 -and $output16.IndexOf('Refreshed package links') -lt $output16.IndexOf('Error:'))
+        Assert-True "refused: the Error comes after the push line" ($output16.IndexOf('main -> main') -ge 0 -and $output16.IndexOf('main -> main') -lt $output16.IndexOf('Error:'))
         Assert-True "refused: one Error line" ([regex]::Matches($output16, '(?m)^Error:').Count -eq 1)
         Assert-True "refused: no Sync complete after it" ($output16 -notmatch 'Sync complete')
         Assert-True "refused: hub.json is byte-identical" ((Convert-ToBase64Test $before16) -eq (Convert-ToBase64Test ([System.IO.File]::ReadAllBytes($manifest16))))
@@ -1082,6 +1082,54 @@ else {
         Remove-SyncSandbox $rs16.Base
     }
 }
+
+Write-Host ""
+
+# ── Test 17: only the writer's refusal is collected (#1226) ────────────────
+#
+# The sandbox package is a copy, so a case patches ITS Scripts to inject a failure.
+# (a) A failure that is not the writer's -- the spelling conversion throws -- is not
+# swallowed: Sync stops at the generic failure and never says "The hub is synced".
+# (b) The writer's "still no file" refusal (the target gone): Sync must not stage and
+# push the deletion, and says the writer's sentence.
+
+Write-Host "── Only the writer's refusal is collected (#1226) ─────" -ForegroundColor Cyan
+
+$hubJson17 = '{ "hub": 1, "storeSync": "git", "orgs": [ { "slug": "test", "name": "Test", "status": "local", "promptsFolder": "test" } ] }'
+$rs17 = New-RemoteSandbox -HubJson $hubJson17
+try {
+    $local17 = "{ `"promptsRoot`": `"$($rs17.Hub -replace '\\', '/')`" }"
+    $resolve17 = Join-Path $rs17.Pkg 'Scripts/Resolve-HubConfig.ps1'
+    $orig17 = [System.IO.File]::ReadAllText($resolve17)
+    $patched17 = $orig17.Replace('    $spelled = ConvertTo-P20SpaceSpelling $data', "    `$spelled = ConvertTo-P20SpaceSpelling `$data`n    throw 'injected non-writer failure'")
+    Assert-True "the injection point exists in the copied script" ($patched17 -ne $orig17)
+    [System.IO.File]::WriteAllText($resolve17, $patched17)
+    $output17 = Invoke-SyncWrapperInModule -Sandbox $rs17 -LocalJson $local17
+    Assert-True "non-writer failure: no 'The hub is synced' line" ($output17 -notmatch 'The hub is synced')
+    Assert-Contains "non-writer failure: it still fails, with its own words" $output17 'injected non-writer failure'
+    Assert-True "non-writer failure: not exit 0" ($output17 -notmatch 'SYNC-EXITCODE=0')
+    Assert-True "non-writer failure: no Sync complete" ($output17 -notmatch 'Sync complete')
+    [System.IO.File]::WriteAllText($resolve17, $orig17)
+
+    $write17 = Join-Path $rs17.Pkg 'Scripts/Write-ConfigJson.ps1'
+    $origW17 = [System.IO.File]::ReadAllText($write17)
+    $patchedW17 = $origW17.Replace('    $text = (ConvertTo-P20ConfigJson $Value) + "`n"', "    Remove-Item -LiteralPath `$Path -Force`n    throw (Get-P20WriteFailureSentence -Path `$Path -Reason 'injected' -Existed `$false)`n    `$text = (ConvertTo-P20ConfigJson `$Value) + `"``n`"")
+    Assert-True "the writer's injection point exists in the copied script" ($patchedW17 -ne $origW17)
+    [System.IO.File]::WriteAllText($write17, $patchedW17)
+    $before17 = @((Get-RemoteSubjects $rs17.Remote)).Count
+    $output17b = Invoke-SyncWrapperInModule -Sandbox $rs17 -LocalJson $local17
+    Write-Host "  --- gone-file output ---" -ForegroundColor DarkGray
+    Write-Host ($output17b.TrimEnd())
+    Write-Host "  ------------------------" -ForegroundColor DarkGray
+    Assert-Contains "file gone: exit 2" $output17b 'SYNC-EXITCODE=2'
+    Assert-Contains "file gone: the writer's sentence" $output17b 'there is still no file.'
+    Assert-True "file gone: nothing was pushed" (@((Get-RemoteSubjects $rs17.Remote)).Count -eq $before17)
+    Assert-True "file gone: no push line" ($output17b -notmatch 'main -> main')
+}
+catch {
+    Assert-True "the cases ran to the end without a terminating error -- $($_.Exception.Message)" $false
+}
+finally { Remove-SyncSandbox $rs17.Base }
 
 Write-Host ""
 
