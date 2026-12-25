@@ -1509,6 +1509,15 @@ The rows only a Windows console can prove stay open, and are a
   file, and `Write-ConfigJson`, only if the temp file holds exactly the bytes it meant to write, then calls only the two-argument `[IO.File]::Move(temp, target)`, after checking the target
   is absent. It never calls the three-argument overload, which does not exist on Windows PowerShell 5.1. Closes
   [#666](https://github.com/johnfrog76/toolkit/issues/666).
+- **Staff replaces `org.json` as the configuration writer does** (Windows PowerShell 5.1 and 7). Run
+  `tkTestToolkit -OrgChart`: the row "org.json held open for the whole run: Staff exits 2" (the typed verb refuses with the sentence)
+  and the row "a file held for about 250 ms by another process: the replacement waits and the write lands" (the shared
+  replace step called in process with known waits of 100, 100 and 400 ms, so it proves the retry and not a typed `Staff`
+  run) pass, with no SKIP line for them. By hand, with a full path:
+  `$h = [IO.File]::Open("<hub>\org.json",'Open','Read','Read')`, then `tkStaff -Preset S -Tree probe`: after about a second
+  it exits 2 saying `Could not write <path> (...); the file is as it was.` with the operating system's reason (not
+  `Exception calling "Move"`), `org.json` unchanged and no `*.p20tmp` beside it. Run `$h.Dispose()` and the same command lands.
+  Closes [#1217](https://github.com/johnfrog76/toolkit/issues/1217).
 
 #### Walked on a Mac: the real-service rows
 

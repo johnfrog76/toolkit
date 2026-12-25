@@ -202,7 +202,7 @@ then replaces the target with it. On Windows the replacement is refused while an
 open, as the agent can for the length of a read, so it is tried again after 50, 100, 200 and 400 ms (about
 three quarters of a second in all). If it still cannot be done, the temp file is removed, the target is left
 byte for byte as it was, and `Config -Set` exits 2 with `Could not write <path> (<reason>); the file is as it was.`
--- the sentence `Staff` says for `org.json`, which both take from one function. `Config -Set` writes
+-- the sentence `Staff` says for `org.json`, which both take from one function, and the replacement `Staff` makes of `org.json` is this same one (`Install-P20TempFile`), retries and refusal included. `Config -Set` writes
 `config.local.json` and then `hub.json` when a call changes both, so when the second cannot be written the
 refusal adds `<path> was already written.` for the first. Where a failed replacement has taken the old file away and
 left the new bytes in the temp file, the writer moves them into place, so a file is never lost -- but only a temp file that holds exactly the bytes it meant to write, never one cut short; if even that
