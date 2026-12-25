@@ -158,7 +158,7 @@ MeetingAgenda  [-Plan] [-Prep] [-Retro] [-Close] [-Date <YYYY-MM-DD>] [-Type <t>
 **`SendTeams`** builds the smallest valid message object — the message string as the subject, tone
 `broadcast` — and posts it to the running agent's `/api/comms/send`. Running it is the opt-in; there
 is no template and no dedup. It checks gate 2 itself, before the POST, so the answer arrives without
-a round trip and names the fix. It reads the recipients the way the engine does: the `managerWorkflow`
+a round trip and names the fix. Before either gate it reads the agent's port the way `Agent` does (`web.agentPort`, `Scripts/Get-AgentPort.ps1`): a configured value that is not a whole number from 1 to 65535 is refused with `Agent`'s sentence and exit 2, under `-WhatIf` too, and nothing is requested; a `0` reads as unset. It reads the recipients the way the engine does: the `managerWorkflow`
 block from both config files, then the active Space's `communication.recipients` wherever that org is
 declared -- the shipped list, the hub's `hub.json`, or this machine's `spaces.<slug>` patch. A recipient nobody declares is left to the engine, whose
 `skipped` comes back as a printed "Not sent -- skipped" line, not a throw. `-Session <file>` names the

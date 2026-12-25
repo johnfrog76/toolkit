@@ -53,6 +53,7 @@ if (-not (Test-Path Function:\Get-P20ClaudeProjectsRoot)) {
     . (Join-Path $PSScriptRoot 'Read-ClaudeUsage.ps1')
 }
 # The Teams recipients registry -- the Teams delivery row names who is declared.
+if (-not (Test-Path Function:\Test-P20PortNumber)) { . (Join-Path $PSScriptRoot 'Get-AgentPort.ps1') }
 if (-not (Test-Path Function:\Read-P20CommunicationConfig)) {
     . (Join-Path $PSScriptRoot 'Read-CommunicationConfig.ps1')
 }
@@ -573,7 +574,11 @@ function Get-P20OptionalSurfaces {
     # Opt in by starting it: the agent and the shell are a surface the CLI does
     # not need, and a machine that never runs them loses nothing.
     $port = 0
-    if ($Config -and $Config.AgentPort) { $port = [int]$Config.AgentPort }
+    # An inventory names things and never refuses: a value that is not a port reads as no port.
+    if ($Config -and $Config.AgentPort) {
+        $portValue = 0
+        if ([int]::TryParse(([string]$Config.AgentPort).Trim(), [ref]$portValue) -and (Test-P20PortNumber $portValue)) { $port = $portValue }
+    }
     $webNote = 'start it with ' + $Prefix + 'Web -Dev'
     $webState = $states.On
     if ($port -le 0) { $webState = $states.Unset }

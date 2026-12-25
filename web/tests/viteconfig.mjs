@@ -1,5 +1,5 @@
 /**
- * The build contract of web/vite.config.ts -- five assertions, no browser and
+ * The build contract of web/vite.config.ts -- a handful of assertions, no browser and
  * no servers, so this runs anywhere `npm ci` has.
  *
  * It exists because of one defect: the dev server's `/api` proxy target is
@@ -97,9 +97,59 @@ check(
   missing.length ? `Dockerfile lacks: ${missing.map((m) => `COPY ${m} /${m}`).join("; ")}` : `aliases: ${outside.join(", ")}`,
 );
 
+// 6. web.agentPort is a port, 1 to 65535, the one rule the CLI holds (the file
+// config.local.json is gitignored; any file already there is put back).
+const LOCAL = path.join(WEB_ROOT, "..", "config.local.json");
+const hadLocal = fs.existsSync(LOCAL);
+const savedLocal = hadLocal ? fs.readFileSync(LOCAL) : null;
+const defaultPort = JSON.parse(
+  fs.readFileSync(path.join(WEB_ROOT, "..", "config.default.json"), "utf8"),
+).web.agentPort;
+const targetWith = async (localPort, envValue) => {
+  fs.writeFileSync(LOCAL, JSON.stringify({ web: { agentPort: localPort } }));
+  if (envValue === undefined) delete process.env[envName];
+  else process.env[envName] = envValue;
+  try {
+    return { target: (await load("serve")).server?.proxy?.["/api"]?.target };
+  } catch (e) {
+    return { error: String(e?.message ?? e) };
+  }
+};
+try {
+  for (const [local, port] of [[4222, 4222], [65535, 65535], [0, defaultPort]]) {
+    const r = await targetWith(local, undefined);
+    check(
+      `a configured web.agentPort of ${local} proxies at ${port}`,
+      r.target === `http://localhost:${port}`,
+      JSON.stringify(r),
+    );
+  }
+  for (const [local, shown] of [[65536, "65536"], [-5, "-5"], ["abc", "abc"], [4100.5, "4100.5"]]) {
+    const r = await targetWith(local, undefined);
+    check(
+      `a configured web.agentPort of ${shown} throws the CLI's sentence`,
+      r.error?.includes(`web.agentPort is ${shown}, which is not a port. Set a whole number from 1 to 65535.`) === true,
+      JSON.stringify(r),
+    );
+  }
+  for (const bad of ["70000", "0", "-5", "abc"]) {
+    const r = await targetWith(4222, bad);
+    check(
+      `${envName}=${bad} is ignored and the config decides`,
+      r.target === "http://localhost:4222",
+      JSON.stringify(r),
+    );
+  }
+} finally {
+  if (hadLocal) fs.writeFileSync(LOCAL, savedLocal);
+  else fs.rmSync(LOCAL, { force: true });
+  if (saved === undefined) delete process.env[envName];
+  else process.env[envName] = saved;
+}
+
 console.log(
   failures === 0
-    ? "vite.config.ts: 5 checks, clean"
-    : `vite.config.ts: ${failures} of 5 checks FAILED`,
+    ? "vite.config.ts: all checks clean"
+    : `vite.config.ts: ${failures} checks FAILED`,
 );
 process.exit(failures === 0 ? 0 : 1);

@@ -42,15 +42,24 @@ const consts = readJson("consts.json");
 function agentPort(): number {
   const envName: string = consts.env.agentPort;
   const fromEnv = process.env[envName];
-  if (fromEnv && /^\d+$/.test(fromEnv)) return Number(fromEnv);
+  const isPort = (n: number) => Number.isInteger(n) && n >= 1 && n <= 65535;
+  // An environment value that is not a port is ignored, and the files decide.
+  if (fromEnv && /^[0-9]+$/.test(fromEnv) && isPort(Number(fromEnv))) return Number(fromEnv);
   let port = 0;
   for (const name of ["config.default.json", "config.local.json"]) {
+    let value: unknown;
     try {
-      const value = readJson(name)?.web?.agentPort;
-      if (value) port = Number(value);
+      value = readJson(name)?.web?.agentPort;
     } catch {
       // Absent or unreadable: the other file decides.
+      continue;
     }
+    // Unset, and 0 as well, leaves the other file's value standing.
+    if (value === undefined || value === null || value === "" || Number(value) === 0) continue;
+    if (typeof value === "boolean" || !isPort(Number(value))) {
+      throw new Error(`web.agentPort is ${String(value)}, which is not a port. Set a whole number from 1 to 65535.`);
+    }
+    port = Number(value);
   }
   if (!port) {
     throw new Error(

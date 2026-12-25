@@ -635,6 +635,20 @@ foreach ($case in $sugCases) {
     Assert-True "the Suggestions row, $($case.Name): $($case.State), and the line that changes it" ($sugRow -and $sugRow.state -ceq $case.State -and ([string]$sugRow.config).EndsWith($case.Line)) "$($sugRow.state) | $($sugRow.config) | $($sugRow.note)"
 }
 
+# The Web UI and agent row names the port state and never refuses: a value that
+# is not a port (0 included) reads as no port, and nothing throws.
+foreach ($row in @(
+        @{ V = $null; State = 'not configured' }, @{ V = 0; State = 'not configured' }, @{ V = 4100; State = 'on' },
+        @{ V = 65535; State = 'on' }, @{ V = 65536; State = 'not configured' }, @{ V = -5; State = 'not configured' }, @{ V = 'abc'; State = 'not configured' })) {
+    $cfg = @{ ActiveSpace = 'gh'; Spaces = @() }
+    if ($null -ne $row.V) { $cfg['AgentPort'] = $row.V }
+    $webRow = $null
+    $threw = ''
+    try { $webRow = @(Get-P20OptionalSurfaces -Config $cfg -Features @{} -Prefix 'tk' -PackageRoot $pkgRoot | Where-Object { $_.key -eq 'web' })[0] }
+    catch { $threw = $_.Exception.Message }
+    Assert-True "the Web UI row for a port of '$($row.V)': $($row.State), and the inventory does not throw" ($threw -eq '' -and $webRow -and $webRow.state -ceq $row.State) "$threw | $($webRow.state)"
+}
+
 # The team size (spaces[].features.teamSize): a NUMBER the Space states. It rides
 # Team Agile as the suggestion's row does: off, saying so, where Team Agile is off
 # (the switch, or the Space's howIWork, resolved before the row is read); where it
