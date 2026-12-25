@@ -122,7 +122,10 @@ function Update-P20SpaceKeysInFile {
       -- Sync's migration of the hub's manifest, done once, on the machine
       that pulled it. Returns $true when the file changed. A file that is not
       there, not JSON, or already spelled `spaces` is left alone and answers
-      $false; nothing here ever refuses.
+      $false. The write itself can refuse -- Write-ConfigJson throws its stated
+      sentence when it cannot replace the file, leaving it as it was -- and that
+      throw is not caught here; Sync catches it, says it after the push, and
+      exits 2.
     #>
     param([Parameter(Mandatory = $true)][string]$Path)
     if (-not (Test-Path -LiteralPath $Path)) { return $false }

@@ -508,6 +508,8 @@ Write-Host "SYNC-EXITCODE=`$LASTEXITCODE"
     return (pwsh -NoProfile -Command $command 2>&1 | Out-String)
 }
 
+function Convert-ToBase64Test { param([byte[]]$Bytes) return [System.Convert]::ToBase64String($Bytes) }
+
 function Get-RemoteSubjects {
     param([string]$Remote)
     Push-Location $Remote
@@ -1000,6 +1002,86 @@ catch {
     Assert-True "the cases ran to the end without a terminating error -- $($_.Exception.Message)" $false
 }
 finally { Remove-SyncSandbox $rs15.Base }
+
+Write-Host ""
+
+# ── Test 16: a settings file Sync cannot update does not stop it (#1226) ────
+#
+# hub.json is spelled `orgs`, so Sync rewrites it after the pull -- and the writer
+# can refuse (Windows: another program holds the file; here: made immutable, or held
+# open on Windows). The pull is done, so Sync carries on: the card link repair, the
+# push; then it says which file was not updated, last, and exits 2. A later Sync with
+# the file writable updates it and exits 0.
+
+Write-Host "── A settings file Sync cannot update (#1226) ─────────" -ForegroundColor Cyan
+
+$onWin16 = ($PSVersionTable.PSEdition -eq 'Desktop') -or $IsWindows
+$hold16 = $null
+$release16 = $null
+if ($onWin16) {
+    $hold16 = { param($f) $script:stream16 = [System.IO.File]::Open($f, 'Open', 'Read', 'None') }
+    $release16 = { param($f) if ($script:stream16) { $script:stream16.Dispose(); $script:stream16 = $null } }
+}
+elseif (Get-Command chflags -ErrorAction SilentlyContinue) {
+    $hold16 = { param($f) & chflags uchg $f }
+    $release16 = { param($f) & chflags nouchg $f }
+}
+if (-not $hold16) {
+    Write-Host '  SKIP  a settings file Sync cannot update -- needs chflags (macOS, BSD) or a Windows open handle' -ForegroundColor DarkYellow
+}
+else {
+    $hubJson16 = '{ "hub": 1, "storeSync": "git", "orgs": [ { "slug": "test", "name": "Test", "status": "local", "promptsFolder": "test" } ] }'
+    $rs16 = New-RemoteSandbox -HubJson $hubJson16
+    $manifest16 = Join-Path $rs16.Hub 'hub.json'
+    try {
+        Copy-Item (Join-Path $pkgRoot 'templates') (Join-Path $rs16.Pkg 'templates') -Recurse
+        $card16 = Join-Path $rs16.Hub 'test/current/Task-K7M2-fix-login.prompt.md'
+        $stale16 = (New-TemplateCard 'K7M2' 'Fix login' 'fix-login') -replace '(?m)^> Template:.*$', '> Template: [Task.template.md](../../../nowhere/templates/Task.template.md)'
+        if ($stale16 -notmatch '> Template: \[Task') { $stale16 = "> Template: [Task.template.md](../../../nowhere/templates/Task.template.md)`n" + $stale16 }
+        Write-FixtureText $card16 $stale16
+        $null = Invoke-P20TestGit -C $rs16.Hub add 'test/current/Task-K7M2-fix-login.prompt.md'
+        $null = Invoke-P20TestGit -C $rs16.Hub commit -m 'card with a stale link' --quiet
+        $before16 = [System.IO.File]::ReadAllBytes($manifest16)
+        $local16 = "{ `"promptsRoot`": `"$($rs16.Hub -replace '\\', '/')`" }"
+        & $hold16 $manifest16
+        try { $output16 = Invoke-SyncWrapperInModule -Sandbox $rs16 -LocalJson $local16 }
+        finally { & $release16 $manifest16 }
+
+        Write-Host "  --- refusal output ---" -ForegroundColor DarkGray
+        Write-Host ($output16.TrimEnd())
+        Write-Host "  ----------------------" -ForegroundColor DarkGray
+        $remote16 = Get-RemoteSubjects $rs16.Remote
+        Assert-True "refused: the push happened (the remote has the commit)" (@($remote16 | Where-Object { $_ -like '*card with a stale link*' }).Count -eq 1)
+        Assert-True "refused: the link repair still ran and was pushed" (@($remote16 | Where-Object { $_ -like 'sync: refresh package links*' }).Count -eq 1)
+        Assert-Contains "refused: exit 2" $output16 'SYNC-EXITCODE=2'
+        Assert-Contains "refused: the Error says the hub is synced and names the file" $output16 "Error: The hub is synced, but $manifest16 was not updated; the next Sync tries again. Could not write $manifest16 ("
+        Assert-Contains "refused: and that the file is as it was" $output16 '); the file is as it was.'
+        Assert-Contains "refused: the Hint is the writer's" $output16 'Hint:  Close the program that has it open, or check that its folder can be written, then run the same command again.'
+        Assert-True "refused: the Error comes after the push, last" ($output16.IndexOf('Refreshed package links') -ge 0 -and $output16.IndexOf('Refreshed package links') -lt $output16.IndexOf('Error:'))
+        Assert-True "refused: one Error line" ([regex]::Matches($output16, '(?m)^Error:').Count -eq 1)
+        Assert-True "refused: no Sync complete after it" ($output16 -notmatch 'Sync complete')
+        Assert-True "refused: hub.json is byte-identical" ((Convert-ToBase64Test $before16) -eq (Convert-ToBase64Test ([System.IO.File]::ReadAllBytes($manifest16))))
+        Assert-True "refused: no temp file left beside it" (@(Get-ChildItem -LiteralPath $rs16.Hub -Filter '*.p20tmp' -Force).Count -eq 0)
+        $remoteManifest16 = ((Invoke-P20TestGit -C $rs16.Remote show 'main:hub.json').Out) -join ''
+        Assert-True "refused: the hub.json that was pushed is as it was (still orgs, whole)" ($remoteManifest16 -match '"orgs"' -and ($remoteManifest16 | ConvertFrom-Json).storeSync -eq 'git')
+        Assert-Contains "refused: the card's links were refreshed" $output16 'Refreshed package links in 1 card'
+
+        # Next Sync, the file writable again.
+        $output16b = Invoke-SyncWrapperInModule -Sandbox $rs16 -LocalJson $local16
+        Assert-Contains "next Sync: exit 0" $output16b 'SYNC-EXITCODE=0'
+        Assert-Contains "next Sync: says it finished" $output16b 'Sync complete'
+        $after16 = Get-Content -LiteralPath $manifest16 -Raw | ConvertFrom-Json
+        Assert-True "next Sync: hub.json now says spaces" ($null -ne $after16.PSObject.Properties['spaces'] -and $null -eq $after16.PSObject.Properties['orgs'])
+        Assert-True "next Sync: and it was pushed" (@(Get-RemoteSubjects $rs16.Remote | Where-Object { $_ -like '*hub.json says spaces*' }).Count -eq 1)
+    }
+    catch {
+        Assert-True "the cases ran to the end without a terminating error -- $($_.Exception.Message)" $false
+    }
+    finally {
+        & $release16 $manifest16
+        Remove-SyncSandbox $rs16.Base
+    }
+}
 
 Write-Host ""
 
