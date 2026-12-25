@@ -207,7 +207,7 @@ byte for byte as it was, and `Config -Set` exits 2 with `Could not write <path> 
 refusal adds `<path> was already written.` for the first. Where a failed replacement has taken the old file away and
 left the new bytes in the temp file, the writer moves them into place, so a file is never lost -- but only a temp file that holds exactly the bytes it meant to write, never one cut short; if even that
 fails it keeps the temp file, names it in the reason and says `there is still no file`. `*.p20tmp` is in the
-package's `.gitignore`. A writer killed between the write and the rename leaves its temp file where it was made, so one can appear beside `hub.json` in the hub; the hub's own `.gitignore` is the hub's, so `Sync` leaves every `*.p20tmp` out of what it stages and commits instead, and does not delete it. Nothing is half written; run the command again once whatever holds the file lets go.
+package's `.gitignore`. A writer killed between the write and the rename leaves its temp file where it was made, so one can appear beside `hub.json` or `org.json` in the hub, from a settings save or a `Staff` save; the hub's own `.gitignore` is the hub's, so `Sync` leaves every untracked `*.p20tmp` out of what it stages and commits instead, and does not delete it (a temp file git already tracks is committed like any tracked file). `Sync` relies on git's default pathspec handling, so a shell that sets `GIT_LITERAL_PATHSPECS` or `GIT_GLOB_PATHSPECS` changes what it leaves out. Nothing is half written; run the command again once whatever holds the file lets go.
 
 A file that **does** parse but holds a value that is not a date -- `menuResetTimestamp` (the menu's
 scores) or `errorsAckedAt` (the error indicator) -- is not called unparseable. The warning names the

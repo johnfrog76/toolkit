@@ -2,8 +2,8 @@
 # The byte contract for a CONFIG file this tool writes -- config.local.json and
 # the hub's hub.json.
 #
-# NOT a runnable verb: this file is DOT-SOURCED, by Scripts/Set-ToolkitConfig.ps1
-# and by its suite.
+# NOT a runnable verb: this file is DOT-SOURCED, by the scripts that write a
+# config or org file (and Sync, for the temp-file name) and by their suites.
 #
 # WHY IT IS NOT Write-CardText. Scripts/Write-CardText.ps1 is the contract for a
 # CARD -- a document in the user's hub, written once and edited in place, whose

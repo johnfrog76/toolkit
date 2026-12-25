@@ -954,6 +954,53 @@ catch {
 }
 finally { Remove-SyncSandbox $rs13.Base }
 
+# A temp file git already TRACKS behaves like any tracked file: a deletion or an
+# edit is committed, so the pull is never left facing unstaged changes.
+foreach ($mode in @('deleted', 'modified')) {
+    $rs14 = New-RemoteSandbox -HubJson $hubJson13
+    try {
+        $trackedTemp = Join-Path $rs14.Hub 'org.json.p20tmp'
+        [System.IO.File]::WriteAllText($trackedTemp, "{}`n")
+        $null = Invoke-P20TestGit -C $rs14.Hub add 'org.json.p20tmp'
+        $null = Invoke-P20TestGit -C $rs14.Hub commit -m 'an old sync committed a temp' --quiet
+        $null = Invoke-P20TestGit -C $rs14.Hub push --quiet
+        if ($mode -eq 'deleted') { Remove-Item -LiteralPath $trackedTemp -Force }
+        else { [System.IO.File]::WriteAllText($trackedTemp, "{ `"changed`": 1 }`n") }
+        $output = Invoke-SyncWrapperInModule -Sandbox $rs14 -LocalJson "{ `"promptsRoot`": `"$($rs14.Hub -replace '\\', '/')`" }"
+        Assert-Contains "tracked temp $mode`: Sync exits 0" $output 'SYNC-EXITCODE=0'
+        Assert-True "tracked temp $mode`: the change was committed" (@((Invoke-P20TestGit -C $rs14.Hub show --name-only --format= HEAD).Out | Where-Object { $_ -eq 'org.json.p20tmp' }).Count -eq 1)
+        Assert-Equal "tracked temp $mode`: the tree is clean" 0 @((Invoke-P20TestGit -C $rs14.Hub status --porcelain).Out).Count
+    }
+    catch {
+        Assert-True "the cases ran to the end without a terminating error -- $($_.Exception.Message)" $false
+    }
+    finally { Remove-SyncSandbox $rs14.Base }
+}
+
+# The package-links refresh commits through the same staging: a card whose
+# template link is stale is rewritten and that rewrite is committed.
+$rs15 = New-RemoteSandbox -HubJson $hubJson13
+try {
+    Copy-Item (Join-Path $pkgRoot 'templates') (Join-Path $rs15.Pkg 'templates') -Recurse
+    $cardPath = Join-Path $rs15.Hub 'test/current/Task-K7M2-fix-login.prompt.md'
+    $stale = (New-TemplateCard 'K7M2' 'Fix login' 'fix-login') -replace '(?m)^> Template:.*$', '> Template: [Task.template.md](../../../nowhere/templates/Task.template.md)'
+    if ($stale -notmatch '> Template: \[Task') { $stale = "> Template: [Task.template.md](../../../nowhere/templates/Task.template.md)`n" + $stale }
+    Write-FixtureText $cardPath $stale
+    $null = Invoke-P20TestGit -C $rs15.Hub add 'test/current/Task-K7M2-fix-login.prompt.md'
+    $null = Invoke-P20TestGit -C $rs15.Hub commit -m 'card with a stale link' --quiet
+    $null = Invoke-P20TestGit -C $rs15.Hub push --quiet
+    $output = Invoke-SyncWrapperInModule -Sandbox $rs15 -LocalJson "{ `"promptsRoot`": `"$($rs15.Hub -replace '\\', '/')`" }"
+    Assert-Contains "relink: Sync exits 0" $output 'SYNC-EXITCODE=0'
+    Assert-Contains "relink: Sync says it refreshed the card" $output 'Refreshed package links in 1 card'
+    $subjects15 = @((Invoke-P20TestGit -C $rs15.Hub log --format=%s).Out)
+    Assert-True "relink: the refreshed links were committed" (@($subjects15 | Where-Object { $_ -like 'sync: refresh package links*' }).Count -eq 1)
+    Assert-Equal "relink: the tree is clean" 0 @((Invoke-P20TestGit -C $rs15.Hub status --porcelain).Out).Count
+}
+catch {
+    Assert-True "the cases ran to the end without a terminating error -- $($_.Exception.Message)" $false
+}
+finally { Remove-SyncSandbox $rs15.Base }
+
 Write-Host ""
 
 # ── Summary ──────────────────────────────────────────────────────────────────
