@@ -595,7 +595,7 @@ returning the wrong code. The child's exit code is kept, so a row that checks it
 
 `Invoke-P20TestChild` (same file) is the one call for a suite that wants a child's result: it runs the child
 through `Invoke-P20TestHost` and returns `Output`, `ExitCode`, `Crashed` and `CrashMessage`, classified by the
-same function, so a suite that asserts on `Crashed` fails the run by name, as `Test-Config` does. That suite starts every child through the helper, bar a lock-test holder started with `Start-Process` and a
+same function, so a suite that asserts on `Crashed` fails the run by name, as `Test-Config` does. That suite starts every child through the helper, bar the lock-test holder started with `Start-Process` (it runs on Windows only) and a
 release script run by `sh`. It records one named failure per crash, and from then on skips every later row (the
 summary says how many, `N rows skipped after a child crashed`), because a runtime crash is an environment failure
 and nothing after it can be trusted. A crash is never retried: the next step is to rerun the suite alone. A

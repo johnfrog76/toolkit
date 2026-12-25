@@ -1563,9 +1563,21 @@ function Get-ChildLaunchFindings {
     $ast = [System.Management.Automation.Language.Parser]::ParseFile($Path, [ref]$tokens, [ref]$errs)
     $hostNames = @('pwsh', 'pwsh.exe', 'powershell', 'powershell.exe', 'invoke-p20testhost')
     $hostLike = '(?i)host|exe|pwsh|powershell|shell|Get-Process|Get-Command|Get-P20TestHost'
-    # The two Start-Process calls this suite keeps, each named by what it starts: a release script run by sh,
-    # and the holder process the lock row opens (Windows only).
-    $startAllowed = @("'/bin/sh'", '$hostPath')
+    # Two Start-Process calls are kept, each by exact shape: sh running a release script (its arguments name no
+    # PowerShell host), and the lock row's holder, whose -FilePath is exactly $hostPath inside `if ($onWindows)`.
+    # Asking for the host at all (Get-P20TestHost, or the running process's path) is a finding too, bar the one
+    # assignment to $hostPath that holder uses, inside the same block.
+    $inWindowsBlock = {
+        param($node)
+        for ($q = $node.Parent; $q; $q = $q.Parent) {
+            if ($q -is [System.Management.Automation.Language.IfStatementAst]) {
+                foreach ($clause in $q.Clauses) {
+                    if ($clause.Item1.Extent.Text -eq '$onWindows' -and $clause.Item2.Extent.StartOffset -le $node.Extent.StartOffset -and $clause.Item2.Extent.EndOffset -ge $node.Extent.EndOffset) { return $true }
+                }
+            }
+        }
+        return $false
+    }
     $found = @()
     foreach ($cmd in $ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.CommandAst] }, $true)) {
         $name = [string]$cmd.GetCommandName()
@@ -1579,9 +1591,21 @@ function Get-ChildLaunchFindings {
             if (-not $inWrapper) { $found += "line ${line}: Invoke-P20TestChild outside Invoke-ConfigChild" }
             continue
         }
+        if ($name -eq 'Get-P20TestHost') {
+            $isHolder = ($cmd.Parent.Parent -is [System.Management.Automation.Language.AssignmentStatementAst]) -and ($cmd.Parent.Parent.Left.Extent.Text -eq '$hostPath') -and (& $inWindowsBlock $cmd)
+            if (-not $isHolder) { $found += "line ${line}: Get-P20TestHost" }
+            continue
+        }
+        if ($name -eq 'Get-Process' -and $cmd.Extent.Text -match '\$PID') { $found += "line ${line}: the running host's path"; continue }
         if ($name -eq 'Start-Process') {
-            $txt = $cmd.Extent.Text
-            if (-not ($startAllowed | Where-Object { $txt.Contains($_) })) { $found += "line ${line}: Start-Process" }
+            $filePath = ''
+            for ($e = 0; $e -lt $cmd.CommandElements.Count - 1; $e++) {
+                $el = $cmd.CommandElements[$e]
+                if ($el -is [System.Management.Automation.Language.CommandParameterAst] -and $el.ParameterName -eq 'FilePath') { $filePath = $cmd.CommandElements[$e + 1].Extent.Text }
+            }
+            $isSh = ($filePath -eq "'/bin/sh'") -and ($cmd.Extent.Text -notmatch '(?i)pwsh|powershell')
+            $isHolder = ($filePath -eq '$hostPath') -and (& $inWindowsBlock $cmd)
+            if (-not ($isSh -or $isHolder)) { $found += "line ${line}: Start-Process" }
             continue
         }
         if (-not $name -and $cmd.CommandElements.Count -gt 0 -and $cmd.InvocationOperator -eq 'Ampersand') {
@@ -1599,7 +1623,10 @@ Assert-True 'Test-Config starts every child through Invoke-ConfigChild (an AST r
 $mutantDir = Join-Path $crashDir 'mutants'
 New-Item -ItemType Directory -Path $mutantDir -Force | Out-Null
 $configBase = [System.IO.File]::ReadAllText($configSuitePath)
-foreach ($mutation in @('& $hostExe -NoProfile -Command 1', 'Invoke-P20TestHost @a', '& pwsh -c 1', 'pwsh -c 1', '& powershell.exe -c 1', 'Invoke-P20TestChild -Command 1', 'Start-Process -FilePath $other')) {
+foreach ($mutation in @('& $hostExe -NoProfile -Command 1', 'Invoke-P20TestHost @a', '& pwsh -c 1', 'pwsh -c 1', '& powershell.exe -c 1', 'Invoke-P20TestChild -Command 1', 'Start-Process -FilePath $other',
+        '$p = Get-P20TestHost; & $p -NoProfile -Command 1', '$bin = (Get-Process -Id $PID).Path; & $bin -c 1',
+        'Start-Process -FilePath $hostPath -ArgumentList 1', 'Start-Process -FilePath $hostPathX -ArgumentList 1',
+        "Start-Process -FilePath '/bin/sh' -ArgumentList @('-c', 'pwsh -c 1')")) {
     $mutant = Join-Path $mutantDir 'mutant.ps1'
     [System.IO.File]::WriteAllText($mutant, $configBase + "`n" + $mutation + "`n")
     Assert-True "the Test-Config launch pin catches: $mutation" (@(Get-ChildLaunchFindings -Path $mutant).Count -ge 1) 'no finding'
