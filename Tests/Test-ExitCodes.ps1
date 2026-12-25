@@ -1293,15 +1293,80 @@ function Get-Reference { param([string]$Type, [string]$Value)
         }
     }
     # Agent -Port has no guard to stub (it starts the script itself), so the helper is asked directly.
+    # -5 bound before and is the script's to judge for every other row; a port is bounded, so it is tried below.
+    $portGood = @($goodValues | Where-Object { $_ -ne '-5' })
     $portBody = "$numberHead`n"
-    foreach ($good in $goodValues) {
+    foreach ($good in $portGood) {
         $portBody += "`n`$h = @{ Port = '$good' }; `$ok = & `$m { param(`$h) Resolve-P20NumberArguments `$h 'Agent' }  `$h`nWrite-Host ('PORT|$good|' + `$ok + '|' + `$h['Port'].GetType().Name + '|' + `$h['Port'])"
     }
     $portRun = Invoke-ChildRun $portBody -Shell $sh
-    foreach ($good in $goodValues) {
+    foreach ($good in $portGood) {
         $want = [string]([int]$good)
         Assert-True "[$sh] Agent Port '$good' converts as an [int] parameter did ($want)" ($portRun.Output -match [regex]::Escape("PORT|$good|True|Int32|$want")) $portRun.Output
     }
+}
+
+Write-Host ""
+foreach ($sh in $numShells) {
+    Write-Host "── A port outside 1 to 65535 is refused before the agent starts ──" -ForegroundColor Cyan
+    # A refusal is typed as the verb (it never reaches the script); an accepted value is asked
+    # of the helper, so no agent is started.
+    $portCases = @(
+        @{ V = '0'; Ok = $false }, @{ V = '-1'; Ok = $false }, @{ V = '65536'; Ok = $false }, @{ V = '70000'; Ok = $false },
+        @{ V = '1'; Ok = $true }, @{ V = '65535'; Ok = $true }, @{ V = '4100'; Ok = $true })
+    $rangeBody = $numberHead
+    foreach ($c in $portCases) {
+        if ($c.Ok) {
+            $rangeBody += "`nWrite-Host 'ROW|$($c.V)|-'`n`$h = @{ Port = '$($c.V)' }; `$ok = & `$m { param(`$h) Resolve-P20NumberArguments `$h 'Agent' } `$h`nWrite-Host ('OK=' + `$ok + '|' + `$h['Port'])`nWrite-Host 'END'"
+        }
+        else {
+            $rangeBody += "`nWrite-Host 'ROW|$($c.V)|-'`n`$global:LASTEXITCODE = 0`n${cfgPrefix}Agent -Port $($c.V)`nWrite-Host ('RC=' + `$LASTEXITCODE)`nWrite-Host 'END'"
+        }
+    }
+    $rangeRun = Invoke-ChildRun $rangeBody -Shell $sh
+    $rangeBlocks = @{}
+    foreach ($m in [regex]::Matches($rangeRun.Output, '(?s)ROW\|([^|]+)\|-\r?\n(.*?)\r?\nEND')) { $rangeBlocks[$m.Groups[1].Value] = $m.Groups[2].Value }
+    foreach ($c in $portCases) {
+        $text = [string]$rangeBlocks[$c.V]
+        if ($c.Ok) {
+            Assert-True "[$sh] Agent -Port $($c.V): accepted, and handed on as the number" ($text -match "OK=True\|$([regex]::Escape($c.V))") $text
+        }
+        else {
+            Assert-True "[$sh] Agent -Port $($c.V): refused with one Error and one Hint, exit 2" (
+                $text.Contains("Error: '$($c.V)' is not a port.") -and
+                $text.Contains('Hint:  -Port takes a whole number from 1 to 65535 -- for example -Port 4100.') -and
+                @([regex]::Matches($text, '(?m)^Error: ')).Count -eq 1 -and @([regex]::Matches($text, '(?m)^Hint: ')).Count -eq 1 -and
+                $text -match 'RC=2') $text
+        }
+    }
+    # The wrapper's own range check, proved apart from the script's identical block: the helper
+    # is asked directly, and a non-interactive caller is handed a throw (the bridge reads it).
+    $helperBody = $numberHead
+    foreach ($v in @('0', '65536', '1', '65535')) {
+        $helperBody += "`n`$h = @{ Port = '$v' }; `$ok = & `$m { param(`$h) Resolve-P20NumberArguments `$h 'Agent' } `$h`nWrite-Host ('HELPER|$v|' + `$ok + '|' + `$h['Port'].GetType().Name + '|' + `$h['Port'])"
+    }
+    foreach ($v in @('', '   ')) {
+        $helperBody += "`n`$h = @{ Port = '$v' }; `$ok = & `$m { param(`$h) Resolve-P20NumberArguments `$h 'Agent' } `$h`nWrite-Host ('BLANK|' + `$ok + '|' + `$h.ContainsKey('Port'))"
+    }
+    $helperRun = Invoke-ChildRun $helperBody -Shell $sh
+    foreach ($v in @('0', '65536')) {
+        Assert-True "[$sh] Resolve-P20NumberArguments refuses Agent Port '$v' itself" ($helperRun.Output -match [regex]::Escape("HELPER|$v|False|")) $helperRun.Output
+    }
+    foreach ($v in @('1', '65535')) {
+        Assert-True "[$sh] Resolve-P20NumberArguments accepts Agent Port '$v' as the [int]" ($helperRun.Output -match [regex]::Escape("HELPER|$v|True|Int32|$v")) $helperRun.Output
+    }
+    Assert-True "[$sh] an empty or blank Agent Port is accepted and not forwarded (the configured port, as before)" (@([regex]::Matches($helperRun.Output, 'BLANK\|True\|False')).Count -eq 2) $helperRun.Output
+    foreach ($v in @('0', '70000')) {
+        $quiet = Invoke-ChildRun "$numberHead`ntry { ${cfgPrefix}Agent -Port $v; Write-Host 'NOTHROW' } catch { Write-Host ('THREW|' + `$_.Exception.Message) }`nexit 0" -Environment @{ TOOLKIT_QUIET_STARTUP = '1' } -Shell $sh
+        Assert-True "[$sh] a non-interactive caller is thrown the stated sentence for Agent -Port $v" ($quiet.Output -match "THREW\|.*'$v' is not a port" -and $quiet.Output -notmatch 'NOTHROW') $quiet.Output
+    }
+    # An empty or blank -Port meant "the configured port" and still does: -Status only reports.
+    foreach ($blank in @("''", "'   '")) {
+        $blankRun = Invoke-ChildRun "$numberHead`n`$global:LASTEXITCODE = 0`n${cfgPrefix}Agent -Port $blank -Status`nWrite-Host ('RC=' + `$LASTEXITCODE)" -Shell $sh
+        Assert-True "[$sh] Agent -Port $blank -Status is not refused: the configured port, exit 0" ($blankRun.Output -match 'RC=0' -and $blankRun.Output -notmatch 'is not a port|Error:' -and $blankRun.Output -match 'port') $blankRun.Output
+    }
+    $portLog = Invoke-ChildRun "$numberHead`n${cfgPrefix}Agent -Port 70000`n${cfgPrefix}Log -Errors -Count 3" -Shell $sh
+    Assert-True "[$sh] a refused port is logged as ERR with the stated sentence" ($portLog.Output -match "ERR\s+${cfgPrefix}Agent\s+'70000' is not a port\.") $portLog.Output
 }
 
 Write-Host ""
@@ -1330,7 +1395,8 @@ foreach ($sh in $numShells) {
     foreach ($row in @($numberRows | Where-Object { $_.Bound })) {
         Assert-True "[$sh] $($row.Id): the hint words the bound the script refuses ($($row.Bound.Trim()))" ($refuseByShell[$sh]["$($row.Id)|abc"].Contains("takes a whole number$($row.Bound) --")) $refuseByShell[$sh]["$($row.Id)|abc"]
     }
-    foreach ($row in @($numberRows | Where-Object { -not $_.Bound })) {
+    # Agent -Port is excluded: its range is worded in its own hint, on a number past the range, not on 'abc'.
+    foreach ($row in @($numberRows | Where-Object { -not $_.Bound -and $_.Id -ne 'Agent Port' })) {
         Assert-True "[$sh] $($row.Id): nothing refuses a number below 1 today, so the hint states no bound" (-not ([regex]::Match($refuseByShell[$sh]["$($row.Id)|abc"], '(?m)^Hint: .*$').Value.Contains(' of '))) $refuseByShell[$sh]["$($row.Id)|abc"]
     }
 }
