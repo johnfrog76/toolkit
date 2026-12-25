@@ -275,10 +275,10 @@ try {
     New-Item -ItemType Directory -Path (Split-Path $goneCard) -Force | Out-Null
     [System.IO.File]::WriteAllText($goneCard, "# Task 7: Gone`n`n**Created:** 2026-03-05`n", $utf8)
     $env:GIT_AUTHOR_DATE = '2026-03-05T10:00:00'; $env:GIT_COMMITTER_DATE = '2026-03-05T10:00:00'
-    $null = Invoke-Git @('add', '-A'); $null = Invoke-Git @('commit', '-q', '-m', 'a card')
+    $null = Invoke-Git @('add', '--', 'first/archive'); $null = Invoke-Git @('commit', '-q', '-m', 'a card', '--', 'first/archive')
     Remove-Item $goneCard -Force
     $env:GIT_AUTHOR_DATE = '2026-03-06T10:00:00'; $env:GIT_COMMITTER_DATE = '2026-03-06T10:00:00'
-    $null = Invoke-Git @('add', '-A'); $null = Invoke-Git @('commit', '-q', '-m', 'the card goes')
+    $null = Invoke-Git @('add', '--', 'first/archive'); $null = Invoke-Git @('commit', '-q', '-m', 'the card goes', '--', 'first/archive')
     $env:GIT_AUTHOR_DATE = $null; $env:GIT_COMMITTER_DATE = $null
     Get-ChildItem $logDir -File -ErrorAction SilentlyContinue | Remove-Item -Force
     $out = Invoke-Verbs "tkNewWorkReview -StartDate 2026-03-01 -EndDate 2026-03-31 -Slugs first; 'X=' + `$LASTEXITCODE"
