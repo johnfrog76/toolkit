@@ -203,11 +203,13 @@ function ConvertFrom-P20Clixml {
       which the native-command processor used to decode and a raw read does not. Rendered the way that path did:
       progress records dropped; string elements (error, warning, verbose, debug) as their text with the _xHHHH_
       escapes decoded, one line per element; any other object by its own ToString, else deserialized. Information
-      records are dropped: they repeat what the child wrote to its host, which is already in stdout. A stderr that
-      does not start with the marker comes back as it is.
+      records are dropped: they repeat what the child wrote to its host, which is already in stdout. Plain text between
+      the documents stays, in order. A stderr with no CLIXML in it comes back as it is.
     #>
     param([AllowEmptyString()][string]$Text)
-    if (-not $Text -or -not $Text.TrimStart().StartsWith('#< CLIXML')) { return $Text }
+    # The marker is not always first (a nested host can write before it), can repeat, and can be missing
+    # from a document that follows plain text: every marker and every line that opens an <Objs> document counts.
+    if (-not $Text -or $Text -notmatch '(#< CLIXML|(?m)^\s*<Objs )') { return $Text }
     $decode = {
         param([string]$t)
         [regex]::Replace($t, '_x([0-9A-Fa-f]{4})_', { param($m) [string][char][Convert]::ToInt32($m.Groups[1].Value, 16) })
@@ -310,10 +312,11 @@ function Invoke-P20TestChild {
     $text = ''
     $p = [System.Diagnostics.Process]::Start($psi)
     try {
+        # Closed before anything else is asked of the process, so the child can never wait on it.
+        $p.StandardInput.Close()
         $childId = $p.Id
         $since = [datetime]::Now.AddSeconds(-2)
         try { $since = $p.StartTime } catch { $null = $_ }
-        $p.StandardInput.Close()
         $o = $p.StandardOutput.ReadToEndAsync()
         $e = $p.StandardError.ReadToEndAsync()
         $both = [System.Threading.Tasks.Task[]]@($o, $e)

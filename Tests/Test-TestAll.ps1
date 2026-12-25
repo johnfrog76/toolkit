@@ -1577,10 +1577,11 @@ Assert-True 'a child that sleeps past -TimeoutSeconds comes back Hung, not Crash
 Assert-True 'and the helper prints a HANG line naming the command' ($hangSub.Text -match 'HANG did not finish within 2 s.*Start-Sleep -Seconds 30') $hangSub.Text
 Assert-True 'and does not take the full sleep' ($hangSub.Seconds -lt 15) "$($hangSub.Seconds) s"
 $stdinSub = Invoke-ChildHelperSubRun -Name 'stdin' -Body @'
-$r = Invoke-P20TestChild -Command '$l = [Console]::In.ReadLine(); "empty=" + [string]::IsNullOrEmpty($l)' -TimeoutSeconds 20
+$r = Invoke-P20TestChild -Command '$l = [Console]::In.ReadLine(); $v = if ($null -eq $l) { "null" } else { "len=" + $l.Length + " first=" + (($l.Substring(0, [Math]::Min(40, $l.Length)).ToCharArray() | ForEach-Object { "{0:X4}" -f [int]$_ }) -join " ") }; "read " + $v' -TimeoutSeconds 20
 'RESULT hung=' + $r.Hung + ' output=' + $r.Output.Trim()
 '@
-Assert-True 'a child that reads stdin finds nothing to read (null or empty) and returns promptly' ($stdinSub.Text -match 'RESULT hung=False output=empty=True' -and $stdinSub.Seconds -lt 20) "$($stdinSub.Text) ($($stdinSub.Seconds) s)"
+# What a host returns for a read on a closed stdin differs (null on 7, a value on 5.1); what is relied on is that it returns.
+Assert-True 'a child that reads stdin is not left waiting: it returns within the bound, not Hung' ($stdinSub.Text -match 'RESULT hung=False output=read ' -and $stdinSub.Seconds -lt 20) "$($stdinSub.Text) ($($stdinSub.Seconds) s)"
 $promptSub = Invoke-ChildHelperSubRun -Name 'prompt' -Body @'
 $r = Invoke-P20TestChild -Command 'Read-Host "answer"; "after-prompt"' -TimeoutSeconds 20
 'RESULT hung=' + $r.Hung + ' code=' + $r.ExitCode + ' reached=' + ($r.Output -match 'after-prompt')
@@ -1600,6 +1601,14 @@ $r = Invoke-P20TestChild -Command $cmd -TimeoutSeconds 20
 'RESULT progress=' + ($r.Output -match 'Preparing modules') + ' marker=' + ($r.Output -match 'CLIXML') + ' error=' + ($r.Output -match 'boom-text(\r?\n|$)') + ' escape=' + ($r.Output -match '_x000D_') + ' stdout=' + ($r.Output -match '^stdout-line')
 '@
 Assert-True 'a CLIXML stderr is decoded: progress and the marker gone, the error text there and unescaped, stdout untouched' ($clixmlSub.Text -match 'RESULT progress=False marker=False error=True escape=False stdout=True') $clixmlSub.Text
+$mixedSub = Invoke-ChildHelperSubRun -Name 'mixed' -Body @'
+$doc = '<Objs Version="1.1.0.1" xmlns="http://schemas.microsoft.com/powershell/2004/04"><Obj S="progress" RefId="0"><MS><I64 N="SourceId">1</I64></MS></Obj><Obj S="information" RefId="1"><ToString>info-dup</ToString></Obj><S S="Error">{0}</S></Objs>'
+$canned = "plain-before`n#< CLIXML`n" + ($doc -f 'first-error') + "`nplain-between`n#< CLIXML`n" + ($doc -f 'second-error') + "`nplain-after`n" + ($doc -f 'unmarked-error')
+$cmd = "[Console]::Error.Write('" + ($canned -replace "'", "''") + "')"
+$r = Invoke-P20TestChild -Command $cmd -TimeoutSeconds 20
+'RESULT ' + (($r.Output -split "\r?\n" | Where-Object { $_ }) -join '|')
+'@
+Assert-True 'CLIXML is decoded wherever the marker is: plain text before, between and after stays in order, progress and information are gone' ($mixedSub.Text -match [regex]::Escape('RESULT plain-before|first-error|plain-between|second-error|plain-after|unmarked-error')) $mixedSub.Text
 $plainErrSub = Invoke-ChildHelperSubRun -Name 'plainerr' -Body @'
 $r = Invoke-P20TestChild -Command '[Console]::Error.Write("plain <Objs> text")' -TimeoutSeconds 20
 'RESULT output=' + $r.Output

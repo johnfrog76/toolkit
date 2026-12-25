@@ -1724,7 +1724,7 @@ try {
         "'PREFIX=' + (@(`$b | Where-Object { `$_ -is [string] }) | Select-Object -Last 1)"
     $outS = (Invoke-ConfigChild -Command $standalone).Output
     Assert-True 'a malformed config.local.json read by five standalone readers warns once, not five times' ($outS -match 'WARN-COUNT=1\b') $outS
-    Assert-True 'the warning names the file and carries the parse error' ($outS -match 'WARN-TEXT=Failed to parse config\.local\.json \(.+\)\. Using defaults only') $outS
+    Assert-True 'the warning names the file and carries the parse error' ($outS -match '(?s)WARN-TEXT=Failed to parse config\.local\.json \(.+\)\. Using defaults only') $outS
     Assert-True 'and the prefix reader still falls back to the shipped default' ($outS -match ("PREFIX=" + [regex]::Escape($shippedPrefix) + "\b")) $outS
 
     # Through the module: the loader warns at import, a verb that reads the file again adds nothing.
@@ -1944,7 +1944,7 @@ try {
         "'A-WARN-COUNT=' + `$w.Count; 'A-WARN-TEXT=' + `$w[0].Message; 'A-PORT=' + @(`$b | Where-Object { `$_ -is [int] })[0]"
     $outA = (Invoke-ConfigChild -Command $cmdA).Output
     Assert-True 'the agent port, the lifecycle read and the shared reader warn once between them' ($outA -match 'A-WARN-COUNT=1\b') $outA
-    Assert-True 'and the warning is the loader''s sentence' ($outA -match 'A-WARN-TEXT=Failed to parse config\.local\.json \(.+\)\. Using defaults only') $outA
+    Assert-True 'and the warning is the loader''s sentence' ($outA -match '(?s)A-WARN-TEXT=Failed to parse config\.local\.json \(.+\)\. Using defaults only') $outA
     Assert-True 'and the agent port still comes from the shipped file' ($outA -match 'A-PORT=\d+') $outA
 
     # (b) the writers refuse a file they cannot read, and leave it as it was.
