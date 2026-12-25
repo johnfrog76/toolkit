@@ -1553,10 +1553,57 @@ foreach ($row in @(@{ Code = 134; Crashed = 'True' }, @{ Code = 139; Crashed = '
     $wantMessage = if ($row.Crashed -eq 'True') { 'True' } else { 'False' }
     Assert-True "Invoke-P20TestChild on a child exiting $($row.Code): Crashed=$($row.Crashed), the code and the output come back" ($rowText -match [regex]::Escape("RESULT crashed=$($row.Crashed) code=$($row.Code) output=True message=$wantMessage")) $rowText
 }
-$configSuiteText = [System.IO.File]::ReadAllText((Join-Path $scriptDir 'Test-Config.ps1'))
-Assert-True 'Test-Config starts every child through Invoke-ConfigChild: no direct host call, no pwsh launch outside a command string' (
-    ($configSuiteText -notmatch 'Invoke-P20TestHost\s+-') -and ($configSuiteText -notmatch '(?m)^[^"\r\n]*(=|\()\s*&\s+(pwsh|\(Get-P20TestHost\))\s') -and
-    ([regex]::Matches($configSuiteText, 'Invoke-P20TestChild').Count -eq 1))
+# Test-Config starts every child through Invoke-ConfigChild. Read as an AST, so a command string a child runs
+# is a string and not a launch: a call to a host or to the host helper, a call through a variable or an
+# expression that names a host, a Start-Process outside the two named below, and the child helper itself
+# used anywhere but inside the wrapper, are each a finding.
+function Get-ChildLaunchFindings {
+    param([string]$Path)
+    $tokens = $null; $errs = $null
+    $ast = [System.Management.Automation.Language.Parser]::ParseFile($Path, [ref]$tokens, [ref]$errs)
+    $hostNames = @('pwsh', 'pwsh.exe', 'powershell', 'powershell.exe', 'invoke-p20testhost')
+    $hostLike = '(?i)host|exe|pwsh|powershell|shell|Get-Process|Get-Command|Get-P20TestHost'
+    # The two Start-Process calls this suite keeps, each named by what it starts: a release script run by sh,
+    # and the holder process the lock row opens (Windows only).
+    $startAllowed = @("'/bin/sh'", '$hostPath')
+    $found = @()
+    foreach ($cmd in $ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.CommandAst] }, $true)) {
+        $name = [string]$cmd.GetCommandName()
+        $line = $cmd.Extent.StartLineNumber
+        if ($name -and ($hostNames -contains $name.ToLowerInvariant())) { $found += "line ${line}: $name"; continue }
+        if ($name -eq 'Invoke-P20TestChild') {
+            $inWrapper = $false
+            for ($p = $cmd.Parent; $p; $p = $p.Parent) {
+                if ($p -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $p.Name -eq 'Invoke-ConfigChild') { $inWrapper = $true }
+            }
+            if (-not $inWrapper) { $found += "line ${line}: Invoke-P20TestChild outside Invoke-ConfigChild" }
+            continue
+        }
+        if ($name -eq 'Start-Process') {
+            $txt = $cmd.Extent.Text
+            if (-not ($startAllowed | Where-Object { $txt.Contains($_) })) { $found += "line ${line}: Start-Process" }
+            continue
+        }
+        if (-not $name -and $cmd.CommandElements.Count -gt 0 -and $cmd.InvocationOperator -eq 'Ampersand') {
+            $el = $cmd.CommandElements[0]
+            if ($el -isnot [System.Management.Automation.Language.StringConstantExpressionAst] -and $el.Extent.Text -match $hostLike) {
+                $found += "line ${line}: invocation of $($el.Extent.Text)"
+            }
+        }
+    }
+    return $found
+}
+$configSuitePath = Join-Path $scriptDir 'Test-Config.ps1'
+$configFindings = @(Get-ChildLaunchFindings -Path $configSuitePath)
+Assert-True 'Test-Config starts every child through Invoke-ConfigChild (an AST read: no host call, no host helper call, no invocation of a host variable)' ($configFindings.Count -eq 0) ($configFindings -join '; ')
+$mutantDir = Join-Path $crashDir 'mutants'
+New-Item -ItemType Directory -Path $mutantDir -Force | Out-Null
+$configBase = [System.IO.File]::ReadAllText($configSuitePath)
+foreach ($mutation in @('& $hostExe -NoProfile -Command 1', 'Invoke-P20TestHost @a', '& pwsh -c 1', 'pwsh -c 1', '& powershell.exe -c 1', 'Invoke-P20TestChild -Command 1', 'Start-Process -FilePath $other')) {
+    $mutant = Join-Path $mutantDir 'mutant.ps1'
+    [System.IO.File]::WriteAllText($mutant, $configBase + "`n" + $mutation + "`n")
+    Assert-True "the Test-Config launch pin catches: $mutation" (@(Get-ChildLaunchFindings -Path $mutant).Count -ge 1) 'no finding'
+}
 $toolkitRunnerText = [System.IO.File]::ReadAllText((Join-Path $scriptDir 'Test-Toolkit.ps1'))
 Assert-True 'the CLI runner gives its children a startup cache folder of its own and restores the caller''s in the finally' (
     $toolkitRunnerText -match '(?s)SetEnvironmentVariable\(\$cacheHomeEnv, \$scratchCacheHome\).*finally \{.*SetEnvironmentVariable\(\$cacheHomeEnv, \$previousCacheHome\).*Remove-Item -LiteralPath \$scratchCacheHome')

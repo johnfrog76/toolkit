@@ -595,9 +595,11 @@ returning the wrong code. The child's exit code is kept, so a row that checks it
 
 `Invoke-P20TestChild` (same file) is the one call for a suite that wants a child's result: it runs the child
 through `Invoke-P20TestHost` and returns `Output`, `ExitCode`, `Crashed` and `CrashMessage`, classified by the
-same function, so a suite that asserts on `Crashed` fails the run by name, as `Test-Config` does. That suite starts its children through the helper and counts one named failure
-per crash; the rows that read the crashed child's output or code are skipped, not failed. It does not cover a
-holder process started with `Start-Process`, or a `pwsh` a child's own command string starts. And the cause is removed where it can be: `tkTestToolkit` gives the run a startup cache folder of its
+same function, so a suite that asserts on `Crashed` fails the run by name, as `Test-Config` does. That suite starts every child through the helper, bar a lock-test holder started with `Start-Process` and a
+release script run by `sh`. It records one named failure per crash, and from then on skips every later row (the
+summary says how many, `N rows skipped after a child crashed`), because a runtime crash is an environment failure
+and nothing after it can be trusted. A crash is never retried: the next step is to rerun the suite alone. A
+`pwsh` that a child's own command string starts is not covered. And the cause is removed where it can be: `tkTestToolkit` gives the run a startup cache folder of its
 own (`XDG_CACHE_HOME`, removed and restored in the runner's `finally`), because PowerShell's startup profile
 cache is shared by every `pwsh -NonInteractive` on the machine and two runs racing on it is what crashes a
 child. `tkTest -Isolated` does the same with the rest of the run's state ([above](#two-runs-at-once--isolated)); on

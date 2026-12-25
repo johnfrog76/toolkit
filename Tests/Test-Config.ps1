@@ -55,15 +55,17 @@ $script:passed = 0
 $script:failed = 0
 $script:errors = @()
 
-# Set when the last child pwsh died inside the runtime (Invoke-ConfigChild), cleared at the next
-# child launch. While it is set an assertion counts neither way: the crash itself is the one named
-# failure, and a row reading that child's output or code would only fail on the crash again.
+# Set when any child pwsh died inside the runtime (Invoke-ConfigChild), and never cleared: a runtime
+# crash is an environment failure, the run is red and is rerun, and nothing after it can be trusted.
+# From then on an assertion counts neither way; each later crash still records its own named failure.
 $script:childCrashed = $false
+$script:skippedAfterCrash = 0
 
 function Assert-True {
     param([string]$TestName, [bool]$Condition, [string]$Detail = '')
     if ($script:childCrashed -and -not $TestName.StartsWith('a child pwsh did not crash')) {
-        Write-Host "  SKIP  $TestName (the child it reads crashed)" -ForegroundColor DarkYellow
+        $script:skippedAfterCrash++
+        Write-Host "  SKIP  $TestName (a child crashed earlier in this run)" -ForegroundColor DarkYellow
         return
     }
     if ($Condition) {
@@ -99,7 +101,6 @@ function Invoke-ConfigChild {
       read as a wrong exit code.
     #>
     param([string]$Command, [string]$File, [string[]]$Arguments = @(), [switch]$NonInteractive)
-    $script:childCrashed = $false
     $r = Invoke-P20TestChild @PSBoundParameters
     if ($r.Crashed) { Assert-True "a child pwsh did not crash inside the runtime (exit $($r.ExitCode))" $false $r.CrashMessage; $script:childCrashed = $true }
     return $r
@@ -1893,13 +1894,12 @@ try {
     # Config does (Write-ConfigJson): no BOM, LF, every other key kept, and a date-looking string kept
     # as the string it was. Run on THIS host, which the suite runs under both: Set-Content -Encoding
     # UTF8 put a BOM on the file under Windows PowerShell 5.1 and not under 7.
-    $hostExe = (Get-Process -Id $PID).Path
     $goodJson = '{ "quietStart": true, "menuResetTimestamp": "2026-10-01T09:00:00" }'
     Invoke-LockRetry 'write of a scratch file' { [System.IO.File]::WriteAllText($p405Local, $goodJson, (New-Object System.Text.UTF8Encoding($true))) }
     $cmdE = "`$env:PSModulePath = '$p405Q' + [System.IO.Path]::PathSeparator + `$env:PSModulePath; `$env:P20_USAGE_LOG_DIR = '$p405LogsQ'; " +
         "Import-Module '$p405Q/utilities.psm1' -Force -DisableNameChecking 3>`$null; " +
         "`$null = & { ${p405Prefix}SwitchSpace azure-demo } *>&1; 'SWITCH-CODE=' + `$LASTEXITCODE"
-    $outE = (& $hostExe -NoProfile -EncodedCommand ([Convert]::ToBase64String([System.Text.Encoding]::Unicode.GetBytes($cmdE))) 2>&1 | ForEach-Object { $_.ToString() }) -join "`n"
+    $outE = (Invoke-ConfigChild -Command $cmdE).Output.TrimEnd([char[]]@(13, 10))
     $eBytes = [System.IO.File]::ReadAllBytes($p405Local)
     $eText = [System.Text.Encoding]::UTF8.GetString($eBytes)
     Assert-True 'SwitchSpace over a parsing file exits 0' ($outE -match 'SWITCH-CODE=0\b') $outE
@@ -1911,7 +1911,7 @@ try {
     $cmdF = "`$env:PSModulePath = '$p405Q' + [System.IO.Path]::PathSeparator + `$env:PSModulePath; `$env:P20_USAGE_LOG_DIR = '$p405LogsQ'; " +
         "Import-Module '$p405Q/utilities.psm1' -Force -DisableNameChecking 3>`$null; " +
         "`$null = & { ${p405Prefix}Log -Ack } *>&1; 'ACK-CODE=' + `$LASTEXITCODE"
-    $outF = (& $hostExe -NoProfile -EncodedCommand ([Convert]::ToBase64String([System.Text.Encoding]::Unicode.GetBytes($cmdF))) 2>&1 | ForEach-Object { $_.ToString() }) -join "`n"
+    $outF = (Invoke-ConfigChild -Command $cmdF).Output.TrimEnd([char[]]@(13, 10))
     $fBytes = [System.IO.File]::ReadAllBytes($p405Local)
     $fText = [System.Text.Encoding]::UTF8.GetString($fBytes)
     Assert-True 'Log -Ack over a parsing file exits 0' ($outF -match 'ACK-CODE=0\b') $outF
@@ -1927,7 +1927,7 @@ try {
             $cmdG = "`$env:PSModulePath = '$p405Q' + [System.IO.Path]::PathSeparator + `$env:PSModulePath; `$env:P20_USAGE_LOG_DIR = '$p405LogsQ'; " +
                 "Import-Module '$p405Q/utilities.psm1' -Force -DisableNameChecking 3>`$null; " +
                 "`$null = & { $($verbCase.Call) } *>&1; 'EMPTY-CODE=' + `$LASTEXITCODE"
-            $outG = (& $hostExe -NoProfile -EncodedCommand ([Convert]::ToBase64String([System.Text.Encoding]::Unicode.GetBytes($cmdG))) 2>&1 | ForEach-Object { $_.ToString() }) -join "`n"
+            $outG = (Invoke-ConfigChild -Command $cmdG).Output.TrimEnd([char[]]@(13, 10))
             $gText = [System.IO.File]::ReadAllText($p405Local)
             Assert-True "$($verbCase.Verb) over a $($emptyCase.Name) config.local.json exits 0" ($outG -match 'EMPTY-CODE=0\b') $outG
             Assert-True "and writes $($verbCase.Key) into it" ($gText -match ('"' + $verbCase.Key + '"')) $gText
@@ -2195,6 +2195,9 @@ Write-Host ''
 Write-Host '=======================================================' -ForegroundColor Cyan
 $total = $script:passed + $script:failed
 Write-Host "  Results: $($script:passed)/$total passed" -ForegroundColor $(if ($script:failed -eq 0) { 'Green' } else { 'Red' })
+if ($script:skippedAfterCrash -gt 0) {
+    Write-Host "  $($script:skippedAfterCrash) rows skipped after a child crashed; rerun the suite alone" -ForegroundColor Red
+}
 if ($script:errors.Count -gt 0) {
     Write-Host ''
     Write-Host '  Failures:' -ForegroundColor Red
