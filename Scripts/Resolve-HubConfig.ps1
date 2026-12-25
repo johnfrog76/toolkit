@@ -122,7 +122,10 @@ function Update-P20SpaceKeysInFile {
       -- Sync's migration of the hub's manifest, done once, on the machine
       that pulled it. Returns $true when the file changed. A file that is not
       there, not JSON, or already spelled `spaces` is left alone and answers
-      $false; nothing here ever refuses.
+      $false. The write itself can refuse -- Write-ConfigJson throws its stated
+      sentence when it cannot replace the file, leaving it as it was -- and that
+      throw is re-thrown here marked (Data['P20WriteRefusal']); Sync catches only that, says it after the push, and
+      exits 2.
     #>
     param([Parameter(Mandatory = $true)][string]$Path)
     if (-not (Test-Path -LiteralPath $Path)) { return $false }
@@ -139,7 +142,16 @@ function Update-P20SpaceKeysInFile {
     if (-not (Get-Command Write-ConfigJson -ErrorAction SilentlyContinue)) {
         . (Join-Path $PSScriptRoot 'Write-ConfigJson.ps1')
     }
-    Write-ConfigJson -Path $Path -Value (ConvertTo-P20SpaceSpelling $data)
+    $spelled = ConvertTo-P20SpaceSpelling $data
+    try { Write-ConfigJson -Path $Path -Value $spelled }
+    catch {
+        # Only the writer's own refusal carries the marker; Sync collects that and lets
+        # any other failure propagate.
+        $refusal = New-Object System.InvalidOperationException ($_.Exception.Message)
+        $refusal.Data['P20WriteRefusal'] = $true
+        $refusal.Data['P20WritePath'] = $Path
+        throw $refusal
+    }
     return $true
 }
 
