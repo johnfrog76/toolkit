@@ -718,6 +718,10 @@ $scanScriptReads = {
     $found = @(); $allowed = @(); $marked = 0
     foreach ($fn in $fnodes) {
         foreach ($v in $fn.Body.FindAll($isScriptRead, $true)) {
+            # a read counts once, under the innermost function that holds it
+            $inner = $v.Parent
+            while ($inner -and $inner -isnot [System.Management.Automation.Language.FunctionDefinitionAst]) { $inner = $inner.Parent }
+            if ($inner -ne $fn) { continue }
             if ($okLines -contains $v.Extent.StartLineNumber) { $marked++; continue }
             $leaf = Split-Path $File -Leaf
             $vn = $v.VariablePath.UserPath -replace '^(?i)script:', ''
@@ -793,7 +797,7 @@ foreach ($f in $allFiles) {
 $allDetail = "found $($allHits.Count) unlisted reads in $allFns functions of $($allFiles.Count) files"
 if ($allHits.Count -gt 0) { $allDetail = "$allDetail -- " + (($allHits | Select-Object -First 8) -join '; ') }
 Assert-True "Clause 10: no `$script: read inside a function of any Scripts or Config file outside the per-file allow-list" ($allHits.Count -eq 0) $allDetail
-Assert-True "Clause 10: the all-files walk saw the functions it is guarding" (($allFns -ge 600) -and ($allFiles.Count -ge 100)) "saw $allFns functions in $($allFiles.Count) files"
+Assert-True "Clause 10: the all-files walk saw the functions it is guarding" (($allFns -ge 900) -and ($allFiles.Count -ge 140)) "saw $allFns functions in $($allFiles.Count) files"
 $staleFile = @($scopeFileAllow.Keys | Where-Object { -not $allSeen.ContainsKey($_) })
 Assert-True "Clause 10: the per-file allow-list only shrinks (ceiling $scopeFileAllowCeiling) and has no stale entry" (($scopeFileAllow.Count -le $scopeFileAllowCeiling) -and ($staleFile.Count -eq 0)) ("entries $($scopeFileAllow.Count), stale: " + ($staleFile -join ', '))
 Assert-True "Clause 10: every allow-list entry states a reason" (@($scopeFileAllow.Values | Where-Object { -not $_ }).Count -eq 0) 'an entry has no reason'
@@ -804,10 +808,23 @@ $findLaunchedDotSources = {
     param([string]$Text, [string]$Shown, [string[]]$Leaves)
     $dt = $null; $de = $null
     $da = [System.Management.Automation.Language.Parser]::ParseInput($Text, [ref]$dt, [ref]$de)
+    $assigns = @($da.FindAll({ param($n) $n -is [System.Management.Automation.Language.AssignmentStatementAst] -and $n.Left -is [System.Management.Automation.Language.VariableExpressionAst] }, $true))
     $out = @()
     foreach ($c in $da.FindAll({ param($n) $n -is [System.Management.Automation.Language.CommandAst] -and $n.InvocationOperator -eq [System.Management.Automation.Language.TokenKind]::Dot }, $true)) {
-        $line = $c.Extent.Text
-        foreach ($leaf in $Leaves) { if ($line -match [regex]::Escape($leaf)) { $out += "${Shown}:$($c.Extent.StartLineNumber) dot-sources $leaf" } }
+        if ($c.CommandElements.Count -eq 0) { continue }
+        $arg = $c.CommandElements[0]
+        # a dot-sourced script block is skipped: its own dot-sources are visited on their own
+        if ($arg -is [System.Management.Automation.Language.ScriptBlockExpressionAst]) { continue }
+        $texts = @($arg.Extent.Text)
+        if ($arg -is [System.Management.Automation.Language.VariableExpressionAst]) {
+            # a path held in a variable: match the right-hand side of every assignment to that name
+            $texts = @($assigns | Where-Object { $_.Left.VariablePath.UserPath -ieq $arg.VariablePath.UserPath } | ForEach-Object { $_.Right.Extent.Text })
+        }
+        foreach ($leaf in $Leaves) {
+            foreach ($t in $texts) {
+                if ($t -match ('(?<=[/\\''"])' + [regex]::Escape($leaf) + '(?=[''"]|$)')) { $out += "${Shown}:$($c.Extent.StartLineNumber) dot-sources $leaf"; break }
+            }
+        }
     }
     return $out
 }
@@ -820,6 +837,18 @@ foreach ($f in $dotSrcFiles) {
 Assert-True "Clause 10: no file dot-sources a launched-only script" ($dotSrcHits.Count -eq 0) ($dotSrcHits -join '; ')
 $fakeDot = @(& $findLaunchedDotSources ("function X {`n  . (Join-Path `$PSScriptRoot 'Start-Agent.ps1')`n}`n. (Join-Path `$PSScriptRoot 'Resolve-CardName.ps1')") 'Fake.ps1' $localOnlyFiles)
 Assert-True "Clause 10: the dot-source guard names file and line for a launched-only script" (($fakeDot.Count -eq 1) -and ($fakeDot[0] -eq 'Fake.ps1:2 dot-sources Start-Agent.ps1')) ($fakeDot -join '; ')
+$dotFixtures = @(
+    @{ Name = 'a path held in a variable'; Text = "`$p = Join-Path `$PSScriptRoot 'Start-Agent.ps1'`n. `$p"; Want = 'Fake.ps1:2 dot-sources Start-Agent.ps1' }
+    @{ Name = 'the launcher that runs it with the call operator'; Text = "`$agentScript = Join-Path `$PSScriptRoot 'Start-Agent.ps1'`n& `$agentScript -Reuse"; Want = '' }
+    @{ Name = 'the launcher changed to dot-source it'; Text = "`$agentScript = Join-Path `$PSScriptRoot 'Start-Agent.ps1'`n. `$agentScript"; Want = 'Fake.ps1:2 dot-sources Start-Agent.ps1' }
+    @{ Name = 'a variable that holds another file'; Text = "`$constsScript = Join-Path `$PSScriptRoot 'Get-Consts.ps1'`n. `$constsScript"; Want = '' }
+    @{ Name = 'a similar name (Restart-Agent.ps1)'; Text = ". (Join-Path `$PSScriptRoot 'Restart-Agent.ps1')"; Want = '' }
+    @{ Name = 'a dot-sourced script block'; Text = ". { . (Join-Path `$PSScriptRoot 'Start-Agent.ps1') }"; Want = 'Fake.ps1:1 dot-sources Start-Agent.ps1' }
+)
+foreach ($fx in $dotFixtures) {
+    $got = @(& $findLaunchedDotSources $fx.Text 'Fake.ps1' $localOnlyFiles)
+    Assert-True "Clause 10: the dot-source guard on $($fx.Name)" ((($got -join '; ') -eq $fx.Want)) "wanted '$($fx.Want)', got '$($got -join '; ')'"
+}
 Write-Host "  (info) every Scripts and Config function: $allFns functions in $($allFiles.Count) files; the loaded files: $($loadedFiles.Count) files, $dotFns functions, $($dotHits.Count) reads" -ForegroundColor DarkGray
 $dotDetail = "found $($dotHits.Count) in $dotFns functions of $($loadedFiles.Count) loaded files"
 if ($dotHits.Count -gt 0) {
