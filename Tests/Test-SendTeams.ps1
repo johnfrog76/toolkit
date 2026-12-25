@@ -157,7 +157,7 @@ function Invoke-Send {
     $quoted = ($Arguments | ForEach-Object {
             if ($_ -like '-*') { $_ } else { "'" + ($_ -replace "'", "''") + "'" }
         }) -join ' '
-    $command = "$envPrefix & '$script' $quoted"
+    $command = "$envPrefix & '$script' $quoted; exit `$LASTEXITCODE"
     $output = Invoke-PwshText -Command $command
     return @{ Output = $output; ExitCode = $LASTEXITCODE }
 }
