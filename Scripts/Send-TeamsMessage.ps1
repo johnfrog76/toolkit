@@ -104,6 +104,13 @@ if ([string]::IsNullOrWhiteSpace($Recipient) -or [string]::IsNullOrWhiteSpace($M
 
 $commsConfig = Read-P20CommunicationConfig -Root $repoRoot
 
+# A configured port that is not one is refused here, before any gate or call, the
+# way Agent refuses it -- under -WhatIf too, because the dry run goes through the agent.
+if ($commsConfig.AgentPortError) {
+    $null = Write-P20AgentPortRefusal -ErrorRecord $commsConfig.AgentPortError -Prefix (Get-CliPrefix)
+    exit 2
+}
+
 # -- Gate 2: the recipient's webhook environment variable ------------------------
 # Checked before the POST so the answer is immediate and names the fix -- for
 # every type that posts through a webhook, a channel and a chat alike. A

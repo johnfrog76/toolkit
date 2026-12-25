@@ -113,7 +113,7 @@ function ConvertFrom-P20GitHubReplyLead {
     $first = $first.TrimEnd("`r")
     # The two forms New-P20GitHubReplyLead writes; a URL to anything but a
     # conversation comment or a review is not a lead.
-    $m = [regex]::Match($first, '^In reply to (?:https://(?:www\.)?github\.com/\S+?#(issuecomment|pullrequestreview)-(\d+)|comment (\d+)):[ \t]*$')
+    $m = [regex]::Match($first, '^In reply to (?:https://(?:www\.)?github\.com/\S+?#(issuecomment|pullrequestreview)-([0-9]+)|comment ([0-9]+)):[ \t]*$')
     if (-not $m.Success) { return $null }
     $kind = ''
     $id = 0
@@ -243,7 +243,7 @@ function ConvertTo-P20GitHubThreads {
 function ConvertFrom-P20GitHubPRUrl {
     # https://github.com/<owner>/<repo>/pull/<n> -> @{ Repo = 'owner/repo'; Number = n }, or $null.
     param([AllowEmptyString()][AllowNull()][string]$Url)
-    $m = [regex]::Match("$Url", '^https://(?:www\.)?github\.com/([^/\s]+)/([^/\s]+)/pull/(\d+)(?:[/#?]\S*)?$')
+    $m = [regex]::Match("$Url", '^https://(?:www\.)?github\.com/([^/\s]+)/([^/\s]+)/pull/([0-9]+)(?:[/#?]\S*)?$')
     if (-not $m.Success) { return $null }
     return [PSCustomObject]@{ Repo = "$($m.Groups[1].Value)/$($m.Groups[2].Value)"; Number = [long]$m.Groups[3].Value }
 }
@@ -287,8 +287,8 @@ function Get-P20GitHubLinkedIssues {
     # "#n" anywhere in prose is not a link to a card and is not read.
     param([AllowEmptyString()][AllowNull()][string]$Body)
     $ids = @()
-    foreach ($m in [regex]::Matches("$Body", '(?im)^\s*Issue:\s*#(\d+)\b')) { $ids += $m.Groups[1].Value }
-    foreach ($m in [regex]::Matches("$Body", '(?i)\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s+#(\d+)\b')) { $ids += $m.Groups[1].Value }
+    foreach ($m in [regex]::Matches("$Body", '(?im)^\s*Issue:\s*#([0-9]+)\b')) { $ids += $m.Groups[1].Value }
+    foreach ($m in [regex]::Matches("$Body", '(?i)\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s+#([0-9]+)\b')) { $ids += $m.Groups[1].Value }
     return @($ids | Select-Object -Unique)
 }
 
@@ -495,7 +495,7 @@ function Get-P20DiffRightLines {
             continue
         }
         if ($line -match '^--- ') { continue }
-        if ($line -match '^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@') { $next = [int]$Matches[1]; continue }
+        if ($line -match '^@@ -[0-9]+(?:,[0-9]+)? \+([0-9]+)(?:,[0-9]+)? @@') { $next = [int]$Matches[1]; continue }
         if (-not $path -or $next -le 0) { continue }
         if ($line.StartsWith('-') -or $line.StartsWith('\')) { continue }
         if ($line.StartsWith('+') -or $line.StartsWith(' ') -or $line -eq '') {

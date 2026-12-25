@@ -213,7 +213,7 @@ if ((Resolve-P20Tracker -OrgUrl $org) -eq 'github') {
 $Comment = [regex]::Replace($Comment, '\[([^\]]+)\]\(([^)]+)\)', '<a href="$2">$1</a>')
 
 # Convert #workItemId references to ADO work item links
-$Comment = [regex]::Replace($Comment, '#(\d{4,})', '<a href="' + $org + '/_workitems/edit/$1">#$1</a>')
+$Comment = [regex]::Replace($Comment, '#([0-9]{4,})', '<a href="' + $org + '/_workitems/edit/$1">#$1</a>')
 
 # --- Get bearer token ---
 Write-Host "[*] Closing work item $Id..." -ForegroundColor Cyan

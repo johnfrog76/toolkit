@@ -201,11 +201,11 @@ function Get-P20PriorRounds {
     # out of the hub is not read. Quiet -- this runs once per card on Archive and Sync.
     $found = @((Get-P20HubFiles -Folder $ArchiveDirectory -Root (Get-P20HubLinkRoot) -Filter '*.prompt.md' -Quiet).Files | Where-Object {
         $_.Name -ne $ExcludeName -and
-        (Get-P20CardId -Name ($_.Name -replace '-r\d+(?=\.prompt\.md$)', '') -Pattern $pattern) -eq $CardId
+        (Get-P20CardId -Name ($_.Name -replace '-r[0-9]+(?=\.prompt\.md$)', '') -Pattern $pattern) -eq $CardId
     })
     $keyed = foreach ($f in $found) {
         $n = 0
-        if ($f.Name -match '-r(\d+)\.prompt\.md$') { $n = [int]$Matches[1] }
+        if ($f.Name -match '-r([0-9]+)\.prompt\.md$') { $n = [int]$Matches[1] }
         [pscustomobject]@{ Round = $n; Name = $f.Name; File = $f }
     }
     return @($keyed | Sort-Object Round, Name | ForEach-Object { $_.File })
@@ -343,7 +343,7 @@ function Repair-P20CardLinks {
             $archiveDir = Get-P20ArchiveFolderFor -CardDirectory $cardDir
             $cardName = Split-Path $Path -Leaf
             $types = Get-P20WorkItemTypes -Config $global:P20Config
-            $myId = Get-P20CardId -Name ($cardName -replace '-r\d+(?=\.prompt\.md$)', '') -Pattern (Get-P20CardIdPattern -WorkItemTypes $types)
+            $myId = Get-P20CardId -Name ($cardName -replace '-r[0-9]+(?=\.prompt\.md$)', '') -Pattern (Get-P20CardIdPattern -WorkItemTypes $types)
             $priors = @(Get-P20PriorRounds -ArchiveDirectory $archiveDir -CardId $myId -WorkItemTypes $types -ExcludeName $cardName)
             if ($priors.Count -gt 0) {
                 $pline = New-P20PreviousRoundLine -PreviousPath $priors[-1].FullName -CardDirectory $cardDir

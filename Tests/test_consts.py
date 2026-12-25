@@ -75,7 +75,7 @@ EXPECTED = {
     ("regex", "commitBullet"): r"(?m)^\s*-\s+`?([0-9a-f]{7,})`?",
     ("regex", "startedLine"): r"(?m)^\*\*Started:\*\*",
     ("regex", "reviewLine"): r"(?m)^\*\*Review:\*\*",
-    ("regex", "sessionName"): r"^(?:([a-z0-9]+(?:-[a-z0-9]+)*)-)?(\d{4}-\d{2}-\d{2})\.md$",
+    ("regex", "sessionName"): r"^(?:([a-z0-9]+(?:-[a-z0-9]+)*)-)?([0-9]{4}-[0-9]{2}-[0-9]{2})\.md$",
     ("regex", "cardId"): r"(?:[0-9]+|(?=[A-Z0-9]{0,3}[0-9])(?=[A-Z0-9]{0,3}[A-Z])[ACDEFGHJKMNPQRTUVWXY234679]{4})",
     ("status", "backlog"): "Backlog",
     ("status", "active"): "Active",
@@ -123,8 +123,8 @@ EXPECTED = {
     ("assets", "coverExtensions"): ["png", "jpg", "jpeg", "webp", "gif"],
     ("assets", "coverMaxBytes"): 5242880,
     ("regex", "dueLine"): (
-        r"(?m)^\*\*Due:\*\*[ \t]*(\d{4}-\d{2}-\d{2})"
-        r"(?:T(\d{2}:\d{2})(?::(\d{2}))?(Z|[+-]\d{2}:\d{2})?)?"
+        r"(?m)^\*\*Due:\*\*[ \t]*([0-9]{4}-[0-9]{2}-[0-9]{2})"
+        r"(?:T([0-9]{2}:[0-9]{2})(?::([0-9]{2}))?(Z|[+-][0-9]{2}:[0-9]{2})?)?"
     ),
     # A card's Tags: line splits on a comma or an Azure DevOps semicolon.
     ("regex", "tagSeparator"): "[,;]",
@@ -140,7 +140,7 @@ EXPECTED = {
     (
         "regex",
         "adoOriginSsh",
-    ): r"^(?:ssh://(?:[^/@\s]+@)?(?:ssh\.dev\.azure\.com|vs-ssh\.visualstudio\.com)(?::\d+)?/|(?:ssh://)?[^/@\s]+@(?:ssh\.dev\.azure\.com|vs-ssh\.visualstudio\.com):)v3/([^/\s]+)/([^/\s]+)/([^/\s]+?)(?:\.git)?/?$",
+    ): r"^(?:ssh://(?:[^/@\s]+@)?(?:ssh\.dev\.azure\.com|vs-ssh\.visualstudio\.com)(?::[0-9]+)?/|(?:ssh://)?[^/@\s]+@(?:ssh\.dev\.azure\.com|vs-ssh\.visualstudio\.com):)v3/([^/\s]+)/([^/\s]+)/([^/\s]+?)(?:\.git)?/?$",
     ("regex", "adoOrgDev"): r"^https?://(?:[^/@\s]+@)?dev\.azure\.com/([^/\s]+)",
     ("regex", "adoOrgVisualStudio"): r"^https?://(?:[^/@\s]+@)?([^/.@\s]+)\.visualstudio\.com(?:[/:]|$)",
     # A commit's Co-Authored-By trailer, the key in any case: group 1 the name (commit_co_authors).
@@ -256,8 +256,8 @@ EXPECTED = {
     (
         "rituals",
         "dressRefRegex",
-    ): r"#\d+|(?<![\w#])(?=[A-Z0-9]{0,3}[0-9])(?=[A-Z0-9]{0,3}[A-Z])[ACDEFGHJKMNPQRTUVWXY234679]{4}(?!\w)",
-    ("rituals", "dressNumberRegex"): r"(?<![\w#])\d+(?!\w)",
+    ): r"#[0-9]+|(?<![\w#])(?=[A-Z0-9]{0,3}[0-9])(?=[A-Z0-9]{0,3}[A-Z])[ACDEFGHJKMNPQRTUVWXY234679]{4}(?!\w)",
+    ("rituals", "dressNumberRegex"): r"(?<![\w#])[0-9]+(?!\w)",
     ("rituals", "dressNameRegex"): r"(?<![\w'-])[A-Z][A-Za-z0-9'-]*",
     ("rituals", "dressPronounRegex"): r"^I(?:'[a-z]+)?$",
     # What moved: a slot item's motion, and the hash its card's bullet threads.
@@ -465,7 +465,7 @@ EXPECTED = {
     ("signIn", "azCommand"): "az login --allow-no-subscriptions",
     ("signIn", "envField"): "azSignIn",
     # A refused sign-in, as the probe's words say it: Env's tracker row and /env's read one rule.
-    ("signIn", "refusalCodeRegex"): r"\b(TF400813|AADSTS\d+)\b",
+    ("signIn", "refusalCodeRegex"): r"\b(TF400813|AADSTS[0-9]+)\b",
     ("signIn", "refusalStatusRegex"): (
         r"(?:\bHTTP(?:/[0-9.]+)?:? |\bHTTP Error |\b[Ss]tatus(?: [Cc]ode)?:? '?|\()401\b"
         r"|\b401 (?:[Ss]tatus|Unauthorized|\(Unauthorized\)|Client Error)|\b[Ss]tatus code '?Unauthorized\b"
@@ -603,6 +603,25 @@ class TheFileParses(unittest.TestCase):
         for (group, key), value in EXPECTED.items():
             with self.subTest(key=f"{group}.{key}"):
                 self.assertEqual(raw[group][key], value)
+
+    def test_no_pattern_reads_digits_with_a_unicode_class(self):
+        """A shared pattern reads digits as [0-9]: \\d and \\D read every script's digits in
+        .NET and Python and only ASCII in JavaScript, so the halves would disagree."""
+        raw = json.loads(CONSTS_PATH.read_text(encoding="utf-8-sig"))
+
+        def patterns(node, trail):
+            if isinstance(node, dict):
+                for k, v in node.items():
+                    yield from patterns(v, trail + [k] if k != "_" else None)
+            elif isinstance(node, str) and trail and (trail[0] == "regex" or trail[-1].endswith("Regex")):
+                yield ".".join(trail), node
+            elif isinstance(node, list) and trail:
+                for item in node:
+                    yield from patterns(item, trail)
+
+        for key, text in patterns(raw, []):
+            with self.subTest(key=key):
+                self.assertNotRegex(text, r"\\[dD]", f"{key} reads digits with a class that is not ASCII-only")
 
     def test_every_key_in_the_file_is_accounted_for(self):
         """A key added to consts.json without a line here is a key nobody agreed to."""

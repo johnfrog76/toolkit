@@ -339,7 +339,7 @@ Assert-P20HubFileMovable -Source $sourcePath -Destination (Join-Path $archiveDir
 # alone it archived plainly beside its earlier round -- two unrelated files to
 # anything that counts rounds.
 # The id rule is the one every verb reads ids with.
-$stem = if ($baseName -match '^(.+)-r\d+$') { $Matches[1] } else { $baseName }
+$stem = if ($baseName -match '^(.+)-r[0-9]+$') { $Matches[1] } else { $baseName }
 $roundIdPattern = Get-P20CardIdPattern -WorkItemTypes (Get-P20WorkItemTypes -Config $cfg)
 $thisCardId = Get-P20CardId -Name $fileName -Pattern $roundIdPattern
 $existingRounds = @()
@@ -348,9 +348,9 @@ $takenNames = New-Object 'System.Collections.Generic.HashSet[string]' ([System.S
 foreach ($n in $archiveNames) { [void]$takenNames.Add($n) }
 $belongsToCard = {
     param([string]$Name)
-    ($Name -match "^$([regex]::Escape($stem))(-r\d+)?$([regex]::Escape($ext))$") -or
+    ($Name -match "^$([regex]::Escape($stem))(-r[0-9]+)?$([regex]::Escape($ext))$") -or
     ($thisCardId -and $Name -match "$([regex]::Escape($ext))$" -and
-        (Get-P20CardId -Name ($Name -replace '-r\d+(?=\.prompt\.md$)', '') -Pattern $roundIdPattern) -eq $thisCardId)
+        (Get-P20CardId -Name ($Name -replace '-r[0-9]+(?=\.prompt\.md$)', '') -Pattern $roundIdPattern) -eq $thisCardId)
 }
 # This card's names on disk, whatever holds them: a round that is a link leading out of the hub, or
 # a broken one, is not read or renamed below, but its name is taken, so it is never the destination
@@ -373,7 +373,7 @@ if (($existingRounds -and $existingRounds.Count -gt 0) -or $takenNames.Contains(
     # Determine the highest round number any of this card's names holds
     $maxRound = 0
     foreach ($n in $cardNames) {
-        if ($n -match '-r(\d+)') {
+        if ($n -match '-r([0-9]+)') {
             $round = [int]$Matches[1]
             if ($round -gt $maxRound) { $maxRound = $round }
         }
@@ -384,7 +384,7 @@ if (($existingRounds -and $existingRounds.Count -gt 0) -or $takenNames.Contains(
     # If an existing round has no round suffix, rename it to -r1 -- under ITS
     # OWN stem, so an earlier round keeps the title it was archived with.
     # On the NAME: BaseName only strips '.md', so '-r1.prompt' would read as plain.
-    $plainRounds = @($existingRounds | Where-Object { $_.Name -notmatch '-r\d+\.prompt\.md$' })
+    $plainRounds = @($existingRounds | Where-Object { $_.Name -notmatch '-r[0-9]+\.prompt\.md$' })
     $plainArchive = $null
     $plainStem = $stem
     if ($plainRounds.Count -gt 0) {

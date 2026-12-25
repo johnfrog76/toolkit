@@ -77,7 +77,7 @@ function New-SendSandbox {
     Copy-Item (Join-Path (Split-Path $sendScript -Parent) 'Resolve-HubConfig.ps1') (Join-Path $root 'Scripts/Resolve-HubConfig.ps1')
     # The contract file and its reader: the webhook prefix, the run marker, the Sent line.
     # ...and Get-CliPrefix and Write-CliError for a run with no module.
-    foreach ($helper in @('Get-Consts.ps1', 'Read-CommunicationConfig.ps1', 'ConvertTo-Utf8Body.ps1', 'Add-SentLine.ps1', 'Write-CardText.ps1', 'Resolve-HubLink.ps1', 'Write-ConfigParseWarning.ps1', 'Initialize-CliFallbacks.ps1')) {
+    foreach ($helper in @('Get-Consts.ps1', 'Read-CommunicationConfig.ps1', 'ConvertTo-Utf8Body.ps1', 'Add-SentLine.ps1', 'Write-CardText.ps1', 'Resolve-HubLink.ps1', 'Write-ConfigParseWarning.ps1', 'Initialize-CliFallbacks.ps1', 'Get-AgentPort.ps1')) {
         Copy-Item (Join-Path (Split-Path $sendScript -Parent) $helper) (Join-Path $root "Scripts/$helper")
     }
     Copy-Item (Join-Path (Split-Path (Split-Path $sendScript -Parent) -Parent) 'consts.json') (Join-Path $root 'consts.json')
@@ -157,7 +157,7 @@ function Invoke-Send {
     $quoted = ($Arguments | ForEach-Object {
             if ($_ -like '-*') { $_ } else { "'" + ($_ -replace "'", "''") + "'" }
         }) -join ' '
-    $command = "$envPrefix & '$script' $quoted"
+    $command = "$envPrefix & '$script' $quoted; exit `$LASTEXITCODE"
     $output = Invoke-PwshText -Command $command
     return @{ Output = $output; ExitCode = $LASTEXITCODE }
 }
@@ -282,6 +282,40 @@ catch {
     Assert-True 'the cases ran to the end without a terminating error' $false $_.Exception.Message
 }
 finally { Remove-Item $envPkg -Recurse -Force -ErrorAction SilentlyContinue }
+
+# -- The verb, typed in a fresh shell ----------------------------------------------
+# A scratch package with the communication module on and a configured port that is not one:
+# the module imports, and SendTeams typed as a verb refuses once, in Agent's words, exit 2,
+# under -WhatIf, with no generic exit-code block. Nothing is sent: it refuses before any request.
+Write-Host ""
+Write-Host "-- web.agentPort through the verb --------------------------" -ForegroundColor Cyan
+$verbPkg = Join-Path ([System.IO.Path]::GetTempPath()) ("p20-sendverb-" + [guid]::NewGuid().ToString('N').Substring(0, 8))
+try {
+    $verbHub = Join-Path $verbPkg 'hub'
+    New-Item -ItemType Directory -Path $verbHub -Force | Out-Null
+    foreach ($item in @('utilities.psm1', 'config.default.json', 'consts.json')) { Copy-Item (Join-Path $pkgRoot $item) $verbPkg -Force }
+    foreach ($folder in @('Scripts', 'Config', 'Prompt20Toolkit', 'templates')) { Copy-Item (Join-Path $pkgRoot $folder) $verbPkg -Recurse -Force }
+    $verbPrefix = ((Get-Content (Join-Path $verbPkg 'config.default.json') -Raw -Encoding UTF8) | ConvertFrom-Json).commandPrefix
+    $verbPkgQ = $verbPkg -replace "'", "''"
+    $verbHubQ = ($verbHub -replace '\\', '/') -replace "'", "''"
+    foreach ($row in @(@{ J = '70000'; Shown = '70000' }, @{ J = '"abc"'; Shown = 'abc' })) {
+        [System.IO.File]::WriteAllText((Join-Path $verbPkg 'config.local.json'),
+            "{ `"promptsRoot`": `"$verbHubQ`", `"quietStart`": true, `"features`": { `"communication`": true }, `"web`": { `"agentPort`": $($row.J) } }",
+            (New-Object System.Text.UTF8Encoding($false)))
+        $body = "Get-ChildItem Env: | Where-Object { `$_.Name.StartsWith('$($consts.env.teamsWebhookPrefix)') } | ForEach-Object { Remove-Item (""Env:\"" + `$_.Name) }; " +
+            "`$env:PSModulePath = '$verbPkgQ'; `$env:PROMPTS_ROOT = '$verbHubQ'; Remove-Item Env:P20_ACTIVE_SPACE -ErrorAction SilentlyContinue; " +
+            "Import-Module '$verbPkgQ/Prompt20Toolkit/Prompt20Toolkit.psd1' -Force 3>`$null 6>`$null; " +
+            "${verbPrefix}SendTeams manager 'hello' -WhatIf; 'CODE=' + `$LASTEXITCODE"
+        $verbOut = Invoke-PwshText -Command $body
+        Assert-True "SendTeams typed as a verb with web.agentPort $($row.J): one stated refusal in Agent's words, exit 2, no generic block" (
+            $verbOut -match 'CODE=2\b' -and $verbOut.Contains("Error: web.agentPort is $($row.Shown), which is not a port.") -and
+            @([regex]::Matches($verbOut, '(?m)^Error: ')).Count -eq 1 -and $verbOut -notmatch 'exit code' -and -not $verbOut.Contains('Dry run')) $verbOut
+    }
+}
+catch {
+    Assert-True 'the cases ran to the end without a terminating error' $false $_.Exception.Message
+}
+finally { Remove-Item $verbPkg -Recurse -Force -ErrorAction SilentlyContinue }
 
 # -- The Sent line -----------------------------------------------------------------
 # One writer for "Sent to <recipient>: <date>", shared by -Session and the web
@@ -446,6 +480,7 @@ param([int]$Port, [string]$BodyFile)
 $listener = [System.Net.HttpListener]::new()
 $listener.Prefixes.Add("http://localhost:$Port/")
 $listener.Start()
+for ($n = 0; $n -lt 2; $n++) {
 $ctx = $listener.GetContext()
 $reader = [System.IO.StreamReader]::new($ctx.Request.InputStream, [System.Text.Encoding]::UTF8)
 $body = $reader.ReadToEnd()
@@ -460,6 +495,7 @@ $ctx.Response.ContentLength64 = $bytes.Length
 $ctx.Response.OutputStream.Write($bytes, 0, $bytes.Length)
 $ctx.Response.OutputStream.Close()
 $ctx.Response.Close()
+}
 Start-Sleep -Seconds 2
 $listener.Stop()
 '@
@@ -488,6 +524,17 @@ try {
     try { $sentBody = ($sent.Substring($sent.IndexOf("`n") + 1)) | ConvertFrom-Json } catch { $sentBody = $null }
     Assert-True "and asked for a dry run, so nothing is sent" ($null -ne $sentBody -and $sentBody.dryRun -eq $true) $sent
     Assert-True "to the chat" ($null -ne $sentBody -and $sentBody.recipient -eq 'mom') $sent
+
+    # A configured web.agentPort of 0 reads as unset: the dry run goes to the
+    # default's port (where the stand-in listens), exit 0, no refusal.
+    [System.IO.File]::WriteAllText((Join-Path $sandbox 'config.local.json'), '{ "web": { "agentPort": 0 } }', (New-Object System.Text.UTF8Encoding($false)))
+    Remove-Item $bodyFile -Force -ErrorAction SilentlyContinue
+    $result = Invoke-Send -Root $sandbox -Arguments @('mom', 'a line', '-WhatIf') -Environment @{ TEAMS_WEBHOOK_MOM = 'set-for-this-test' }
+    Assert-True "a configured web.agentPort of 0 is unset: -WhatIf exits 0 and does not refuse" ($result.ExitCode -eq 0 -and -not $result.Output.Contains('not a port')) $result.Output
+    for ($i = 0; $i -lt 30 -and -not (Test-Path $bodyFile); $i++) { Start-Sleep -Milliseconds 100 }
+    $sent0 = ''
+    if (Test-Path $bodyFile) { $sent0 = [System.IO.File]::ReadAllText($bodyFile) }
+    Assert-True "and the request went to the default port's agent" $sent0.StartsWith('/api/comms/send') $sent0
 }
 catch {
     Assert-True 'the cases ran to the end without a terminating error' $false $_.Exception.Message
@@ -495,6 +542,39 @@ catch {
 finally {
     if ($stub -and -not $stub.HasExited) { Stop-Process -Id $stub.Id -Force -ErrorAction SilentlyContinue }
     Remove-SendSandbox $sandbox
+}
+
+# -- web.agentPort is a port: SendTeams reads it by the one rule ------------------
+# Every case is -WhatIf, and the port refused is refused before any request.
+Write-Host "-- web.agentPort ----------------------------------------" -ForegroundColor Cyan
+$portHook = @{ TEAMS_WEBHOOK_MANAGER = 'https://example.invalid/hook' }
+foreach ($row in @(@{ V = 65536; S = '65536' }, @{ V = -5; S = '-5' }, @{ V = 'abc'; S = 'abc' })) {
+    $sandbox = New-SendSandbox -LocalConfig @{ web = @{ agentPort = $row.V } }
+    try {
+        $result = Invoke-Send -Root $sandbox -Arguments @('manager', 'hello', '-WhatIf') -Environment $portHook
+        Assert-True "a configured web.agentPort of $($row.S): one stated refusal as Agent words it, exit 2, no request" (
+            $result.ExitCode -eq 2 -and
+            $result.Output.Contains("Error: web.agentPort is $($row.S), which is not a port.") -and
+            ($result.Output -match 'Hint:  Set a whole number from 1 to 65535 -- for example \w*Config -Set web\.agentPort=4100\.') -and
+            @([regex]::Matches($result.Output, '(?m)^Error: ')).Count -eq 1 -and
+            -not $result.Output.Contains('Could not reach') -and -not $result.Output.Contains('Dry run')) $result.Output
+    }
+    finally { Remove-SendSandbox $sandbox }
+}
+# Ports a request is aimed at are ports nothing listens on: the suite's dead port, and one more
+# probed free. The range edges (1, 65535) are in the pure tables of the other suites.
+$probeFree = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, 0)
+$probeFree.Start(); $freePort = $probeFree.LocalEndpoint.Port; $probeFree.Stop()
+foreach ($row in @(@{ V = $null; Port = $DeadPort }, @{ V = $freePort; Port = $freePort }, @{ V = 0; Port = $DeadPort })) {
+    $local = $null
+    if ($null -ne $row.V) { $local = @{ web = @{ agentPort = $row.V } } }
+    $sandbox = New-SendSandbox -LocalConfig $local
+    try {
+        $result = Invoke-Send -Root $sandbox -Arguments @('manager', 'hello', '-WhatIf') -Environment $portHook
+        Assert-True "a web.agentPort of '$($row.V)' is not refused, and the request is aimed at port $($row.Port)" (
+            -not $result.Output.Contains('not a port') -and $result.Output.Contains("localhost:$($row.Port)/api/comms/send")) $result.Output
+    }
+    finally { Remove-SendSandbox $sandbox }
 }
 
 # -- The wrapper ------------------------------------------------------------------

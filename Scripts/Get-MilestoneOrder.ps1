@@ -302,7 +302,7 @@ function Get-P20SpaceOpenCards {
             $id = Get-P20CardId -Name $f.Name -Pattern $pattern
             $text = [System.IO.File]::ReadAllText($f.FullName)
             $created = ''
-            $cm = [regex]::Match((Get-P20CardLineValue -Content $text -Stamp ([string]$c.stamps.created)).Value, '^\d{4}-\d{2}-\d{2}')
+            $cm = [regex]::Match((Get-P20CardLineValue -Content $text -Stamp ([string]$c.stamps.created)).Value, '^[0-9]{4}-[0-9]{2}-[0-9]{2}')
             if ($cm.Success) { $created = $cm.Value }
             $cards += @{ Id = [string]$id; Milestone = (Get-P20CardMilestone $text); Created = $created; Name = $f.Name }
         }
@@ -482,7 +482,7 @@ function Edit-P20MilestoneOrderText {
             if ($want -eq 'top') { $t = 0 }
             elseif ($want -eq 'up') { $t = [Math]::Max(0, $k - 1) }
             elseif ($want -eq 'down') { $t = [Math]::Min($n - 1, $k + 1) }
-            elseif ($want -match '^\d+$') { $t = [Math]::Min($n, [Math]::Max(1, [int]$want)) - 1 }
+            elseif ($want -match '^[0-9]+$') { $t = [Math]::Min($n, [Math]::Max(1, [int]$want)) - 1 }
             if ($t -ne $k) {
                 $from = $order[$k].Index
                 $moving = $lines[$from]

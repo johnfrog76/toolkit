@@ -1,0 +1,251 @@
+{
+  "_about": "web.agentPort read from the two config files. Each row gives the default file's JSON value and the local file's (a key left out means the file has no web.agentPort), and the outcome: a port, unset, or refused with the value text the sentence names. Asserted by Tests/Test-Config.ps1 through Get-P20AgentPort and by web/tests/viteconfig.mjs through resolveAgentPort. Arrays are in only as a one-element list; objects are left out, the two halves name them differently. decimalPoint rows are skipped on Windows PowerShell 5.1, whose JSON reader keeps a trailing .0.",
+  "rows": [
+    {
+      "id": "nothing set",
+      "expect": {
+        "unset": true
+      }
+    },
+    {
+      "id": "null",
+      "default": null,
+      "expect": {
+        "unset": true
+      }
+    },
+    {
+      "id": "empty string",
+      "default": "",
+      "expect": {
+        "unset": true
+      }
+    },
+    {
+      "id": "zero",
+      "default": 0,
+      "expect": {
+        "unset": true
+      }
+    },
+    {
+      "id": "zero as text",
+      "default": "0",
+      "expect": {
+        "unset": true
+      }
+    },
+    {
+      "id": "padded zero",
+      "default": " 0 ",
+      "expect": {
+        "unset": true
+      }
+    },
+    {
+      "id": "negative zero text",
+      "default": "-0",
+      "expect": {
+        "unset": true
+      }
+    },
+    {
+      "id": "a port",
+      "default": 4100,
+      "expect": {
+        "port": 4100
+      }
+    },
+    {
+      "id": "a port as text",
+      "default": "4100",
+      "expect": {
+        "port": 4100
+      }
+    },
+    {
+      "id": "a padded port",
+      "default": " 4100 ",
+      "expect": {
+        "port": 4100
+      }
+    },
+    {
+      "id": "a signed port",
+      "default": "+4100",
+      "expect": {
+        "port": 4100
+      }
+    },
+    {
+      "id": "leading zeros",
+      "default": "00080",
+      "expect": {
+        "port": 80
+      }
+    },
+    {
+      "id": "a port written with a decimal point",
+      "default": 4100.0,
+      "decimalPoint": true,
+      "expect": {
+        "port": 4100
+      }
+    },
+    {
+      "id": "a fraction",
+      "default": 4100.5,
+      "expect": {
+        "refused": "4100.5"
+      }
+    },
+    {
+      "id": "an exponent number",
+      "default": 1e3,
+      "decimalPoint": true,
+      "expect": {
+        "port": 1000
+      }
+    },
+    {
+      "id": "an exponent as text",
+      "default": "1e3",
+      "expect": {
+        "refused": "1e3"
+      }
+    },
+    {
+      "id": "hex text",
+      "default": "0x10",
+      "expect": {
+        "refused": "0x10"
+      }
+    },
+    {
+      "id": "blank text",
+      "default": " ",
+      "expect": {
+        "refused": " "
+      }
+    },
+    {
+      "id": "a word",
+      "default": "abc",
+      "expect": {
+        "refused": "abc"
+      }
+    },
+    {
+      "id": "Arabic-Indic digits",
+      "default": "\u0664\u0661\u0660\u0660",
+      "expect": {
+        "refused": "\u0664\u0661\u0660\u0660"
+      }
+    },
+    {
+      "id": "a byte order mark before the digits",
+      "default": "\ufeff4100",
+      "expect": {
+        "refused": "\ufeff4100"
+      }
+    },
+    {
+      "id": "no-break spaces around the digits",
+      "default": "\u00a04100\u00a0",
+      "expect": {
+        "port": 4100
+      }
+    },
+    {
+      "id": "the top of the range",
+      "default": 65535,
+      "expect": {
+        "port": 65535
+      }
+    },
+    {
+      "id": "one over the range",
+      "default": 65536,
+      "expect": {
+        "refused": "65536"
+      }
+    },
+    {
+      "id": "negative",
+      "default": -5,
+      "expect": {
+        "refused": "-5"
+      }
+    },
+    {
+      "id": "a boolean",
+      "default": true,
+      "expect": {
+        "refused": "True"
+      }
+    },
+    {
+      "id": "a one-element list",
+      "default": [
+        "4100"
+      ],
+      "expect": {
+        "port": 4100
+      }
+    },
+    {
+      "id": "bad default, good local",
+      "default": "abc",
+      "local": 4222,
+      "expect": {
+        "port": 4222
+      }
+    },
+    {
+      "id": "out-of-range default, good local",
+      "default": 70000,
+      "local": 4222,
+      "expect": {
+        "port": 4222
+      }
+    },
+    {
+      "id": "good default, bad local",
+      "default": 4100,
+      "local": "abc",
+      "expect": {
+        "refused": "abc"
+      }
+    },
+    {
+      "id": "good default, local zero",
+      "default": 4100,
+      "local": 0,
+      "expect": {
+        "port": 4100
+      }
+    },
+    {
+      "id": "good default, no local",
+      "default": 4100,
+      "expect": {
+        "port": 4100
+      }
+    },
+    {
+      "id": "bad default, local zero",
+      "default": "abc",
+      "local": 0,
+      "expect": {
+        "refused": "abc"
+      }
+    },
+    {
+      "id": "local only",
+      "local": 4222,
+      "expect": {
+        "port": 4222
+      }
+    }
+  ]
+}

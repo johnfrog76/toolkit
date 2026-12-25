@@ -557,6 +557,17 @@ Assert-True 'a prose mention makes the thread known' ($d.Kind -eq 'follow-up' -a
 $rec87 = Get-P20RecordedComments -FileContent "### Comment 1 (Thread 87)`n"
 Assert-True 'thread 87 in the card does not make thread 874 known' (-not $rec87.ContainsKey([long]874))
 
+# (6b) A number is ASCII digits: Arabic-Indic and full-width ones are no thread and
+# no comment, and reading them neither throws nor records a key.
+$arabic = -join ([char]0x0668, [char]0x0667, [char]0x0664)
+$fullWidth = -join ([char]0xFF18, [char]0xFF17, [char]0xFF14)
+$otherDigits = "### Comment 1 (Thread $arabic)`nreviewer thread **$fullWidth**`nFollow-up: (Thread $arabic / Comment $([char]0x0662))`n"
+$recOther = $null
+$threw = $false
+try { $recOther = Get-P20RecordedComments -FileContent $otherDigits } catch { $threw = $true }
+Assert-True 'a thread or comment number in other scripts does not throw' (-not $threw)
+Assert-True 'and records no thread' (@($recOther.Keys).Count -eq 0) "got $(@($recOther.Keys).Count)"
+
 # (7) A follow-up token belongs to ITS thread: (Thread 900 / Comment 2) says
 # nothing about thread 874's comment 2.
 $otherCard = $legacyCard + "Follow-up: (Thread 900 / Comment 2) -- a later comment in this thread`n"

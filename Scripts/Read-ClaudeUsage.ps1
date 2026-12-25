@@ -538,7 +538,7 @@ function Read-P20OtherMachineRecords {
         $date = $r.date
         if ($date -is [DateTime]) { $date = ([DateTime]$date).ToString('yyyy-MM-dd', [System.Globalization.CultureInfo]::InvariantCulture) }
         $date = [string]$date
-        if ($date -notmatch '^\d{4}-\d{2}-\d{2}$') { $skipped++; continue }
+        if ($date -notmatch '^[0-9]{4}-[0-9]{2}-[0-9]{2}$') { $skipped++; continue }
         $who = [string]$r.machine
         if (-not $who) { $who = $f.BaseName.Substring([Math]::Min(11, $f.BaseName.Length)) }
         if ($who -ieq $Machine) { continue }

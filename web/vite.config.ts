@@ -6,6 +6,7 @@ import type { Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 
 // With its extension, as Vite's native config loader will require.
+import { resolveAgentPort } from "./vite-rules/agentPortRule.ts";
 
 // import.meta.dirname, not __dirname: Vite 8 warns that the CommonJS name will
 // not exist once its native config loader becomes the default.
@@ -41,17 +42,15 @@ const consts = readJson("consts.json");
  */
 function agentPort(): number {
   const envName: string = consts.env.agentPort;
-  const fromEnv = process.env[envName];
-  if (fromEnv && /^\d+$/.test(fromEnv)) return Number(fromEnv);
-  let port = 0;
-  for (const name of ["config.default.json", "config.local.json"]) {
+  const configured = ["config.default.json", "config.local.json"].map((name) => {
     try {
-      const value = readJson(name)?.web?.agentPort;
-      if (value) port = Number(value);
+      return readJson(name)?.web?.agentPort;
     } catch {
       // Absent or unreadable: the other file decides.
+      return undefined;
     }
-  }
+  });
+  const port = resolveAgentPort(process.env[envName], configured);
   if (!port) {
     throw new Error(
       `web.agentPort is not set in config.default.json or config.local.json, and ${envName} ` +

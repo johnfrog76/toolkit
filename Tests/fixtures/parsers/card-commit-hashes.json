@@ -2,6 +2,12 @@
   "_": "ONE table, read by both readers of the hashes that stand for a card in the Releases read: Get-P20CardSquashHashes and Get-P20CardBulletHashes (Scripts/Add-CommitBullet.ps1, in Tests/Test-Releases.ps1) and card_commit_hashes in agent/core/parsers.py (Tests/test_release_states.py), which the Backlog reads to tell a card a release tag already holds. A row gives a card's text and the hashes read from it, lowercase, in file order: squash is the bullets Land writes (`- <hash> #<n> squash-merged to <base> <day>`, the words consts.json tokens.squashPhrase, a note after the day allowed), bullets every commit bullet (consts.json regex.commitBullet), the squash ones among them. The text is LF; a row with crlf true is read with its line endings CRLF as well, to the same answer.",
   "rows": [
     {
+      "name": "a pull request number in Arabic-Indic or full-width digits is not a squash bullet",
+      "content": "- 1111111 #\u0661\u0662 squash-merged to main 2026-01-01\n- 2222222 #\uff11\uff12 squash-merged to main 2026-01-01\n- 3333333 #12 squash-merged to main 2026-01-01\n",
+      "squash": ["3333333"],
+      "bullets": ["1111111", "2222222", "3333333"]
+    },
+    {
       "name": "no bullet at all",
       "content": "# Task 9: x\n\n## Git\nCommits:\n- (pending)\n",
       "squash": [],

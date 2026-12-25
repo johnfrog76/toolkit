@@ -636,7 +636,7 @@ def design_fields(text: str) -> dict:
     front, _ = _front(text)
     raw_id = front.get(design_id_key(), "")
     closed = _stamp(text, stamp_closed())
-    m = re.match(r"^\d{4}-\d{2}-\d{2}", closed)
+    m = re.match(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}", closed)
     outcome = _stamp(text, stamp_outcome()).lower()
     d = re_design_docs().search(text or "")
     return {
@@ -727,7 +727,7 @@ def design_state(note: str | None, spec: str | None, note_text: str = "", spec_t
         closed = _stamp(spec_text, stamp_closed())
     elif state == s_archived:
         closed = _stamp(spec_text if spec_dropped else note_text, stamp_closed())
-    m = re.match(r"^\d{4}-\d{2}-\d{2}", closed)
+    m = re.match(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}", closed)
     return {"state": state, "outcome": outcome, "mismatch": mismatch, "closed": m.group(0) if m else ""}
 
 

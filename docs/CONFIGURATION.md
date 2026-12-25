@@ -244,7 +244,7 @@ no separate switch.
 **`web.agentPort` is a port, 1 to 65535.** `tkConfig -Set web.agentPort=<n>` refuses anything else and writes
 nothing. A file that already holds a negative, too large or non-numeric value still loads (a `0` there reads as unset, as ever); `tkAgent` and `tkWeb` then refuse when they need the port, though `-Stop` never does, saying
 `web.agentPort is <n>, which is not a port.` with the range in the hint, where a port nowhere in configuration is
-`web.agentPort is not set`.
+`web.agentPort is not set`. The same rule is read by `tkSendTeams` (it refuses, as `tkAgent` does), by the inventory (the Web UI row reads `off` with the same sentence, and never refuses), by the script-rendered help (it keeps the shipped default) and by `web/vite.config.ts`, which ignores a `P20_AGENT_PORT` that is not a port and throws the same sentence for a configured one; a `0` is unset everywhere.
 
 **`web.agentPort` reaches the whole product.** One resolver, `Scripts/Get-AgentPort.ps1`
 -- `config.default.json` patched by `config.local.json`, last read wins -- is what `tkAgent` listens
@@ -832,7 +832,9 @@ only one half ever types stay where they are, per `AGENTS.md`'s "One place for m
 the templates keep their literal text because they are documents a person reads rather than
 parsers. Three suites guard it, one per side -- `tkTestToolkit -Consts`, `Tests/test_consts.py`,
 `web/src/shell/consts.test.ts` -- each stating the value it resolved for every key and grepping its
-own half for a retyped copy.
+own half for a retyped copy. Each also walks every string under `regex` and every key ending in `Regex`
+and fails, naming the key, on `\d` or `\D`: a shared pattern reads digits as `[0-9]`, because those
+classes read every script's digits in .NET and Python and only ASCII in JavaScript.
 
 **The two files hold `spaces` in two different shapes, on purpose.** In `config.default.json` it is
 an **array** -- the list of orgs, each entry carrying its own `slug`. In `config.local.json` it is

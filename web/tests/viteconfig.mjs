@@ -1,5 +1,5 @@
 /**
- * The build contract of web/vite.config.ts -- five assertions, no browser and
+ * The build contract of web/vite.config.ts -- a few assertions, no browser and
  * no servers, so this runs anywhere `npm ci` has.
  *
  * It exists because of one defect: the dev server's `/api` proxy target is
@@ -97,9 +97,52 @@ check(
   missing.length ? `Dockerfile lacks: ${missing.map((m) => `COPY ${m} /${m}`).join("; ")}` : `aliases: ${outside.join(", ")}`,
 );
 
+// 6. web.agentPort is a port, 1 to 65535 -- the rule vite.config.ts hands the
+// files and the environment to, driven here with plain values and no file access.
+const { configuredPort, resolveAgentPort } = await import("../vite-rules/agentPortRule.ts");
+const sentence = (shown) => `web.agentPort is ${shown}, which is not a port. Set a whole number from 1 to 65535.`;
+const outcome = (fn) => {
+  try {
+    return { value: fn() };
+  } catch (e) {
+    return { error: String(e?.message ?? e) };
+  }
+};
+for (const [value, want] of [
+  [undefined, null], [null, null], ["", null], [0, null], ["0", null],
+  [4100, 4100], ["4100", 4100], [" 4100 ", 4100], [1, 1], [65535, 65535],
+  [65536, "throws"], [-5, "throws"], [4100.5, "throws"], [true, "throws"],
+  ["0x10", "throws"], ["1e3", "throws"], [" ", "throws"], ["abc", "throws"],
+]) {
+  const r = outcome(() => configuredPort(value));
+  const ok = want === "throws" ? r.error === sentence(value === true ? "True" : String(value)) : r.value === want;
+  check(`a configured web.agentPort of ${JSON.stringify(value)} is ${want === "throws" ? "refused in the CLI's words" : String(want)}`, ok, JSON.stringify(r));
+}
+for (const env of ["70000", "0", "-5", "abc", " 4321", ""]) {
+  check(`${envName}=${JSON.stringify(env)} is ignored and the files decide`, resolveAgentPort(env, [4100, 4222]) === 4222);
+}
+check(`${envName} holding a port wins over the files`, resolveAgentPort("4321", [4100, 4222]) === 4321);
+check("a 0 in the later file leaves the earlier file's port", resolveAgentPort(undefined, [4100, 0]) === 4100);
+check("nothing set anywhere resolves to 0 for the caller to refuse", resolveAgentPort(undefined, [undefined, undefined]) === 0);
+check("a good environment value is answered before a bad configured one is read", outcome(() => resolveAgentPort("4321", [4100, 70000])).value === 4321);
+
+// The table both halves read (Tests/fixtures/agent-port/table.json): the same rows the CLI
+// suite drives through Get-P20AgentPort, here through resolveAgentPort. Read only.
+const portTable = JSON.parse(
+  fs.readFileSync(path.join(WEB_ROOT, "..", "Tests", "fixtures", "agent-port", "table.json"), "utf8"),
+);
+for (const row of portTable.rows) {
+  const r = outcome(() => resolveAgentPort(undefined, [row.default, row.local]));
+  let ok;
+  if (row.expect.port !== undefined) ok = r.value === row.expect.port;
+  else if (row.expect.unset) ok = r.value === 0;
+  else ok = r.error === sentence(row.expect.refused);
+  check(`shared table, ${row.id}`, ok, JSON.stringify(r));
+}
+
 console.log(
   failures === 0
-    ? "vite.config.ts: 5 checks, clean"
-    : `vite.config.ts: ${failures} of 5 checks FAILED`,
+    ? "vite.config.ts: all checks clean"
+    : `vite.config.ts: ${failures} checks FAILED`,
 );
 process.exit(failures === 0 ? 0 : 1);

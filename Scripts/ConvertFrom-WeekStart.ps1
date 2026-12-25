@@ -17,7 +17,7 @@ function ConvertFrom-P20WeekStart {
     param([AllowEmptyString()][AllowNull()][string]$Text)
     $result = @{ Ok = $false; Day = [DayOfWeek]::Friday; Hour = 0; Minute = 0; Text = ''; Reason = '' }
     $raw = ([string]$Text).Trim()
-    $m = [regex]::Match($raw, '^(?i)(monday|tuesday|wednesday|thursday|friday|saturday|sunday)\s+(\d{1,2}):(\d{2})$')
+    $m = [regex]::Match($raw, '^(?i)(monday|tuesday|wednesday|thursday|friday|saturday|sunday)\s+([0-9]{1,2}):([0-9]{2})$')
     if (-not $m.Success) {
         $result.Reason = "burn.weekStarts is a day and a 24-hour time, like 'Friday 05:00' -- got '$raw'."
         return $result

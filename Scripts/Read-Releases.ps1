@@ -520,7 +520,7 @@ function Get-P20MomentOffset {
     # The UTC offset an ISO 8601 moment's text carries (+02:00, -08:00, +05:30); Z, a
     # bare day or anything else is UTC.
     param([AllowEmptyString()][AllowNull()][string]$Text)
-    $m = [regex]::Match("$Text", '([+-])(\d{2}):(\d{2})$')
+    $m = [regex]::Match("$Text", '([+-])([0-9]{2}):([0-9]{2})$')
     if (-not $m.Success) { return [TimeSpan]::Zero }
     $span = New-Object System.TimeSpan([int]$m.Groups[2].Value, [int]$m.Groups[3].Value, 0)
     if ($m.Groups[1].Value -ceq '-') { return $span.Negate() }
@@ -840,7 +840,7 @@ function Get-P20CardRound {
     # An archived card's round, from its file name's -r<n> before the extension
     # (Task7-a-r10.prompt.md is 10); 0 for a file with none.
     param([string]$File)
-    $m = [regex]::Match("$File", '-r(\d+)\.[^-]*$')
+    $m = [regex]::Match("$File", '-r([0-9]+)\.[^-]*$')
     if (-not $m.Success) { return 0 }
     $n = 0
     if (-not [int]::TryParse($m.Groups[1].Value, [ref]$n)) { return 0 }
@@ -2319,7 +2319,7 @@ function Get-P20EntryDirCount {
     param([string[]]$Lines = @())
     $n = 0
     foreach ($line in @($Lines)) {
-        $m = [regex]::Match("$line".Trim(), 'changelog\.d/([^/:]+):(\d+)$')
+        $m = [regex]::Match("$line".Trim(), 'changelog\.d/([^/:]+):([0-9]+)$')
         if (-not $m.Success) { continue }
         if (-not (Test-P20WaitingEntryFile -Name $m.Groups[1].Value)) { continue }
         $n += [int]$m.Groups[2].Value

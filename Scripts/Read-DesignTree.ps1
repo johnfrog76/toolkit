@@ -487,7 +487,7 @@ function Resolve-P20DesignState {
         else { $closed = Get-P20StampValue -Text $NoteText -Stamp $closedStamp }
     }
     if ($closed) {
-        $m = [regex]::Match($closed, '^\d{4}-\d{2}-\d{2}')
+        $m = [regex]::Match($closed, '^[0-9]{4}-[0-9]{2}-[0-9]{2}')
         if ($m.Success) { $closed = $m.Value } else { $closed = '' }
     }
 

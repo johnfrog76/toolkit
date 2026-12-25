@@ -45,7 +45,7 @@ from ..core.consts import (
     stamp_ref,
     stamp_source,
 )
-from ..core.parsers import _parse_status_metadata, card_id
+from ..core.parsers import _parse_status_metadata, card_id, is_card_file
 
 
 def organize_enabled() -> bool:
@@ -72,7 +72,9 @@ def _footer(text: str, stamp: str) -> str:
     return m.group(1).strip() if m else ""
 
 
-_STORED_DUE = re.compile(r"^(\d{4}-\d{2}-\d{2})(?:T(\d{2}:\d{2})(?::(\d{2}))?(Z|[+-]\d{2}:\d{2})?)?$")
+_STORED_DUE = re.compile(
+    r"^([0-9]{4}-[0-9]{2}-[0-9]{2})(?:T([0-9]{2}:[0-9]{2})(?::([0-9]{2}))?(Z|[+-][0-9]{2}:[0-9]{2})?)?$"
+)
 _MAX_OFFSET_MINUTES = 14 * 60
 
 
@@ -275,7 +277,11 @@ def card_index() -> dict[str, ReminderCard]:
     for folder, label in zip(resolve_dirs(), (folder_current(), folder_archive())):
         if not folder.is_dir():
             continue
-        for f in hub_files(folder, hub_root(), "*.md"):
+        for f in hub_files(folder, hub_root()):
+            # A card by the card-file rule alone: a note beside a card carries its id
+            # too, and a card kind is matched whatever the case of its extension.
+            if not is_card_file(f.name, prefixes):
+                continue
             cid = card_id(f.name, prefixes)
             if not cid or cid in found:
                 continue
