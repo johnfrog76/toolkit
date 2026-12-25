@@ -64,7 +64,7 @@ def _fill(template: str, values: dict[str, str]) -> str:
 def _day(value) -> str:
     """A date-ish value as its yyyy-MM-dd, or "" -- a created stamp, an ISO time, a due date."""
     text = str(value or "").strip()
-    return text[:10] if re.match(r"^\d{4}-\d{2}-\d{2}", text) else ""
+    return text[:10] if re.match(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}", text) else ""
 
 
 def severities() -> list[str]:

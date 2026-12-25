@@ -126,7 +126,7 @@ _X_REF_DEF = re.compile(r"^[ \t]{0,3}\[[^\]\n]+\]:[ \t]*\S.*$", re.MULTILINE)
 # A tag starts with a letter or a slash, so "x < y and y > z" is prose and stays.
 _X_TAG = re.compile(r"</?[A-Za-z][^<>]*>")
 _X_HEADING = re.compile(r"^[ \t]{0,3}#{1,6}(?:[ \t].*)?$", re.MULTILINE)
-_X_LINE_MARK = re.compile(r"^[ \t]{0,3}(?:>+[ \t]?|[-*+][ \t]+(?:\[[ xX]\][ \t]+)?|\d+[.)][ \t]+)", re.MULTILINE)
+_X_LINE_MARK = re.compile(r"^[ \t]{0,3}(?:>+[ \t]?|[-*+][ \t]+(?:\[[ xX]\][ \t]+)?|[0-9]+[.)][ \t]+)", re.MULTILINE)
 _X_RULE = re.compile(r"^[ \t]*(?:[-*_][ \t]*){3,}$|^[ \t]*=+[ \t]*$|^(?=[ \t:|]*-)[ \t:|-]+$", re.MULTILINE)
 _X_EMPHASIS = re.compile(r"(\*\*|__|~~|`+)|(?<![\w*])\*(?=\S)|(?<=\S)\*(?![\w*])")
 _X_SPACE = re.compile(r"\s+")

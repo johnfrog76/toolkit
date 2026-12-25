@@ -832,7 +832,9 @@ only one half ever types stay where they are, per `AGENTS.md`'s "One place for m
 the templates keep their literal text because they are documents a person reads rather than
 parsers. Three suites guard it, one per side -- `tkTestToolkit -Consts`, `Tests/test_consts.py`,
 `web/src/shell/consts.test.ts` -- each stating the value it resolved for every key and grepping its
-own half for a retyped copy.
+own half for a retyped copy. Each also walks every string under `regex` and every key ending in `Regex`
+and fails, naming the key, on `\d` or `\D`: a shared pattern reads digits as `[0-9]`, because those
+classes read every script's digits in .NET and Python and only ASCII in JavaScript.
 
 **The two files hold `spaces` in two different shapes, on purpose.** In `config.default.json` it is
 an **array** -- the list of orgs, each entry carrying its own `slug`. In `config.local.json` it is

@@ -72,7 +72,9 @@ def _footer(text: str, stamp: str) -> str:
     return m.group(1).strip() if m else ""
 
 
-_STORED_DUE = re.compile(r"^(\d{4}-\d{2}-\d{2})(?:T(\d{2}:\d{2})(?::(\d{2}))?(Z|[+-]\d{2}:\d{2})?)?$")
+_STORED_DUE = re.compile(
+    r"^([0-9]{4}-[0-9]{2}-[0-9]{2})(?:T([0-9]{2}:[0-9]{2})(?::([0-9]{2}))?(Z|[+-][0-9]{2}:[0-9]{2})?)?$"
+)
 _MAX_OFFSET_MINUTES = 14 * 60
 
 

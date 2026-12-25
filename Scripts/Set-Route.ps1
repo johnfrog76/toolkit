@@ -180,7 +180,7 @@ $labelDefs = $row.labels
 
 # -- What was asked, before anything is read ------------------------------------
 $n = ([string]$Number).Trim().TrimStart('#')
-$isNumber = ($n -match '^\d+$')
+$isNumber = ($n -match '^[0-9]+$')
 # -Assign is the one answer a card takes, so with it the argument may be a
 # card's id or filename; without it, Route writes an issue and wants a number.
 if (-not $isNumber -and -not ($Assign -and $Number)) {

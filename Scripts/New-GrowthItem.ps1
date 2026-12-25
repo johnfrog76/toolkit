@@ -302,11 +302,11 @@ if (-not $Title) {
 
 if (-not $Date) { $Date = (Get-Date).ToString('yyyy-MM-dd') }
 
-if ($Date -notmatch '^\d{4}-\d{2}-\d{2}$') {
+if ($Date -notmatch '^[0-9]{4}-[0-9]{2}-[0-9]{2}$') {
     Write-CliError -Message "invalid date '$Date' -- expected YYYY-MM-DD."
     exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
 }
-if ($DueDate -and $DueDate -notmatch '^\d{4}-\d{2}-\d{2}$') {
+if ($DueDate -and $DueDate -notmatch '^[0-9]{4}-[0-9]{2}-[0-9]{2}$') {
     Write-CliError -Message "invalid due date '$DueDate' -- expected YYYY-MM-DD."
     exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
 }

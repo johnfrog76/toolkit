@@ -434,7 +434,7 @@ else {
         exit 2  # stated refusal
     }
     # gh issue view answers for a pull request's number too; a PR is not work to start.
-    if ([string]$issue.url -match '/pull/\d+') {
+    if ([string]$issue.url -match '/pull/[0-9]+') {
         Write-CliError -Message "#$number on $repo is a pull request, not an issue." `
             -Hint "Pass an issue number or a card id. '${p}Triage' lists the open issues."
         exit 2  # stated refusal

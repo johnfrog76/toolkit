@@ -67,7 +67,7 @@ function ConvertFrom-P20StoredDue {
     #>
     param([AllowNull()][AllowEmptyString()][string]$Text)
     if (-not $Text) { return $null }
-    $m = [regex]::Match($Text.Trim(), '^(\d{4}-\d{2}-\d{2})(?:T(\d{2}:\d{2})(?::(\d{2}))?(Z|[+-]\d{2}:\d{2})?)?$')
+    $m = [regex]::Match($Text.Trim(), '^([0-9]{4}-[0-9]{2}-[0-9]{2})(?:T([0-9]{2}:[0-9]{2})(?::([0-9]{2}))?(Z|[+-][0-9]{2}:[0-9]{2})?)?$')
     if (-not $m.Success) { return $null }
     $inv = [System.Globalization.CultureInfo]::InvariantCulture
     $wall = [datetime]::MinValue
@@ -299,13 +299,13 @@ function ConvertTo-P20DueValue {
     $t = $Text.Trim()
     $snoozed = Get-P20SnoozeDueStored -Word $t -Now $Now -Zone $Zone
     if ($snoozed) { return $snoozed }
-    $t = $t -replace '^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2})$', '$1T$2'
-    if ($t -match '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?(Z|[+-]\d{2}:\d{2})$') {
+    $t = $t -replace '^([0-9]{4}-[0-9]{2}-[0-9]{2}) ([0-9]{2}:[0-9]{2})$', '$1T$2'
+    if ($t -match '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}(:[0-9]{2})?(Z|[+-][0-9]{2}:[0-9]{2})$') {
         $typed = ConvertFrom-P20StoredDue $t
         if ($null -eq $typed) { return $null }
         return (Format-P20StoredDue -Wall $typed.Wall -Offset $typed.Offset)
     }
-    if ($t -notmatch '^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2})?$') { return $null }
+    if ($t -notmatch '^[0-9]{4}-[0-9]{2}-[0-9]{2}(T[0-9]{2}:[0-9]{2})?$') { return $null }
     return (ConvertTo-P20StoredDue -Wall $t -Zone $Zone)
 }
 

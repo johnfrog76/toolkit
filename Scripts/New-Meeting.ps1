@@ -69,7 +69,7 @@ if (-not (Test-P20HubRoot $promptsRoot)) {
 }
 
 if (-not $Date) { $Date = (Get-Date).ToString('yyyy-MM-dd') }
-if ($Date -notmatch '^\d{4}-\d{2}-\d{2}$') {
+if ($Date -notmatch '^[0-9]{4}-[0-9]{2}-[0-9]{2}$') {
     Write-Error "Invalid date '$Date' -- expected YYYY-MM-DD."
     return
 }

@@ -75,7 +75,7 @@ if (-not $StartDate -or -not $EndDate) {
 
 # -- Validate dates ----------------------------------------------------------
 
-$datePattern = '^\d{4}-\d{2}-\d{2}$'
+$datePattern = '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'
 if ($StartDate -notmatch $datePattern -or $EndDate -notmatch $datePattern) {
     @{ error = "Dates must be YYYY-MM-DD format" } | ConvertTo-Json
     return
@@ -216,7 +216,7 @@ function Get-ItemKind {
 # is wrong.
 function Get-P20StampDate {
     param([string]$Content, [string]$Stamp)
-    if ($Content -match ('(?m)^' + [regex]::Escape($Stamp) + '\s*(\d{4}-\d{2}-\d{2})')) { return $Matches[1] }
+    if ($Content -match ('(?m)^' + [regex]::Escape($Stamp) + '\s*([0-9]{4}-[0-9]{2}-[0-9]{2})')) { return $Matches[1] }
     return $null
 }
 

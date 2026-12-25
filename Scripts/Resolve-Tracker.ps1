@@ -161,14 +161,14 @@ function Test-P20UrlOnTracker {
         [ValidateSet('pull', 'issue')][string]$Kind = 'pull'
     )
     $segment = if ($Kind -eq 'issue') { 'issues' } else { 'pull' }
-    $github = [regex]::Match("$Url", '(?i)^https://github\.com/([^/\s]+)/([^/\s]+)/' + $segment + '/\d+(?:[/?#]\S*)?$')
+    $github = [regex]::Match("$Url", '(?i)^https://github\.com/([^/\s]+)/([^/\s]+)/' + $segment + '/[0-9]+(?:[/?#]\S*)?$')
     $tracker = Resolve-P20Tracker -OrgUrl $OrgUrl
     if ($tracker -eq 'none') { return ($Kind -eq 'pull' -and $github.Success) }
     if ($tracker -eq 'ado') {
         # A work item link is read by its number wherever the organisation put it,
         # as Land always has; only the organisation is held.
         if ($Kind -eq 'issue') { return (Test-P20UrlInOrg -Url $Url -Org $OrgUrl) }
-        return (("$Url" -match '(?i)/pullrequest/\d+') -and (Test-P20UrlInOrg -Url $Url -Org $OrgUrl))
+        return (("$Url" -match '(?i)/pullrequest/[0-9]+') -and (Test-P20UrlInOrg -Url $Url -Org $OrgUrl))
     }
     if (-not $github.Success) { return $false }
     $repos = @(Get-P20TrackerRepos -OrgUrl $OrgUrl -Projects $Projects)

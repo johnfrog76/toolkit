@@ -46,6 +46,7 @@ import asyncio
 import hashlib
 import json
 import os
+import re
 import subprocess
 import time
 from pathlib import Path
@@ -235,7 +236,7 @@ def _read_command_map() -> dict[str, str]:
     global _timeouts
     raw_timeouts = parsed.pop("_timeouts", None)
     if isinstance(raw_timeouts, dict):
-        _timeouts = {str(k): int(v) for k, v in raw_timeouts.items() if str(v).isdigit()}
+        _timeouts = {str(k): int(v) for k, v in raw_timeouts.items() if str(v).isascii() and str(v).isdigit()}
     else:
         _timeouts = {}
 
@@ -280,6 +281,8 @@ def command_timeout(name: str) -> int:
     entry = (load_config().get("commands") or {}).get(name) or {}
     value = entry.get("bridgeTimeoutSeconds")
     try:
+        if not re.fullmatch(r"[+-]?[0-9]+", str(value).strip()):
+            raise ValueError(value)
         seconds = int(value)
     except (TypeError, ValueError):
         return DEFAULT_TIMEOUT_SECONDS

@@ -160,7 +160,9 @@ async def get_review_preview():
 
 @api.post("/review/generate", response_model=ReviewGenerateResponse)
 async def generate_review(req: ReviewGenerateRequest):
-    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", req.start_date) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", req.end_date):
+    if not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", req.start_date) or not re.fullmatch(
+        r"[0-9]{4}-[0-9]{2}-[0-9]{2}", req.end_date
+    ):
         raise HTTPException(status_code=400, detail="Dates must be YYYY-MM-DD")
     if not req.slugs:
         raise HTTPException(status_code=400, detail="slugs must be a non-empty list")
@@ -229,7 +231,7 @@ async def list_reviews():
 
 @api.get("/reviews/{folder}", response_model=ReviewDetailResponse)
 async def get_review_detail(folder: str, slugs: str | None = None, archived: bool = False):
-    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}_\d{4}-\d{2}-\d{2}", folder):
+    if not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}_[0-9]{4}-[0-9]{2}-[0-9]{2}", folder):
         raise HTTPException(status_code=400, detail="Invalid folder format")
     # A folder name is only a date range, so the same one can exist under
     # several orgs. ?slugs=first+second names the slug-set; a link without it

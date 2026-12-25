@@ -196,7 +196,7 @@ if (-not $prLine.Success) {
 $prUrl = $prLine.Groups[1].Value
 
 # A GitHub pull request is GitHub's to publish, and gh already does it in one word.
-if ($prUrl -match '^https://github\.com/[^/]+/[^/]+/pull/\d+') {
+if ($prUrl -match '^https://github\.com/[^/]+/[^/]+/pull/[0-9]+') {
     Write-CliError -Message "$prUrl is a GitHub pull request; ${p}PublishPR publishes an Azure DevOps draft." `
         -Hint "On GitHub the draft is published with: gh pr ready $prUrl"
     exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
@@ -204,7 +204,7 @@ if ($prUrl -match '^https://github\.com/[^/]+/[^/]+/pull/\d+') {
 
 # The address New-PullRequest.ps1 builds: <org>/<project, escaped>/_git/<repo>/pullrequest/<id>.
 # The project arrives escaped and is used as it is.
-$ado = [regex]::Match($prUrl, '^(?<org>https://.+?)/(?<project>[^/]+)/_git/(?<repo>[^/]+)/pullrequest/(?<id>\d+)/?$')
+$ado = [regex]::Match($prUrl, '^(?<org>https://.+?)/(?<project>[^/]+)/_git/(?<repo>[^/]+)/pullrequest/(?<id>[0-9]+)/?$')
 if (-not $ado.Success) {
     Write-CliError -Message "$prUrl is not an Azure DevOps pull request address." `
         -Hint "${p}PublishPR reads <organisation>/<project>/_git/<repository>/pullrequest/<id>, the address ${p}NewPR writes."

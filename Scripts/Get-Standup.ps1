@@ -448,7 +448,7 @@ if ($Walk) {
     foreach ($w in $walkItems) {
         $found = @()
         if ($null -ne $w.number) {
-            $pat = '#' + [int]$w.number + '(?!\d)'
+            $pat = '#' + [int]$w.number + '(?![0-9])'
             $found = @($rows | Where-Object { $_ -match $pat })
         }
         $verifyRow = $null

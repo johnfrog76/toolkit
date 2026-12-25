@@ -377,7 +377,7 @@ function Add-P20JourneyLine {
         # The first line is the design's birth, dated from **Created:** when the
         # note has one -- added by the first move, so a note tells the whole road.
         $created = $today
-        $cm = [regex]::Match($text, '(?m)^' + [regex]::Escape($createdStamp) + '[ \t]*(\d{4}-\d{2}-\d{2})')
+        $cm = [regex]::Match($text, '(?m)^' + [regex]::Escape($createdStamp) + '[ \t]*([0-9]{4}-[0-9]{2}-[0-9]{2})')
         if ($cm.Success) { $created = $cm.Groups[1].Value }
         $first = "- $created $stateDesign`: written as $NoteRel in $repoName."
         if ($Thread) { $first += " Thread: $Thread" }
@@ -802,7 +802,7 @@ switch ($To) {
                 }
                 Test-P20DocsAgree -FileRel $spec.Path -DocRel ((& $rel $Doc.Trim()).TrimStart('/'))
             }
-            $closedMatch = [regex]::Match($specText, '(?m)^' + [regex]::Escape([string]$consts.stamps.closed) + '[ \t]*(\d{4}-\d{2}-\d{2})')
+            $closedMatch = [regex]::Match($specText, '(?m)^' + [regex]::Escape([string]$consts.stamps.closed) + '[ \t]*([0-9]{4}-[0-9]{2}-[0-9]{2})')
             $closedDay = ''
             if ($closedMatch.Success) { $closedDay = $closedMatch.Groups[1].Value }
             $noteDest = "$(& $rel ((Split-Path -Leaf $designDir)))/$archiveName/$($note.Name)"

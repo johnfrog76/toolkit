@@ -283,7 +283,7 @@ $skipCommit = $false
 $rxPfx = [regex]::Escape($pfx)
 
 foreach ($line in $logLines) {
-    if ($line -match '^COMMIT:(\w+)\s+(\d+)\s*$') {
+    if ($line -match '^COMMIT:(\w+)\s+([0-9]+)\s*$') {
         $currentCommitHash = $Matches[1]
         $currentCommitDate = ConvertTo-P20LocalDay $Matches[2]
         $currentSubject = $null
@@ -308,11 +308,11 @@ foreach ($line in $logLines) {
     $isAddToCurrent = $false
     $fileName = $null
 
-    if ($line -match "^R\d*\s+${rxPfx}current/(.+?\.prompt\.md)\s+${rxPfx}archive/(.+?\.prompt\.md)") {
+    if ($line -match "^R[0-9]*\s+${rxPfx}current/(.+?\.prompt\.md)\s+${rxPfx}archive/(.+?\.prompt\.md)") {
         $fileName = $Matches[2]   # destination (archive/) name carries round suffix for multi-round archives
         $isArchive = $true
     }
-    elseif ($line -match "^R\d*\s+${rxPfx}archive/(.+?\.prompt\.md)\s+${rxPfx}current/") {
+    elseif ($line -match "^R[0-9]*\s+${rxPfx}archive/(.+?\.prompt\.md)\s+${rxPfx}current/") {
         $fileName = $Matches[1]
         $isReopen = $true
     }
@@ -463,7 +463,7 @@ if ($pendingPrChecks.Count -gt 0) {
     # exists for the suite, which shrinks it to one hash a batch and asserts the
     # same week comes back.
     $budget = 16000
-    if ($env:P20_BILLING_GREP_BUDGET -match '^\d+$') { $budget = [int]$env:P20_BILLING_GREP_BUDGET }
+    if ($env:P20_BILLING_GREP_BUDGET -match '^[0-9]+$') { $budget = [int]$env:P20_BILLING_GREP_BUDGET }
     $batches = @()
     $batchHashes = @(); $batchPaths = @{}; $batchLen = 0
     foreach ($group in @($pendingPrChecks | Group-Object -Property Hash)) {
@@ -521,15 +521,15 @@ if ($pendingPrChecks.Count -gt 0) {
 #     folder move or a rewritten history cannot bill a card on a day it was not open.
 #   - **Billable:** no takes a card off the timesheet. No line means billable.
 $billingConsts = Get-P20Consts
-$createdRx = '(?m)^' + [regex]::Escape($billingConsts.stamps.created) + '\s*(\d{4}-\d{2}-\d{2})'
-$closedRx = '(?m)^' + [regex]::Escape($billingConsts.stamps.closed) + '\s*(\d{4}-\d{2}-\d{2})'
+$createdRx = '(?m)^' + [regex]::Escape($billingConsts.stamps.created) + '\s*([0-9]{4}-[0-9]{2}-[0-9]{2})'
+$closedRx = '(?m)^' + [regex]::Escape($billingConsts.stamps.closed) + '\s*([0-9]{4}-[0-9]{2}-[0-9]{2})'
 $prUrlRx = $billingConsts.regex.prUrlLine
 # A person's own tokens: the day a card was moved by hand -- Move -To InProgress
 # writes **Started:**, -To CodeReview writes **Review:** -- read the way git's
 # days are, so the rule "the cards decide" is true of a person's lines too.
 #
-$startedRx = $billingConsts.regex.startedLine + '\s*(\d{4}-\d{2}-\d{2})'
-$reviewRx = $billingConsts.regex.reviewLine + '\s*(\d{4}-\d{2}-\d{2})'
+$startedRx = $billingConsts.regex.startedLine + '\s*([0-9]{4}-[0-9]{2}-[0-9]{2})'
+$reviewRx = $billingConsts.regex.reviewLine + '\s*([0-9]{4}-[0-9]{2}-[0-9]{2})'
 
 # -- A weekend is billed on the Monday after ----------------------------------
 # Only weekdays render, so a Saturday **Closed:** used to vanish: active Thursday
@@ -779,7 +779,7 @@ foreach ($dateStr in $sortedDates) {
     # stderr for every lettered card and the script carried on as if it had not.
     $sortedItems = $items.GetEnumerator() | Sort-Object {
         $s = $statusOrder[$_.Value.Status]; if ($null -eq $s) { 9 } else { $s }
-    }, { if ("$($_.Key)" -match '^\d+$') { [long]$_.Key } else { [long]::MaxValue } }, { "$($_.Key)" }
+    }, { if ("$($_.Key)" -match '^[0-9]+$') { [long]$_.Key } else { [long]::MaxValue } }, { "$($_.Key)" }
 
     $dayRawLines = @($dayLabel)
     $dayJsonItems = @()

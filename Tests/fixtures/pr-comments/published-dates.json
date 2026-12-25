@@ -16,6 +16,7 @@
     { "name": "garbage", "shape": "unreadable", "line": "Published: sometime last week", "served": null, "ago": "" },
     { "name": "day-first order is not guessed", "shape": "unreadable", "line": "Published: 25/11/2026 08:05:09", "served": null, "ago": "" },
     { "name": "ISO with no offset is not guessed", "shape": "unreadable", "line": "Published: 2026-12-04T20:15:45", "served": null, "ago": "" },
+    { "name": "Arabic-Indic digits are not read as a date", "shape": "unreadable", "line": "Published: ٢٠٢٦-١٢-٠٤T١٢:١٥:٤٥Z", "served": null, "ago": "" },
     { "name": "a day that does not exist", "shape": "unreadable", "line": "Published: 2026-02-30T10:00:00Z", "served": null, "ago": "" }
   ]
 }
