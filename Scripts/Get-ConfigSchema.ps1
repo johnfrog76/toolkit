@@ -58,6 +58,10 @@ if (-not (Test-Path Function:\ConvertFrom-P20WeekStart)) {
 if (-not (Test-Path Function:\Get-P20BurnCacheHours)) {
     . (Join-Path $PSScriptRoot 'Read-BurnReadings.ps1')
 }
+# web.agentPort's range: the one test, shared with the launchers.
+if (-not (Test-Path Function:\Test-P20PortNumber)) {
+    . (Join-Path $PSScriptRoot 'Get-AgentPort.ps1')
+}
 # A Teams recipient's type words and the webhook variable's prefix: the contract's.
 if (-not (Test-Path Function:\Get-P20Consts)) {
     . (Join-Path $PSScriptRoot 'Get-Consts.ps1')
@@ -652,6 +656,10 @@ function Test-P20ConfigValue {
             $parsed = 0
             if (-not [int]::TryParse($raw.Trim(), [ref]$parsed)) {
                 $result.Reason = "$($Row.key) is a whole number -- got '$raw'."
+                return $result
+            }
+            if ($Row.key -eq 'web.agentPort' -and -not (Test-P20PortNumber $parsed)) {
+                $result.Reason = "web.agentPort is a whole number from 1 to 65535 -- got '$($raw.Trim())'."
                 return $result
             }
             # An int with allowed values (a Space's teamSize) takes only those.

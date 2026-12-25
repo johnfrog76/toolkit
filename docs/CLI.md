@@ -1364,6 +1364,19 @@ Error: '70000' is not a port.
 Hint:  -Port takes a whole number from 1 to 65535 -- for example -Port 4100.
 ```
 
+The same range holds for the port in configuration. `Config -Set web.agentPort=<n>` refuses a number outside 1 to 65535
+(`web.agentPort is a whole number from 1 to 65535 -- got '70000'.`), `0` included, and writes nothing. A file that already holds a
+bad value still loads -- the module imports -- and `Agent` (and `Web`, which resolves the same port for its proxies) with no `-Port`
+refuses when a mode needs the port, naming the key and the value it read, with the configured prefix in the hint: a negative number,
+one above 65535, or anything that is not a whole number. A `0` already in a file is read as unset, as it always was: the shipped
+default stands. `-Stop` never needs the port -- it ends the agent the PID file names, so a bad configured port cannot leave one
+running. A port that is nowhere in configuration is still `web.agentPort is not set in config.default.json or config.local.json`.
+
+```text
+Error: web.agentPort is 70000, which is not a port.
+Hint:  Set a whole number from 1 to 65535 -- for example tkConfig -Set web.agentPort=4100.
+```
+
 **A message or a hint may run to several lines.** The block has one `Error:` label and one `Hint:`
 label. A message of several lines prints its first line after `Error:` -- the sentence -- and each
 further line, the cause, indented under it, aligned with the text; a hint of several lines prints
