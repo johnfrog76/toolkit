@@ -1352,13 +1352,15 @@ try {
     Assert-True 'a configured web.agentPort of 0 is read as unset: Agent -Status uses the default port and exits 0' (
         $out.Contains('IMPORTED') -and $out -match 'configured port 4100' -and $out.Contains('CODE=0') -and $out -notmatch 'not a port') $out
     # Truly absent: the shipped default has no web.agentPort, and nothing in config.local.json either.
+    # Windows PowerShell 5.1 re-wraps a child's error record at the console width, with a '|' gutter, so the
+    # sentence is read with its whitespace and gutters folded to single spaces.
     $stripped = (Invoke-LockRetry 'read of a scratch file' { Get-Content $portDefault -Raw }) | ConvertFrom-Json
     $stripped.web.PSObject.Properties.Remove('agentPort')
     Invoke-LockRetry 'write of a scratch file' { Set-Content -Path $portDefault -Value ($stripped | ConvertTo-Json -Depth 20) -Encoding utf8 }
     Invoke-LockRetry 'write of a scratch file' { Set-Content -Path $portLocal -Value "{ `"promptsRoot`": `"$portHubPath`", `"quietStart`": true }" -Encoding UTF8 }
     $out = & { $ErrorActionPreference = 'Continue'; & pwsh -NoProfile -Command $portTyped 2>&1 } | Out-String
     Assert-True 'a web.agentPort that is truly absent is still "not set", not a port refusal' (
-        $out.Contains('web.agentPort is not set in config.default.json or config.local.json') -and -not $out.Contains('which is not a port')) $out
+        (($out -replace '[\s|]+', ' ') -match 'web\.agentPort is not set in config\.default\.json or config\.local\.json') -and -not $out.Contains('which is not a port')) $out
 }
 catch { Assert-True 'the Agent configured-port rows ran to the end' $false $_.Exception.Message }
 finally { Remove-Item $portPkg -Recurse -Force -ErrorAction SilentlyContinue }
