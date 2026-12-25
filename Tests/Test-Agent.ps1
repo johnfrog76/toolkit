@@ -81,6 +81,8 @@ function Invoke-Agent {
         [string[]]$ScriptArgs = @(),
         [switch]$ClearPath,
         [int]$AgentPort = 0,
+        # Text written as config.local.json's web.agentPort, JSON as it would be typed.
+        [string]$LocalPortJson = '',
         # Seeds .agent.pid so the script's "already running" branch is reached
         # without starting anything. Pass a PID that is genuinely alive -- the
         # test runner's own is the safe one, and that branch exits before any
@@ -124,6 +126,10 @@ function Invoke-Agent {
         $cfg = Get-Content $configPath -Raw -Encoding UTF8 | ConvertFrom-Json
         if ($AgentPort -gt 0) { $cfg.web.agentPort = $AgentPort }
         $cfg | ConvertTo-Json -Depth 12 | Set-Content (Join-Path $sandbox 'config.default.json') -Encoding UTF8
+
+        if ($LocalPortJson) {
+            Set-Content -Path (Join-Path $sandbox 'config.local.json') -Value "{ `"web`": { `"agentPort`": $LocalPortJson } }" -Encoding UTF8
+        }
 
         $logPath = Join-Path $sandbox 'test-usage.log'
 
@@ -221,6 +227,19 @@ foreach ($row in @(
         Assert-True "-Port $($row.V) run directly: accepted, and the status line names it, not the configured 4222" ($r.ExitCode -eq 0 -and $r.Output -match "configured port $([regex]::Escape($row.V))\)" -and $r.Output -notmatch '4222') $r.Output
     }
 }
+
+# A configured port that is not one: 0 has always meant unset (the default stands); the rest
+# are refused by name when a mode needs the port, and never stop -Stop from ending the agent.
+$r = Invoke-Agent -ScriptArgs @('-Status') -AgentPort 4222 -LocalPortJson '0'
+Assert-True 'a configured web.agentPort of 0 reads as unset: -Status names the default port, exit 0' ($r.ExitCode -eq 0 -and $r.Output -match 'configured port 4222' -and $r.Output -notmatch 'not a port') $r.Output
+foreach ($row in @(@{ J = '-5'; S = '-5' }, @{ J = '70000'; S = '70000' }, @{ J = '"abc"'; S = 'abc' }, @{ J = '4100.5'; S = '4100.5' }, @{ J = 'true'; S = 'True' })) {
+    $r = Invoke-Agent -ScriptArgs @('-Status') -LocalPortJson $row.J
+    Assert-True "a configured web.agentPort of $($row.J): -Status refuses once, naming key and value, exit 2" ($r.ExitCode -eq 2 -and $r.Output.Contains("Error: web.agentPort is $($row.S), which is not a port.") -and $r.Output.Contains("Hint:  Set a whole number from 1 to 65535 -- for example $($script:Prefix)Config -Set web.agentPort=4100.") -and @([regex]::Matches($r.Output, '(?m)^Error: ')).Count -eq 1) $r.Output
+}
+$r = Invoke-Agent -ScriptArgs @('-Stop') -LocalPortJson '70000'
+Assert-True 'with web.agentPort 70000, -Stop with nothing running exits 0 and says nothing of the port' ($r.ExitCode -eq 0 -and $r.Output -match 'nothing to stop' -and $r.Output -notmatch '(?i)port') $r.Output
+$r = Invoke-Agent -ScriptArgs @('-Stop') -LocalPortJson '70000' -SeedPid $PID
+Assert-True 'with web.agentPort 70000, -Stop still ends the agent the PID file names' ($r.ExitCode -eq 0 -and $r.Output -match "STUB-STOPPED $PID" -and $r.Output -match 'Agent stopped' -and $r.Output -notmatch '(?i)not a port') $r.Output
 
 Write-Host ""
 

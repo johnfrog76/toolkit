@@ -26,6 +26,25 @@ if (-not (Get-Command Get-P20Consts -ErrorAction SilentlyContinue)) {
     . (Join-Path $PSScriptRoot 'Get-Consts.ps1')
 }
 
+function Test-P20PortNumber {
+    # A TCP port a listener can take: a whole number from 1 to 65535. The one
+    # range, read by Config -Set (Get-ConfigSchema.ps1) and by Get-P20AgentPort.
+    param($Value)
+    return ($Value -is [int] -and $Value -ge 1 -and $Value -le 65535)
+}
+
+function Write-P20AgentPortRefusal {
+    # Prints the stated refusal for a port the configuration holds that is not
+    # one, and answers $true. Any other error (including "not set") answers
+    # $false and prints nothing, so the caller's own path is unchanged.
+    param([Parameter(Mandatory = $true)]$ErrorRecord, [string]$Prefix = 'tk')
+    $ex = $ErrorRecord.Exception
+    if (-not ($ex -and $ex.Data -and $ex.Data['P20AgentPortRefusal'])) { return $false }
+    Write-CliError -Message $ex.Message `
+        -Hint "Set a whole number from 1 to 65535 -- for example ${Prefix}Config -Set web.agentPort=4100."
+    return $true
+}
+
 function Get-P20AgentPort {
     [CmdletBinding()]
     param(
@@ -33,12 +52,23 @@ function Get-P20AgentPort {
         [string]$RepoRoot = (Split-Path $PSScriptRoot -Parent)
     )
     $resolved = 0
+    $seen = $false
     foreach ($name in @('config.default.json', 'config.local.json')) {
         $path = Join-Path $RepoRoot $name
         if (-not (Test-Path -LiteralPath $path)) { continue }
         try {
             $cfg = Get-Content -LiteralPath $path -Raw -Encoding UTF8 | ConvertFrom-Json
-            if ($cfg.web -and $cfg.web.agentPort) { $resolved = [int]$cfg.web.agentPort }
+            $raw = $null
+            if ($cfg.web -and $cfg.web.PSObject.Properties['agentPort']) { $raw = $cfg.web.agentPort }
+            # A value that is there is read as it is, however wrong: -5 or "abc" is
+            # SET, and refused as a port below rather than misread as absent.
+            # A 0 has always meant unset here (the default's value stands), so reading it
+            # keeps doing that; Config -Set refuses to write one.
+            if ($null -ne $raw -and [string]$raw -ne '') {
+                $n = 0
+                if (-not [int]::TryParse(([string]$raw).Trim(), [ref]$n)) { $seen = $true; $resolved = [int]::MinValue; $shown = [string]$raw }
+                elseif ($n -ne 0) { $seen = $true; $resolved = $n; $shown = [string]$raw }
+            }
         }
         catch {
             if ($name -eq 'config.local.json') {
@@ -47,6 +77,13 @@ function Get-P20AgentPort {
             }
             else { Write-Warning "Could not read $name for web.agentPort -- ignoring it" }
         }
+    }
+    if ($seen -and -not (Test-P20PortNumber $resolved)) {
+        # A configuration that already holds such a value still loads; it is
+        # the launchers that refuse, naming the key, what they read and the range.
+        $ex = New-Object System.Exception "web.agentPort is $shown, which is not a port."
+        $ex.Data['P20AgentPortRefusal'] = $true
+        throw $ex
     }
     if ($resolved -le 0) {
         # No number typed here as a fallback: the shipped default is
