@@ -710,7 +710,7 @@ finally { Remove-Item -LiteralPath $rtDir -Recurse -Force -ErrorAction SilentlyC
 # a `scope-ok:` comment on the line and an allow-listed name. Returns the hits, the
 # function count, the markers seen and the allow-list entries that matched.
 $scanScriptReads = {
-    param([string]$File, [string]$Shown)
+    param([string]$File, [string]$Shown, [switch]$IgnoreVarAllow)
     $ft = $null; $fe = $null
     $fa = [System.Management.Automation.Language.Parser]::ParseFile($File, [ref]$ft, [ref]$fe)
     $fnodes = @($fa.FindAll({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] }, $true))
@@ -721,7 +721,7 @@ $scanScriptReads = {
             if ($okLines -contains $v.Extent.StartLineNumber) { $marked++; continue }
             $leaf = Split-Path $File -Leaf
             $vn = $v.VariablePath.UserPath -replace '^(?i)script:', ''
-            if ($scopeReadAllow.ContainsKey($leaf) -and $scopeReadAllow[$leaf].ContainsKey($vn)) { $allowed += "$leaf/$vn"; continue }
+            if (-not $IgnoreVarAllow -and $scopeReadAllow.ContainsKey($leaf) -and $scopeReadAllow[$leaf].ContainsKey($vn)) { $allowed += "$leaf/$vn"; continue }
             $found += "${Shown}:$($v.Extent.StartLineNumber) $($v.Extent.Text) in $($fn.Name)"
         }
     }
@@ -758,13 +758,69 @@ try {
 }
 catch { Assert-True 'Clause 10: the cases ran to the end without a terminating error' $false $_.Exception.Message }
 finally { Remove-Item -LiteralPath $fixDir -Recurse -Force -ErrorAction SilentlyContinue }
-# The stronger rule, reported and not asserted: every function of every Scripts/*.ps1.
-$allHits = @(); $allFns = 0
-foreach ($f in (Get-ChildItem -LiteralPath (Join-Path $pkgRoot 'Scripts') -Filter '*.ps1' -File)) {
-    $r = & $scanScriptReads $f.FullName "Scripts/$($f.Name)"
-    $allHits += $r.Hits; $allFns += $r.Functions
+# The stronger rule, asserted: every function of every Scripts/*.ps1 and Config/*.ps1.
+# A file may read a script-scope name in a function only when it is on this per-file
+# allow-list, with its reason. The list only shrinks (ceiling below), and an entry
+# whose file has no read is stale.
+$cacheReason = 'an empty read recomputes the same value'
+$localReason = 'launched only, never dot-sourced; reads its own script scope'
+$dotReason = 'dot-sourced and called only from the dot-sourcing script''s own top level; a call from a child script reads $script: empty. Convert to literal-returning functions before adding such a caller.'
+$scopeFileAllow = [ordered]@{
+    'Get-Consts.ps1'            = $cacheReason
+    'Get-SettingsWorkflows.ps1' = $cacheReason
+    'Resolve-CardName.ps1'      = $cacheReason
+    'New-PromptFromWorkItem.ps1' = $localReason
+    'Start-Web.ps1'             = $localReason
+    'Start-Agent.ps1'           = $localReason
+    'Send-TeamsMessage.ps1'     = $localReason
+    'Get-PRComments.ps1'        = $localReason
+    'Move-Design.ps1'           = $localReason
+    'Test-Prerequisites.ps1'    = $localReason
+    'Generate-Review.ps1'       = $localReason
+    'Repair-CardLinks.ps1'      = $dotReason
+    'Get-WorkItemRecord.ps1'    = $dotReason
 }
-Write-Host "  (info) every Scripts/*.ps1 function: $($allHits.Count) script-scope reads in $allFns functions of the folder; the loaded files: $($loadedFiles.Count) files, $dotFns functions, $($dotHits.Count) reads" -ForegroundColor DarkGray
+$scopeFileAllowCeiling = 13
+$localOnlyFiles = @($scopeFileAllow.Keys | Where-Object { $scopeFileAllow[$_] -eq $localReason })
+$allHits = @(); $allFns = 0; $allSeen = @{}
+$allFiles = @(Get-ChildItem -LiteralPath (Join-Path $pkgRoot 'Scripts') -Filter '*.ps1' -File) + @(Get-ChildItem -LiteralPath (Join-Path $pkgRoot 'Config') -Filter '*.ps1' -File)
+foreach ($f in $allFiles) {
+    $r = & $scanScriptReads $f.FullName "$(Split-Path (Split-Path $f.FullName -Parent) -Leaf)/$($f.Name)" -IgnoreVarAllow
+    $allFns += $r.Functions
+    if ($r.Hits.Count -gt 0) { $allSeen[$f.Name] = $true }
+    if (-not $scopeFileAllow.Contains($f.Name)) { $allHits += $r.Hits }
+}
+$allDetail = "found $($allHits.Count) unlisted reads in $allFns functions of $($allFiles.Count) files"
+if ($allHits.Count -gt 0) { $allDetail = "$allDetail -- " + (($allHits | Select-Object -First 8) -join '; ') }
+Assert-True "Clause 10: no `$script: read inside a function of any Scripts or Config file outside the per-file allow-list" ($allHits.Count -eq 0) $allDetail
+Assert-True "Clause 10: the all-files walk saw the functions it is guarding" (($allFns -ge 600) -and ($allFiles.Count -ge 100)) "saw $allFns functions in $($allFiles.Count) files"
+$staleFile = @($scopeFileAllow.Keys | Where-Object { -not $allSeen.ContainsKey($_) })
+Assert-True "Clause 10: the per-file allow-list only shrinks (ceiling $scopeFileAllowCeiling) and has no stale entry" (($scopeFileAllow.Count -le $scopeFileAllowCeiling) -and ($staleFile.Count -eq 0)) ("entries $($scopeFileAllow.Count), stale: " + ($staleFile -join ', '))
+Assert-True "Clause 10: every allow-list entry states a reason" (@($scopeFileAllow.Values | Where-Object { -not $_ }).Count -eq 0) 'an entry has no reason'
+
+# A launched-only file is never dot-sourced: its functions read its own script scope,
+# which is the caller's once dot-sourced. Walk every dot-source in the package.
+$findLaunchedDotSources = {
+    param([string]$Text, [string]$Shown, [string[]]$Leaves)
+    $dt = $null; $de = $null
+    $da = [System.Management.Automation.Language.Parser]::ParseInput($Text, [ref]$dt, [ref]$de)
+    $out = @()
+    foreach ($c in $da.FindAll({ param($n) $n -is [System.Management.Automation.Language.CommandAst] -and $n.InvocationOperator -eq [System.Management.Automation.Language.TokenKind]::Dot }, $true)) {
+        $line = $c.Extent.Text
+        foreach ($leaf in $Leaves) { if ($line -match [regex]::Escape($leaf)) { $out += "${Shown}:$($c.Extent.StartLineNumber) dot-sources $leaf" } }
+    }
+    return $out
+}
+$dotSrcHits = @()
+$dotSrcFiles = @($allFiles) + @(Get-ChildItem -LiteralPath $pkgRoot -File | Where-Object { $_.Name -eq 'utilities.psm1' }) + @(Get-ChildItem -LiteralPath (Join-Path $pkgRoot 'Prompt20Toolkit') -File | Where-Object { $_.Extension -in '.ps1', '.psm1' })
+foreach ($f in $dotSrcFiles) {
+    $rel = $f.FullName.Substring($pkgRoot.ToString().TrimEnd('/', '\').Length).TrimStart('/', '\') -replace '\\', '/'
+    $dotSrcHits += @(& $findLaunchedDotSources ([System.IO.File]::ReadAllText($f.FullName)) $rel $localOnlyFiles)
+}
+Assert-True "Clause 10: no file dot-sources a launched-only script" ($dotSrcHits.Count -eq 0) ($dotSrcHits -join '; ')
+$fakeDot = @(& $findLaunchedDotSources ("function X {`n  . (Join-Path `$PSScriptRoot 'Start-Agent.ps1')`n}`n. (Join-Path `$PSScriptRoot 'Resolve-CardName.ps1')") 'Fake.ps1' $localOnlyFiles)
+Assert-True "Clause 10: the dot-source guard names file and line for a launched-only script" (($fakeDot.Count -eq 1) -and ($fakeDot[0] -eq 'Fake.ps1:2 dot-sources Start-Agent.ps1')) ($fakeDot -join '; ')
+Write-Host "  (info) every Scripts and Config function: $allFns functions in $($allFiles.Count) files; the loaded files: $($loadedFiles.Count) files, $dotFns functions, $($dotHits.Count) reads" -ForegroundColor DarkGray
 $dotDetail = "found $($dotHits.Count) in $dotFns functions of $($loadedFiles.Count) loaded files"
 if ($dotHits.Count -gt 0) {
     $dotDetail = "$dotDetail -- a function reached from a launched script reads a `$script: name in that script's scope, which is `$null. Return a literal from the function body, or close over a container (AGENTS.md): " + (($dotHits | Select-Object -First 8) -join '; ')
