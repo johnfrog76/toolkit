@@ -148,36 +148,116 @@ function Get-P20TestChildDrainSeconds {
     return 15
 }
 
+function Get-P20TestChildSettleSeconds {
+    <# How long it waits for the reads to finish after it has killed something. #>
+    return 5
+}
+
 function Stop-P20TestProcessTree {
     # Ends a process and everything it started. Never throws: it is called from a path that is already a failure.
-    param([System.Diagnostics.Process]$Process)
+    param([int]$ProcessId, [System.Diagnostics.Process]$Process)
     $previous = $ErrorActionPreference
     $ErrorActionPreference = 'Continue'
     try {
         if ([System.IO.Path]::DirectorySeparatorChar -eq '\') {
-            $null = & taskkill /PID $Process.Id /T /F 2>&1
+            $null = & taskkill /PID $ProcessId /T /F 2>&1
         }
-        else {
+        elseif ($Process) {
             try { $Process.Kill($true) } catch { $Process.Kill() }
         }
     }
     catch { $null = $_ }
     finally { $ErrorActionPreference = $previous }
-    try { $null = $Process.WaitForExit(5000) } catch { $null = $_ }
+    if ($Process) { try { $null = $Process.WaitForExit(5000) } catch { $null = $_ } }
+}
+
+function Get-P20TestLeftoverProcess {
+    # What a child that has already exited left running, found by the parent PID Windows keeps after the parent
+    # is gone, and only those created at or after the child's own start so a reused PID is never taken. Recursive.
+    # Windows only; elsewhere a process whose parent has exited is re-parented and there is no link to follow.
+    param([int]$ChildId, [datetime]$Since)
+    if ([System.IO.Path]::DirectorySeparatorChar -ne '\') { return @() }
+    $found = @()
+    $queue = New-Object System.Collections.Queue
+    $queue.Enqueue($ChildId)
+    $seen = @{}
+    try {
+        while ($queue.Count -gt 0) {
+            $parent = [int]$queue.Dequeue()
+            foreach ($row in @(Get-CimInstance -ClassName Win32_Process -Filter "ParentProcessId=$parent" -ErrorAction Stop)) {
+                if ($seen.ContainsKey([int]$row.ProcessId)) { continue }
+                if ($row.CreationDate -and ([datetime]$row.CreationDate) -lt $Since) { continue }
+                $seen[[int]$row.ProcessId] = $true
+                $found += [PSCustomObject]@{ Id = [int]$row.ProcessId; Name = [string]$row.Name }
+                $queue.Enqueue([int]$row.ProcessId)
+            }
+        }
+    }
+    catch { $null = $_ }
+    return @($found)
+}
+
+function ConvertFrom-P20Clixml {
+    <#
+      A Windows PowerShell 5.1 child whose stderr is redirected writes `#< CLIXML` and then <Objs> documents on it,
+      which the native-command processor used to decode and a raw read does not. Rendered the way that path did:
+      progress records dropped; string elements (error, warning, verbose, debug) as their text with the _xHHHH_
+      escapes decoded, one line per element; any other object by its own ToString, else deserialized. Information
+      records are dropped: they repeat what the child wrote to its host, which is already in stdout. A stderr that
+      does not start with the marker comes back as it is.
+    #>
+    param([AllowEmptyString()][string]$Text)
+    if (-not $Text -or -not $Text.TrimStart().StartsWith('#< CLIXML')) { return $Text }
+    $decode = {
+        param([string]$t)
+        [regex]::Replace($t, '_x([0-9A-Fa-f]{4})_', { param($m) [string][char][Convert]::ToInt32($m.Groups[1].Value, 16) })
+    }
+    $out = New-Object System.Collections.Generic.List[string]
+    # A marker can follow a document with no line break, and two documents can share a line.
+    $lines = @(($Text -replace '#< CLIXML', "`n") -split "\r?\n" | ForEach-Object { $_ -split '(?<=</Objs>)' })
+    foreach ($line in $lines) {
+        if ($line.Trim().Length -eq 0) { continue }
+        if (-not $line.TrimStart().StartsWith('<Objs')) { if ($line.Length -gt 0) { $out.Add($line) }; continue }
+        $doc = $null
+        try { $doc = New-Object System.Xml.XmlDocument; $doc.LoadXml($line.Trim()) } catch { $out.Add($line); continue }
+        foreach ($node in @($doc.DocumentElement.ChildNodes)) {
+            if ($node.NodeType -ne 'Element') { continue }
+            $stream = [string]$node.GetAttribute('S')
+            if ($stream -eq 'progress' -or $stream -eq 'information') { continue }
+            $text = ''
+            if ($node.LocalName -eq 'S') { $text = & $decode $node.InnerText }
+            else {
+                foreach ($child in @($node.ChildNodes)) { if ($child.LocalName -eq 'ToString') { $text = & $decode $child.InnerText } }
+                if (-not $text) {
+                    try {
+                        $wrapped = '<Objs Version="1.1.0.1" xmlns="http://schemas.microsoft.com/powershell/2004/04">' + $node.OuterXml + '</Objs>'
+                        $text = [string][System.Management.Automation.PSSerializer]::Deserialize($wrapped)
+                    }
+                    catch { $text = '' }
+                }
+            }
+            if ($text) { foreach ($l in ($text.TrimEnd("`r", "`n") -split "\r?\n")) { $out.Add($l) } }
+        }
+    }
+    if ($out.Count -eq 0) { return '' }
+    return (($out -join "`n") + "`n")
 }
 
 function Invoke-P20TestChild {
     <#
       Runs one child in the suite's own host and hands back what a suite reads:
-        Output        what the child wrote to stdout, then what it wrote to stderr, as one string
-        ExitCode      the child's exit code, unchanged
+        Output        what the child wrote to stdout, then what it wrote to stderr (a 5.1 child's CLIXML
+                      decoded), as one string; after a hang, whatever had arrived
+        ExitCode      the child's exit code, unchanged; -1 when it never exited
         Crashed       true when the code is a runtime crash (139 or 134)
         CrashMessage  the classifier's sentence for it, else ''
         Hung          true when the child did not finish, or finished and left a process holding its output
-        HangMessage   the sentence for it, else ''
+        HangMessage   the sentence for it, else ''; it names what was killed and carries the first 300
+                      characters of the output
       The child can not wait for anyone: it is always -NonInteractive, its stdin is closed
       before it runs, it has -TimeoutSeconds (default Get-P20TestChildTimeoutSeconds) and the whole tree is
-      killed when that passes, and the reads of its output are bounded after it exits. A hang is checked
+      killed when that passes. When it exits and its output still does not end, the leftover processes are
+      found and killed (Windows; elsewhere the seam is documented) and named in the message. A hang is checked
       first, so the code of a killed child is never read as a crash. Nothing is retried. A hang prints a
       HANG line naming the command or file, so a stalled run says which row stalled.
       When $env:P20_TEST_HEARTBEAT names a file, a start line and an end line per child are appended to it.
@@ -210,43 +290,76 @@ function Invoke-P20TestChild {
     $label = $label -replace '\s+', ' '
 
     $beat = $env:P20_TEST_HEARTBEAT
+    $utf8 = New-Object System.Text.UTF8Encoding $false
     $started = [System.Diagnostics.Stopwatch]::StartNew()
-    if ($beat) { try { [System.IO.File]::AppendAllText($beat, "start $([DateTime]::UtcNow.ToString('o')) $label`n", (New-Object System.Text.UTF8Encoding $false)) } catch { $null = $_ } }
+    if ($beat) { try { [System.IO.File]::AppendAllText($beat, "start $([DateTime]::UtcNow.ToString('o')) $label`n", $utf8) } catch { $null = $_ } }
 
     $psi = New-Object System.Diagnostics.ProcessStartInfo
     $psi.FileName = Get-P20TestHost
     $psi.Arguments = ($quoted -join ' ')
     $psi.UseShellExecute = $false
     $psi.CreateNoWindow = $true
+    try { $psi.WorkingDirectory = (Get-Location).ProviderPath } catch { $null = $_ }
     $psi.RedirectStandardInput = $true
     $psi.RedirectStandardOutput = $true
     $psi.RedirectStandardError = $true
     $psi.StandardOutputEncoding = [Console]::OutputEncoding
     $psi.StandardErrorEncoding = [Console]::OutputEncoding
-    $p = [System.Diagnostics.Process]::Start($psi)
-    $p.StandardInput.Close()
-    $o = $p.StandardOutput.ReadToEndAsync()
-    $e = $p.StandardError.ReadToEndAsync()
-
     $hang = ''
-    if (-not $p.WaitForExit([int]($TimeoutSeconds * 1000))) {
-        Stop-P20TestProcessTree -Process $p
-        $hang = "did not finish within $TimeoutSeconds s"
-    }
-    else {
-        $drained = [System.Threading.Tasks.Task]::WaitAll([System.Threading.Tasks.Task[]]@($o, $e), [int]((Get-P20TestChildDrainSeconds) * 1000))
-        if (-not $drained) { $hang = 'the child exited but a process it started still holds its output' }
-    }
-    $code = $p.ExitCode
+    $code = -1
     $text = ''
-    if (-not $hang) { $text = [string]$o.Result + [string]$e.Result }
-    else {
-        # Whatever has arrived: a finished read, else nothing.
-        foreach ($t in @($o, $e)) { if ($t.Status -eq 'RanToCompletion') { $text += [string]$t.Result } }
+    $p = [System.Diagnostics.Process]::Start($psi)
+    try {
+        $childId = $p.Id
+        $since = [datetime]::Now.AddSeconds(-2)
+        try { $since = $p.StartTime } catch { $null = $_ }
+        $p.StandardInput.Close()
+        $o = $p.StandardOutput.ReadToEndAsync()
+        $e = $p.StandardError.ReadToEndAsync()
+        $both = [System.Threading.Tasks.Task[]]@($o, $e)
+        $settle = [int]((Get-P20TestChildSettleSeconds) * 1000)
+        $partial = $false
+        if (-not $p.WaitForExit([int]($TimeoutSeconds * 1000))) {
+            Stop-P20TestProcessTree -ProcessId $childId -Process $p
+            $hang = "did not finish within $TimeoutSeconds s"
+            $partial = $true
+            $null = [System.Threading.Tasks.Task]::WaitAll($both, $settle)
+        }
+        elseif (-not [System.Threading.Tasks.Task]::WaitAll($both, [int]((Get-P20TestChildDrainSeconds) * 1000))) {
+            $partial = $true
+            $left = @(Get-P20TestLeftoverProcess -ChildId $childId -Since $since)
+            if ($left.Count -gt 0) {
+                foreach ($l in $left) { Stop-P20TestProcessTree -ProcessId $l.Id }
+                $names = ($left | ForEach-Object { "$($_.Name) (pid $($_.Id))" }) -join ', '
+                $hang = "the child exited but $names it started still held its output; killed"
+            }
+            elseif ([System.IO.Path]::DirectorySeparatorChar -eq '\') {
+                $hang = 'the child exited but a process it started still held its output; none could be found to kill'
+            }
+            else {
+                $hang = 'the child exited but a process it started still holds its output; it is not found or killed on this platform'
+            }
+            $null = [System.Threading.Tasks.Task]::WaitAll($both, $settle)
+        }
+        foreach ($t in @($o, $e)) {
+            if ($t.Status -eq 'RanToCompletion') {
+                $chunk = [string]$t.Result
+                if ($t -eq $e) { $chunk = ConvertFrom-P20Clixml $chunk }
+                $text += $chunk
+            }
+        }
+        if ($hang) {
+            $head = $text.Trim()
+            if ($head.Length -gt 300) { $head = $head.Substring(0, 300) }
+            if ($head) { $hang = "$hang; output so far: $head" }
+        }
+        try { if ($p.HasExited) { $code = $p.ExitCode } } catch { $code = -1 }
     }
-    $p.Dispose()
-    $global:LASTEXITCODE = $code
-    if ($beat) { try { [System.IO.File]::AppendAllText($beat, "end $($started.ElapsedMilliseconds) exit $code$(if ($hang) { ' HUNG' })`n", (New-Object System.Text.UTF8Encoding $false)) } catch { $null = $_ } }
+    finally {
+        $global:LASTEXITCODE = $code
+        try { $p.Dispose() } catch { $null = $_ }
+        if ($beat) { try { [System.IO.File]::AppendAllText($beat, "end $($started.ElapsedMilliseconds) exit $code$(if ($hang) { ' HUNG' })`n", $utf8) } catch { $null = $_ } }
+    }
 
     $message = ''
     if ($hang) { Write-Host "  HANG ${hang}: $label" -ForegroundColor Red }
