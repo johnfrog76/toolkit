@@ -45,7 +45,7 @@ from ..core.consts import (
     stamp_ref,
     stamp_source,
 )
-from ..core.parsers import _parse_status_metadata, card_id
+from ..core.parsers import _parse_status_metadata, card_id, is_card_file
 
 
 def organize_enabled() -> bool:
@@ -278,6 +278,9 @@ def card_index() -> dict[str, ReminderCard]:
         if not folder.is_dir():
             continue
         for f in hub_files(folder, hub_root(), "*.md"):
+            # A card by the card-file rule: a note beside a card carries its id too.
+            if not is_card_file(f.name, prefixes):
+                continue
             cid = card_id(f.name, prefixes)
             if not cid or cid in found:
                 continue
