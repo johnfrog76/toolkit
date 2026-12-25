@@ -767,7 +767,7 @@ jobs:
       # The step ends before the job does, so a hang leaves the heartbeat file (one
       # start and end line per child, Tests/Get-TestHost.ps1) to be uploaded below.
       - name: The CLI in Windows PowerShell 5.1 -- Tests/Test-Toolkit.ps1
-        timeout-minutes: 140
+        timeout-minutes: 130
         env:
           P20_TEST_HEARTBEAT: ${{ runner.temp }}/child-heartbeat.log
         run: |

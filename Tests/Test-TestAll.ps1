@@ -1561,27 +1561,59 @@ function Invoke-ChildHelperSubRun {
     $subPath = Join-Path $crashDir "sub-$Name.ps1"
     Set-Content -LiteralPath $subPath -Encoding UTF8 -Value (@(". '$helperEsc'", $Body) -join "`n")
     $clock = [System.Diagnostics.Stopwatch]::StartNew()
-    $text = (& (Get-P20TestHost) -NoProfile -File $subPath *>&1 | ForEach-Object { [string]$_ }) -join "`n"
+    $savedBeat = $env:P20_TEST_HEARTBEAT
+    $env:P20_TEST_HEARTBEAT = $null
+    $savedEap = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try { $text = (& (Get-P20TestHost) -NoProfile -File $subPath *>&1 | ForEach-Object { [string]$_ }) -join "`n" }
+    finally { $ErrorActionPreference = $savedEap; $env:P20_TEST_HEARTBEAT = $savedBeat }
     return [PSCustomObject]@{ Text = $text; Seconds = $clock.Elapsed.TotalSeconds }
 }
 $hangSub = Invoke-ChildHelperSubRun -Name 'hang' -Body @'
-$r = Invoke-P20TestChild -Command 'Start-Sleep -Seconds 30' -TimeoutSeconds 2
-'RESULT hung=' + $r.Hung + ' crashed=' + $r.Crashed + ' message=' + $r.HangMessage
+$r = Invoke-P20TestChild -Command '[Console]::Out.WriteLine("before-the-sleep"); [Console]::Out.Flush(); Start-Sleep -Seconds 30' -TimeoutSeconds 2
+'RESULT hung=' + $r.Hung + ' crashed=' + $r.Crashed + ' message=' + $r.HangMessage + ' partial=' + ($r.Output -match 'before-the-sleep')
 '@
-Assert-True 'a child that sleeps past -TimeoutSeconds comes back Hung, not Crashed, with its sentence' ($hangSub.Text -match 'RESULT hung=True crashed=False message=did not finish within 2 s') $hangSub.Text
-Assert-True 'and the helper prints a HANG line naming the command' ($hangSub.Text -match 'HANG did not finish within 2 s: Start-Sleep -Seconds 30') $hangSub.Text
+Assert-True 'a child that sleeps past -TimeoutSeconds comes back Hung, not Crashed, with its sentence' ($hangSub.Text -match 'RESULT hung=True crashed=False message=did not finish within 2 s; output so far: before-the-sleep.*partial=True') $hangSub.Text
+Assert-True 'and the helper prints a HANG line naming the command' ($hangSub.Text -match 'HANG did not finish within 2 s.*Start-Sleep -Seconds 30') $hangSub.Text
 Assert-True 'and does not take the full sleep' ($hangSub.Seconds -lt 15) "$($hangSub.Seconds) s"
 $stdinSub = Invoke-ChildHelperSubRun -Name 'stdin' -Body @'
-$r = Invoke-P20TestChild -Command '$l = [Console]::In.ReadLine(); if ($null -eq $l) { "stdin-closed" } else { "stdin-open" }' -TimeoutSeconds 20
+$r = Invoke-P20TestChild -Command '$l = [Console]::In.ReadLine(); "empty=" + [string]::IsNullOrEmpty($l)' -TimeoutSeconds 20
 'RESULT hung=' + $r.Hung + ' output=' + $r.Output.Trim()
 '@
-Assert-True 'a child that reads stdin finds it closed and returns promptly' ($stdinSub.Text -match 'RESULT hung=False output=stdin-closed' -and $stdinSub.Seconds -lt 20) "$($stdinSub.Text) ($($stdinSub.Seconds) s)"
+Assert-True 'a child that reads stdin finds nothing to read (null or empty) and returns promptly' ($stdinSub.Text -match 'RESULT hung=False output=empty=True' -and $stdinSub.Seconds -lt 20) "$($stdinSub.Text) ($($stdinSub.Seconds) s)"
 $promptSub = Invoke-ChildHelperSubRun -Name 'prompt' -Body @'
 $r = Invoke-P20TestChild -Command 'Read-Host "answer"; "after-prompt"' -TimeoutSeconds 20
 'RESULT hung=' + $r.Hung + ' code=' + $r.ExitCode + ' reached=' + ($r.Output -match 'after-prompt')
 '@
 # 5.1 refuses the prompt (non-zero, nothing after it runs); 7 reads the closed stdin as an empty answer. Either way it returns.
 Assert-True 'a child that calls Read-Host returns promptly under -NonInteractive with stdin closed, instead of waiting' ($promptSub.Text -match 'RESULT hung=False code=\d+ reached=(True|False)' -and $promptSub.Seconds -lt 20) "$($promptSub.Text) ($($promptSub.Seconds) s)"
+$niSub = Invoke-ChildHelperSubRun -Name 'ni' -Body @'
+$r = Invoke-P20TestChild -Command '[Environment]::GetCommandLineArgs() -contains "-NonInteractive"' -TimeoutSeconds 20
+'RESULT output=' + $r.Output.Trim()
+'@
+Assert-True 'the child is always started with -NonInteractive, whether or not the caller asked' ($niSub.Text -match 'RESULT output=True') $niSub.Text
+# A 5.1 child writes CLIXML on a redirected stderr; the helper renders it as the old 2>&1 path did.
+$clixmlSub = Invoke-ChildHelperSubRun -Name 'clixml' -Body @'
+$canned = "#< CLIXML`n" + '<Objs Version="1.1.0.1" xmlns="http://schemas.microsoft.com/powershell/2004/04"><Obj S="progress" RefId="0"><TN RefId="0"><T>System.Management.Automation.PSCustomObject</T></TN><MS><I64 N="SourceId">1</I64><PR N="Record"><AV>Preparing modules for first use.</AV><AI>0</AI><Nil /><PI>-1</PI><PC>-1</PC><T>Completed</T><SR>-1</SR><SD> </SD></PR></MS></Obj><S S="Error">boom-text_x000D__x000A_</S></Objs>'
+$cmd = "[Console]::Out.Write('stdout-line'); [Console]::Error.Write('" + ($canned -replace "'", "''") + "')"
+$r = Invoke-P20TestChild -Command $cmd -TimeoutSeconds 20
+'RESULT progress=' + ($r.Output -match 'Preparing modules') + ' marker=' + ($r.Output -match 'CLIXML') + ' error=' + ($r.Output -match 'boom-text(\r?\n|$)') + ' escape=' + ($r.Output -match '_x000D_') + ' stdout=' + ($r.Output -match '^stdout-line')
+'@
+Assert-True 'a CLIXML stderr is decoded: progress and the marker gone, the error text there and unescaped, stdout untouched' ($clixmlSub.Text -match 'RESULT progress=False marker=False error=True escape=False stdout=True') $clixmlSub.Text
+$plainErrSub = Invoke-ChildHelperSubRun -Name 'plainerr' -Body @'
+$r = Invoke-P20TestChild -Command '[Console]::Error.Write("plain <Objs> text")' -TimeoutSeconds 20
+'RESULT output=' + $r.Output
+'@
+Assert-True 'a stderr that does not start with the marker is kept as it is' ($plainErrSub.Text -match [regex]::Escape('RESULT output=plain <Objs> text')) $plainErrSub.Text
+if ([System.IO.Path]::DirectorySeparatorChar -ne '\' -and (Test-Path /bin/sleep)) {
+    # A process the child started still holds the output after the child has exited: reported as a hang,
+    # and the sentence says what became of the leftover.
+    $leftSub = Invoke-ChildHelperSubRun -Name 'leftover' -Body @'
+$r = Invoke-P20TestChild -Command '"early-output"; $i = New-Object System.Diagnostics.ProcessStartInfo; $i.FileName = "/bin/sleep"; $i.Arguments = "40"; $i.UseShellExecute = $false; $null = [System.Diagnostics.Process]::Start($i)' -TimeoutSeconds 60
+'RESULT hung=' + $r.Hung + ' message=' + $r.HangMessage
+'@
+    Assert-True 'a child that exits leaving a process holding its output is reported Hung, with the sentence saying what became of it' ($leftSub.Text -match 'RESULT hung=True message=the child exited but .*(killed|none could be found|not found or killed)' -and $leftSub.Seconds -lt 35) "$($leftSub.Text) ($($leftSub.Seconds) s)"
+}
 $spaceDir = Join-Path $crashDir 'a dir with spaces'
 New-Item -ItemType Directory -Path $spaceDir -Force | Out-Null
 $spaceProbe = Join-Path $spaceDir 'echo args.ps1'

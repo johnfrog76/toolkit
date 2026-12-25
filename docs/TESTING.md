@@ -600,9 +600,21 @@ cannot wait for anyone.** It is always `-NonInteractive`, its stdin is closed be
 `[Console]::In.ReadLine()` fails or returns at once), and it has `-TimeoutSeconds`, 300 by default
 (`Get-P20TestChildTimeoutSeconds`): past that the whole process tree is killed (`taskkill /T /F` on Windows) and the
 result is `Hung`, never `Crashed`, because a killed child's code is not a crash. A child that exits but leaves a
-process holding its output pipes is `Hung` too, after 15 seconds. A hang prints `HANG <message>: <the command or
-file>` in red, and `Test-Config` records it as a failed row named `a child finished within N s: <command>`; it
-is neither retried nor treated as a crash. `Output` is stdout followed by stderr, not interleaved. When
+process holding its output pipes is `Hung` too, after 15 seconds. **On Windows** the leftovers are found by the
+parent PID Windows keeps after the parent has gone (`Win32_Process`, recursively, only those created at or after
+the child's own start), each is killed with `taskkill /T /F`, and the message names them: `the child exited but
+<name> (pid <n>) it started still held its output; killed`, or says none could be found. **Elsewhere that is a
+seam:** a process whose parent has exited is re-parented, there is no link to follow, so the message says the
+leftover is not found or killed there and it ends when it ends. After either kind of hang the reads get 5 more
+seconds and whatever had arrived is kept in `Output` and, first 300 characters, in the message (for a held pipe that is nothing: a read that has not ended has delivered nothing). A hang prints
+`HANG <message>: <the command or file>` in red, and `Test-Config` records it as a failed row named `a child
+finished within N s: <command>`; it is neither retried nor treated as a crash. The first hang is sticky, as a
+crash is: no later child is started (`SKIP`, naming the row) and no later row counts, so a systemic hang costs
+one timeout, and the summary line counts the rows skipped after a hang apart from those after a crash. `Output`
+is stdout followed by stderr, not interleaved. A Windows PowerShell 5.1 child whose stderr is redirected writes
+`#< CLIXML` and `<Objs>` documents there, which a raw read does not decode: the helper renders them as the
+native-command path did (progress and information records dropped, error, warning, verbose and debug strings as
+text with the `_xHHHH_` escapes decoded). The child starts in the caller's current folder. When
 `$env:P20_TEST_HEARTBEAT` names a file, the helper appends a `start` line and an `end` line for every child, and
 the Windows 5.1 job sets it and uploads the file as an artifact, so a run that is cancelled still says which child
 it was in. The runner streams each suite's output as it is written, so a stalled run shows the row it stalled on. That suite starts every child through the helper, bar the lock-test holder started with `Start-Process` (it runs on Windows only) and a
