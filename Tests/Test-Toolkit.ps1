@@ -129,9 +129,14 @@ if (-not (Test-Path $testDir)) {
 . (Join-Path $PSScriptRoot 'Get-TestHost.ps1')
 $savedOverrides = Hide-P20RunOverrides
 
-# Ensure PROMPTS_ROOT is set for child suites (standalone / -NoProfile runs)
-$repoRoot = ((Invoke-P20TestGit -C $testDir rev-parse --show-toplevel).Out | Select-Object -First 1)
-if ($repoRoot) { $env:PROMPTS_ROOT = $repoRoot }
+# Every child suite gets an EMPTY scratch folder as its hub, one per run, and
+# never the checkout: a suite that imports a package and reaches Sync without
+# stating its own hub would otherwise commit, pull and push the developer's
+# working tree. A suite that needs a particular hub sets PROMPTS_ROOT itself,
+# before the import. Removed in the finally below.
+$scratchHub = Join-Path ([System.IO.Path]::GetTempPath()) "p20-test-hub-$([guid]::NewGuid())"
+New-Item -ItemType Directory -Path $scratchHub -Force | Out-Null
+$env:PROMPTS_ROOT = $scratchHub
 
 # ── The usage log this run writes to ─────────────────────────────────────────
 # A test run is not an event. Every suite that loads utilities.psm1 -- and every
@@ -560,6 +565,7 @@ finally {
         $env:P20_USAGE_LOG_DIR = $previousLogDir
     }
     Remove-Item -Path $scratchLogDir -Recurse -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $scratchHub -Recurse -Force -ErrorAction SilentlyContinue
     foreach ($name in $savedWebhooks.Keys) { [System.Environment]::SetEnvironmentVariable($name, $savedWebhooks[$name]) }
     if ($null -eq $previousMarker) { [System.Environment]::SetEnvironmentVariable($runMarker, $null) }
     else { [System.Environment]::SetEnvironmentVariable($runMarker, $previousMarker) }
