@@ -235,7 +235,7 @@ def _read_command_map() -> dict[str, str]:
     global _timeouts
     raw_timeouts = parsed.pop("_timeouts", None)
     if isinstance(raw_timeouts, dict):
-        _timeouts = {str(k): int(v) for k, v in raw_timeouts.items() if str(v).isdigit()}
+        _timeouts = {str(k): int(v) for k, v in raw_timeouts.items() if str(v).isascii() and str(v).isdigit()}
     else:
         _timeouts = {}
 

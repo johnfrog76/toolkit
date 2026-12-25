@@ -215,7 +215,7 @@ async def upload_asset(request: Request, name: str = ""):
         )
     limit = cover_max_bytes()
     declared = request.headers.get("content-length", "")
-    if declared.isdigit() and int(declared) > limit:
+    if declared.isascii() and declared.isdigit() and int(declared) > limit:
         raise HTTPException(
             status_code=413, detail=f"{clean} is {int(declared):,} bytes; Cover copies at most {limit:,}."
         )

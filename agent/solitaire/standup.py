@@ -2003,7 +2003,7 @@ def dress_guard(facts: dict, sentence: str) -> str:
     allowed = {count, *kinds.values()}
     for r in refs:
         digits = r.lstrip("#")
-        if digits.isdigit():
+        if digits.isascii() and digits.isdigit():
             allowed.add(int(digits))
     for text in [name, str(facts.get("worker") or ""), *titles.values()]:
         allowed.update(_numbers(text))
