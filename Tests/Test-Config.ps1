@@ -40,8 +40,8 @@ $ErrorActionPreference = 'Stop'
 $scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $pkgRoot = Split-Path $scriptDir -Parent
 
-# PROMPTS_ROOT is the hub override, and the runner exports it pointing at THIS
-# repo so the org-scoped suites have a hub to read. The verb honours it above
+# PROMPTS_ROOT is the hub override, and the runner exports it pointing at an empty
+# scratch hub, which this suite clears or overrides. The verb honours it above
 # config, so every child below would resolve the checkout as its hub and write
 # a hub.json into the source tree. Cleared for the length of this suite and put
 # back at the end; the one case that is ABOUT the override sets it on its own

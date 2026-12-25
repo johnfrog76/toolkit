@@ -249,7 +249,9 @@ Stages `reviews/`, commits `chore: update review (YYYY-MM-DD)`, then syncs.
 `-NoPush` commits without syncing. `-Preview` emits the pending diff as JSON for
 the web UI instead of committing. A commit git refuses (a pre-commit hook, say)
 is a stated refusal: git's own first line and a hint that the files are already
-written, then exit 2. Script: `Scripts/Update-Review.ps1`.
+written, then exit 2. A `Sync` that refuses after the commit is the verb's own
+refusal too: `Sync`'s sentence, said once, then exit 2; the commit
+stays. Script: `Scripts/Update-Review.ps1`.
 
 ### `tkWorkReview`
 
@@ -295,7 +297,8 @@ delete one of the two first. Every refusal (no move, both moves, a name that is 
 tkUpdateResume [-NoPush] [-Preview] [-Help]
 ```
 
-The same three for `resume/`, and the same exit 2 when the commit is refused.
+The same three for `resume/`, and the same exit 2 when the commit, or the `Sync`
+after it, is refused.
 Script: `Scripts/Update-Resume.ps1`.
 
 ### `tkLogPeerReview`

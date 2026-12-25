@@ -1135,6 +1135,137 @@ finally { Remove-SyncSandbox $rs17.Base }
 
 Write-Host ""
 
+# ── Test 18: Under a test run, Sync will not act on the package's own checkout ─
+#
+# The runner hands every suite a scratch hub, and this is the net under it: with
+# the run marker set, a hub inside a Toolkit checkout (a git root with the module
+# manifest), the running package's own git root, or a folder with no work tree
+# (a .git folder) is refused before any git command, so a stray suite cannot
+# commit a developer's pending work and push it. A scratch hub, and a hub that
+# merely contains a checkout as a subfolder, still sync; without the marker the
+# guard does not fire. The "package" is a scratch repository that
+# holds its own copy of Scripts/, so the checkout under test is never touched.
+
+Write-Host "── The test-run guard: the package's own checkout ─────" -ForegroundColor Cyan
+
+function Invoke-SyncRawChild {
+    <# Run a Sync-Prompts.ps1 in a fresh child pwsh with $global:P20Config
+       pointed at a hub, the run marker set or not, and report the exit code. #>
+    param([string]$ScriptPath, [string]$Hub, [bool]$Marker)
+    $markerName = (Get-Content -LiteralPath (Join-Path $pkgRoot 'consts.json') -Raw -Encoding UTF8 | ConvertFrom-Json).env.testRunMarker
+    $setMarker = if ($Marker) { "`$env:$markerName = '1'" } else { "Remove-Item Env:$markerName -ErrorAction SilentlyContinue" }
+    $command = @"
+`$ErrorActionPreference = 'Continue'
+Remove-Item Env:PROMPTS_ROOT -ErrorAction SilentlyContinue
+$setMarker
+`$global:P20Config = @{ PromptsRoot = '$($Hub -replace "'", "''")'; StoreSync = 'git' }
+& '$($ScriptPath -replace "'", "''")' *>&1 | ForEach-Object { Write-Host `$_ }
+Write-Host "SYNC-EXITCODE=`$LASTEXITCODE"
+"@
+    return (Invoke-P20TestHost -Command $command | Out-String)
+}
+
+$base16 = Join-Path ([System.IO.Path]::GetTempPath()) ("test-sync-guard-" + [System.Guid]::NewGuid().Guid.Substring(0, 8))
+try {
+    # The scratch "package": a git repo holding its own Scripts/ and consts.json.
+    $pkg16 = Join-Path $base16 'pkg'
+    New-Item -ItemType Directory -Path $pkg16 -Force | Out-Null
+    Copy-Item (Join-Path $pkgRoot 'Scripts') (Join-Path $pkg16 'Scripts') -Recurse
+    Copy-Item (Join-Path $pkgRoot 'consts.json') (Join-Path $pkg16 'consts.json')
+    $null = Invoke-P20TestGit -C $pkg16 init --quiet
+    $null = Invoke-P20TestGit -C $pkg16 checkout -B main --quiet
+    Set-RepoIdentity $pkg16
+    $null = Invoke-P20TestGit -C $pkg16 add -A
+    $null = Invoke-P20TestGit -C $pkg16 commit -m 'package' --quiet
+    $head16 = "$((Invoke-P20TestGit -C $pkg16 rev-parse HEAD).Out)".Trim()
+    [System.IO.File]::WriteAllText((Join-Path $pkg16 'pending.txt'), "pending work`n")
+    $scriptIn16 = Join-Path $pkg16 'Scripts/Sync-Prompts.ps1'
+
+    $output = Invoke-SyncRawChild -ScriptPath $scriptIn16 -Hub $pkg16 -Marker $true
+    Assert-Contains "marker set, hub is the package root: Sync refuses, naming the folder" $output "Sync will not run on the Toolkit's own checkout during a test run"
+    Assert-Contains "and says what to do" $output 'Set PROMPTS_ROOT to a scratch hub before importing the module.'
+    Assert-Contains "and exits 2" $output 'SYNC-EXITCODE=2'
+    Assert-True "and the error is said exactly once" (@([regex]::Matches($output, 'Error:')).Count -eq 1)
+    Assert-Equal "nothing was committed" $head16 "$((Invoke-P20TestGit -C $pkg16 rev-parse HEAD).Out)".Trim()
+    Assert-True "and the pending work is still pending, unstaged" (@((Invoke-P20TestGit -C $pkg16 status --porcelain).Out) -contains '?? pending.txt')
+
+    # Without the marker the guard is not in play: Sync goes on to commit.
+    $output = Invoke-SyncRawChild -ScriptPath $scriptIn16 -Hub $pkg16 -Marker $false
+    Assert-True "no marker: the guard does not fire" ($output -notmatch "own checkout during a test run")
+    Assert-True "no marker: Sync commits as it always did" (@((Invoke-P20TestGit -C $pkg16 log --format=%s).Out) -contains 'auto-commit before sync')
+
+    # The incident's shape: a scratch package copy that is NOT a git repository, and a hub
+    # that is a fake checkout (a repository holding the module manifest), for the
+    # root and for a subfolder of it. Both refuse, and nothing is committed.
+    $pkgCopy16 = Join-Path $base16 'pkgcopy'
+    New-Item -ItemType Directory -Path $pkgCopy16 -Force | Out-Null
+    Copy-Item (Join-Path $pkgRoot 'Scripts') (Join-Path $pkgCopy16 'Scripts') -Recurse
+    Copy-Item (Join-Path $pkgRoot 'consts.json') (Join-Path $pkgCopy16 'consts.json')
+    $fake16 = Join-Path $base16 'fakecheckout'
+    New-Item -ItemType Directory -Path (Join-Path $fake16 'Prompt20Toolkit') -Force | Out-Null
+    New-Item -ItemType Directory -Path (Join-Path $fake16 'sub/hub') -Force | Out-Null
+    [System.IO.File]::WriteAllText((Join-Path $fake16 'Prompt20Toolkit/Prompt20Toolkit.psd1'), "@{}`n")
+    [System.IO.File]::WriteAllText((Join-Path $fake16 'sub/hub/keep.txt'), "x`n")
+    $null = Invoke-P20TestGit -C $fake16 init --quiet
+    $null = Invoke-P20TestGit -C $fake16 checkout -B main --quiet
+    Set-RepoIdentity $fake16
+    $null = Invoke-P20TestGit -C $fake16 add -A
+    $null = Invoke-P20TestGit -C $fake16 commit -m 'checkout' --quiet
+    $fakeHead16 = "$((Invoke-P20TestGit -C $fake16 rev-parse HEAD).Out)".Trim()
+    [System.IO.File]::WriteAllText((Join-Path $fake16 'pending.txt'), "pending work`n")
+    foreach ($case in @(@{ Name = 'a fake checkout'; Hub = $fake16 }, @{ Name = 'a subfolder of a fake checkout'; Hub = (Join-Path $fake16 'sub/hub') })) {
+        $output = Invoke-SyncRawChild -ScriptPath (Join-Path $pkgCopy16 'Scripts/Sync-Prompts.ps1') -Hub $case.Hub -Marker $true
+        Assert-Contains "scratch package copy, hub is $($case.Name): Sync refuses" $output "Sync will not run on the Toolkit's own checkout during a test run"
+        Assert-Contains "$($case.Name): exits 2" $output 'SYNC-EXITCODE=2'
+        Assert-True "$($case.Name): the error is said exactly once" (@([regex]::Matches($output, 'Error:')).Count -eq 1)
+        Assert-Equal "$($case.Name): nothing was committed" $fakeHead16 "$((Invoke-P20TestGit -C $fake16 rev-parse HEAD).Out)".Trim()
+        Assert-True "$($case.Name): the pending file is still uncommitted" (@((Invoke-P20TestGit -C $fake16 status --porcelain).Out) -contains '?? pending.txt')
+    }
+
+    # A hub that is the .git folder of a fake checkout: git has no work tree
+    # there, so the answer is empty and the hub is refused, nothing written.
+    $gitHub16 = Join-Path $fake16 '.git'
+    $output = Invoke-SyncRawChild -ScriptPath (Join-Path $pkgCopy16 'Scripts/Sync-Prompts.ps1') -Hub $gitHub16 -Marker $true
+    Assert-Contains "a hub that is a checkout's .git folder: Sync refuses" $output "Sync will not run on the Toolkit's own checkout during a test run"
+    Assert-Contains "and exits 2" $output 'SYNC-EXITCODE=2'
+    Assert-Equal "and nothing was committed" $fakeHead16 "$((Invoke-P20TestGit -C $fake16 rev-parse HEAD).Out)".Trim()
+
+    # A hub that CONTAINS a checkout as a plain subfolder is not a checkout: its git
+    # root is the hub, which has no manifest at its root, so it still syncs.
+    $outer16 = Join-Path $base16 'outerhub'
+    New-Item -ItemType Directory -Path (Join-Path $outer16 'toolkit/Prompt20Toolkit') -Force | Out-Null
+    [System.IO.File]::WriteAllText((Join-Path $outer16 'toolkit/Prompt20Toolkit/Prompt20Toolkit.psd1'), "@{}`n")
+    $null = Invoke-P20TestGit -C $outer16 init --quiet
+    $null = Invoke-P20TestGit -C $outer16 checkout -B main --quiet
+    Set-RepoIdentity $outer16
+    $null = Invoke-P20TestGit -C $outer16 add -A
+    $null = Invoke-P20TestGit -C $outer16 commit -m 'hub' --quiet
+    [System.IO.File]::WriteAllText((Join-Path $outer16 'note.txt'), "a note`n")
+    $output = Invoke-SyncRawChild -ScriptPath (Join-Path $pkgCopy16 'Scripts/Sync-Prompts.ps1') -Hub $outer16 -Marker $true
+    Assert-True "marker set, a hub containing a checkout as a subfolder: the guard does not fire" ($output -notmatch "own checkout during a test run")
+    Assert-True "and Sync commits that hub's pending work" (@((Invoke-P20TestGit -C $outer16 log --format=%s).Out) -contains 'auto-commit before sync')
+
+    # A scratch hub that is a repository of its own still syncs under the marker.
+    $hub16 = Join-Path $base16 'hub'
+    New-Item -ItemType Directory -Path (Join-Path $hub16 'current') -Force | Out-Null
+    $null = Invoke-P20TestGit -C $hub16 init --quiet
+    $null = Invoke-P20TestGit -C $hub16 checkout -B main --quiet
+    Set-RepoIdentity $hub16
+    [System.IO.File]::WriteAllText((Join-Path $hub16 'current/.gitkeep'), '')
+    $null = Invoke-P20TestGit -C $hub16 add -A
+    $null = Invoke-P20TestGit -C $hub16 commit -m 'hub' --quiet
+    [System.IO.File]::WriteAllText((Join-Path $hub16 'note.txt'), "a note`n")
+    $output = Invoke-SyncRawChild -ScriptPath $scriptIn16 -Hub $hub16 -Marker $true
+    Assert-True "marker set, scratch hub: the guard does not fire" ($output -notmatch "own checkout during a test run")
+    Assert-True "and Sync commits the scratch hub's pending work" (@((Invoke-P20TestGit -C $hub16 log --format=%s).Out) -contains 'auto-commit before sync')
+}
+catch {
+    Assert-True "the cases ran to the end without a terminating error -- $($_.Exception.Message)" $false
+}
+finally { Remove-SyncSandbox $base16 }
+
+Write-Host ""
+
 # ── Summary ──────────────────────────────────────────────────────────────────
 
 Write-Host "═══════════════════════════════════════════════════════" -ForegroundColor Cyan
