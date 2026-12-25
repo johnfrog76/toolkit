@@ -401,6 +401,26 @@ try {
     Assert-Contains 'and it is written' (Get-LocalConfigText $box) '"commandPrefix": "ab2"'
     [void](Invoke-Config $box @('-Unset', 'commandPrefix'))
 
+    # A refusal's hint names the verb with the configured prefix, so it can be
+    # copied and run: default prefix first, then a custom one.
+    $hintCases = @(
+        @{ Name = 'unknown key on -Set'; Args = @('-Set', 'noSuchSetting=1'); Hint = 'Config -Schema for every setting this command knows, and which' },
+        @{ Name = 'unknown key on -Unset'; Args = @('-Unset', 'noSuchSetting'); Hint = 'Config -Schema for every setting this command knows.' },
+        @{ Name = 'bad value on -Set'; Args = @('-Set', 'features.growth=banana'); Hint = 'Config -Schema to see the values this setting takes.' }
+    )
+    foreach ($hc in $hintCases) {
+        $r = Invoke-Config $box $hc.Args
+        Assert-Equal "$($hc.Name) is a stated refusal" 2 $r.ExitCode
+        Assert-Contains "$($hc.Name): default prefix names tkConfig -Schema" $r.Output "Run tk$($hc.Hint)"
+    }
+    [void](Invoke-Config $box @('-Set', 'commandPrefix=p20'))
+    foreach ($hc in $hintCases) {
+        $r = Invoke-Config $box $hc.Args
+        Assert-Equal "$($hc.Name) under p20 is a stated refusal" 2 $r.ExitCode
+        Assert-Contains "$($hc.Name): custom prefix names p20Config -Schema" $r.Output "Run p20$($hc.Hint)"
+    }
+    [void](Invoke-Config $box @('-Unset', 'commandPrefix'))
+
     # A file can already hold a name the schema would refuse, so the readers check
     # too. A scratch copy of the package, imported in a fresh shell: the key says
     # to write a marker, and the marker must never appear.
@@ -566,6 +586,12 @@ try {
         $p20Ok = (& $runTyped ($typedHead + "& (Get-Module utilities) { & '$p20Probe' }"))
         Assert-Contains 'under a p20 prefix, tkHome is accepted: exit 0' $p20Ok 'exit=0'
         Assert-Contains 'and written' ([System.IO.File]::ReadAllText($typedLocalPath)) '"tkHome"'
+
+        # The verb itself, typed under p20: an unknown key's hint carries the prefix.
+        [System.IO.File]::WriteAllText($p20Probe, "p20Config -Set noSuchSetting=1 *>&1 | ForEach-Object { `"`$_`" }; 'exit=' + `$LASTEXITCODE")
+        $p20Hint = (& $runTyped ($typedHead + "& (Get-Module utilities) { & '$p20Probe' }"))
+        Assert-Contains 'typed p20Config, an unknown key is refused: exit 2' $p20Hint 'exit=2'
+        Assert-Contains 'and the hint says p20Config -Schema' $p20Hint 'Run p20Config -Schema for every setting this command knows'
     }
     finally {
         Remove-Item -LiteralPath $typedBox -Recurse -Force -ErrorAction SilentlyContinue
@@ -1037,6 +1063,16 @@ try {
     $batch = Invoke-Config $box @('-Set', '{"email":"someone@example.com","features.growth":"maybe"}')
     Assert-Equal 'a batch with one bad pair is refused' 2 $batch.ExitCode
     Assert-True 'and the good pair was not written either' (-not (Test-Path (Join-Path $box.Pkg 'config.local.json')))
+
+    # The no-hub hint names the verb with the configured prefix: default, then p20.
+    # (The unknown-Space hint after -Set activeSpace is behind the schema's own
+    # enum check, which refuses first, so no input reaches it from here.)
+    Assert-Contains 'default prefix: the no-hub hint names tkConfig' $noHub.Output 'Set promptsRoot first: tkConfig -Set promptsRoot=<path to your hub>.'
+    [void](Invoke-Config $box @('-Set', 'commandPrefix=p20'))
+    $noHub20 = Invoke-Config $box @('-Set', 'spaces.acme.status=archive')
+    Assert-Equal 'p20: a hub key with no hub is refused' 2 $noHub20.ExitCode
+    Assert-Contains 'p20: the no-hub hint names p20Config' $noHub20.Output 'Set promptsRoot first: p20Config -Set promptsRoot=<path to your hub>.'
+    [void](Invoke-Config $box @('-Unset', 'commandPrefix'))
 }
 catch {
     Assert-True 'the cases ran to the end without a terminating error' $false $_.Exception.Message
