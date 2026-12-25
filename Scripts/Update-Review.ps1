@@ -149,7 +149,12 @@ try {
 
     if (-not $NoPush) {
         Write-Host ""
+        # Sync states its own refusal; carry its exit code so this verb does not
+        # report success over it. A code that is not 2 is left for the wrapper to explain.
+        $global:LASTEXITCODE = 0
         & "$PSScriptRoot/Sync-Prompts.ps1"
+        $syncCode = $LASTEXITCODE
+        if ($syncCode -ne 0) { exit $syncCode }
     }
 }
 finally {
