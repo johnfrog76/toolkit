@@ -55,8 +55,17 @@ $script:passed = 0
 $script:failed = 0
 $script:errors = @()
 
+# Set when the last child pwsh died inside the runtime (Invoke-ConfigChild), cleared at the next
+# child launch. While it is set an assertion counts neither way: the crash itself is the one named
+# failure, and a row reading that child's output or code would only fail on the crash again.
+$script:childCrashed = $false
+
 function Assert-True {
     param([string]$TestName, [bool]$Condition, [string]$Detail = '')
+    if ($script:childCrashed -and -not $TestName.StartsWith('a child pwsh did not crash')) {
+        Write-Host "  SKIP  $TestName (the child it reads crashed)" -ForegroundColor DarkYellow
+        return
+    }
     if ($Condition) {
         $script:passed++
         Write-Host "  PASS  $TestName" -ForegroundColor Green
@@ -89,7 +98,7 @@ function Assert-Contains {
 $script:trackerStubs = New-P20TrackerStubs -Prefix 'p20-config-notracker-'
 try {
 Write-Host "-- The tracker stubs are first on PATH for every child --" -ForegroundColor Cyan
-$null = Invoke-P20TestHost -NonInteractive -Command "az account show; gh auth status"
+$null = Invoke-ConfigChild -NonInteractive -Command "az account show; gh auth status"
 $probed = @(Get-P20TrackerStubCalls $script:trackerStubs)
 Assert-True 'a child asking az and gh reaches the stubs, not a real tracker' ($probed.Count -eq 2 -and $probed[0] -match '^az account show' -and $probed[1] -match '^gh auth status') ($probed -join ' | ')
 Clear-P20TrackerStubCalls $script:trackerStubs
@@ -140,8 +149,9 @@ function Invoke-ConfigChild {
       read as a wrong exit code.
     #>
     param([string]$Command, [string]$File, [string[]]$Arguments = @(), [switch]$NonInteractive)
+    $script:childCrashed = $false
     $r = Invoke-P20TestChild @PSBoundParameters
-    if ($r.Crashed) { Assert-True "a child pwsh did not crash inside the runtime (exit $($r.ExitCode))" $false $r.CrashMessage }
+    if ($r.Crashed) { Assert-True "a child pwsh did not crash inside the runtime (exit $($r.ExitCode))" $false $r.CrashMessage; $script:childCrashed = $true }
     return $r
 }
 
@@ -516,7 +526,7 @@ try {
     # log directory, and a file that must come out byte-identical (or still absent).
     # A child's warning stream does not come back through the host helper's pipe, so the
     # child sends every stream to a file and reads it back as its own output.
-    $runTyped = { param($c) ((Invoke-P20TestHost -Command ("`$capture = [System.IO.Path]::GetTempFileName(); & { $c } *> `$capture; Get-Content -LiteralPath `$capture -Encoding UTF8; Remove-Item -LiteralPath `$capture -Force") | ForEach-Object { [string]$_ }) -join "`n") }
+    $runTyped = { param($c) (Invoke-ConfigChild -Command ("`$capture = [System.IO.Path]::GetTempFileName(); & { $c } *> `$capture; Get-Content -LiteralPath `$capture -Encoding UTF8; Remove-Item -LiteralPath `$capture -Force")).Output.TrimEnd("`\r", "`\n") }
     $typedBox = Join-Path ([System.IO.Path]::GetTempPath()) "p20-typed-$([guid]::NewGuid().ToString('N').Substring(0, 8))"
     try {
         New-Item -ItemType Directory -Path $typedBox -Force | Out-Null
@@ -730,8 +740,8 @@ try {
     # typed in a shell, where PowerShell splits the comma into an array. (Through
     # -File the same text arrives as ONE element; a batch there is the JSON form.)
     $typed = "& '$($box.Script)' -Set email=two@example.com,features.communication=true"
-    $pairsOut = (Invoke-ConfigChild -Command $typed).Output
-    $pairs = @{ Output = $pairsOut; ExitCode = $LASTEXITCODE }
+    $pairsRun = Invoke-ConfigChild -Command $typed
+    $pairs = @{ Output = $pairsRun.Output; ExitCode = $pairsRun.ExitCode }
     Assert-Equal 'comma-separated pairs are one call' 0 $pairs.ExitCode
     $pairText = Get-LocalConfigText $box
     Assert-Contains 'the first pair landed' $pairText 'two@example.com'
@@ -2096,8 +2106,9 @@ try {
         if ($lockOn) { & $lockOn $localFile } else { & chmod '555' $box.Pkg }
         try {
             $ackCmd = "& '" + ($ackScript -replace "'", "''") + "' -Ack; exit `$LASTEXITCODE"
-            $ackOut = & (Get-P20TestHost) -NoProfile -NonInteractive -EncodedCommand ([Convert]::ToBase64String([System.Text.Encoding]::Unicode.GetBytes($ackCmd))) 2>&1 | Out-String
-            $ackCode = $LASTEXITCODE
+            $ackRun = Invoke-ConfigChild -NonInteractive -Command $ackCmd
+            $ackOut = $ackRun.Output
+            $ackCode = $ackRun.ExitCode
         }
         finally { if ($lockOn) { & $lockOff $localFile } else { & chmod '755' $box.Pkg } }
         Assert-Equal 'Log -Ack with its file refused: exits 2' 2 $ackCode

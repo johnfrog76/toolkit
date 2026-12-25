@@ -1553,6 +1553,10 @@ foreach ($row in @(@{ Code = 134; Crashed = 'True' }, @{ Code = 139; Crashed = '
     $wantMessage = if ($row.Crashed -eq 'True') { 'True' } else { 'False' }
     Assert-True "Invoke-P20TestChild on a child exiting $($row.Code): Crashed=$($row.Crashed), the code and the output come back" ($rowText -match [regex]::Escape("RESULT crashed=$($row.Crashed) code=$($row.Code) output=True message=$wantMessage")) $rowText
 }
+$configSuiteText = [System.IO.File]::ReadAllText((Join-Path $scriptDir 'Test-Config.ps1'))
+Assert-True 'Test-Config starts every child through Invoke-ConfigChild: no direct host call, no pwsh launch outside a command string' (
+    ($configSuiteText -notmatch 'Invoke-P20TestHost\s+-') -and ($configSuiteText -notmatch '(?m)^[^"\r\n]*(=|\()\s*&\s+(pwsh|\(Get-P20TestHost\))\s') -and
+    ([regex]::Matches($configSuiteText, 'Invoke-P20TestChild').Count -eq 1))
 $toolkitRunnerText = [System.IO.File]::ReadAllText((Join-Path $scriptDir 'Test-Toolkit.ps1'))
 Assert-True 'the CLI runner gives its children a startup cache folder of its own and restores the caller''s in the finally' (
     $toolkitRunnerText -match '(?s)SetEnvironmentVariable\(\$cacheHomeEnv, \$scratchCacheHome\).*finally \{.*SetEnvironmentVariable\(\$cacheHomeEnv, \$previousCacheHome\).*Remove-Item -LiteralPath \$scratchCacheHome')
