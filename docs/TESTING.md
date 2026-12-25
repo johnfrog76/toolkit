@@ -579,7 +579,7 @@ the bytes and the content type that arrive. Nothing beyond the machine is contac
 the 5.1 shell because a `powershell.exe` started from `pwsh` can inherit PowerShell 7's module folders, and 5.1
 then loads PowerShell 7's copies of a module. The two jobs' times are on the run.
 
-**20 of 56 CLI suites start every child in the host they run in.** Those suites start their children through
+**21 of 56 CLI suites start every child in the host they run in.** Those suites start their children through
 `Invoke-P20TestHost` (`Tests/Get-TestHost.ps1`), so under Windows PowerShell 5.1 the verbs they type run on 5.1
 too. The rest still type `& pwsh`, so under 5.1 their own code runs there but their verbs run on PowerShell 7,
 and a child's first stderr line can stop the suite under `Stop`. Clause 22 of `Tests/Test-Portability.ps1`
@@ -592,6 +592,15 @@ which one it is in, and typed with a decoy `pwsh` first on the `PATH` it still r
 The shared helpers in `Tests/Get-TestHost.ps1` report either code with a failure line that says
 `runtime crash (exit 139/134)` and the actual code, so it reads as an environment failure and not as a verb
 returning the wrong code. The child's exit code is kept, so a row that checks it fails, and a row that checks only the output relies on its own assertions; nothing is retried and nothing is hidden. The line starts `CRASH`, not `FAIL`, so a `FAIL` line is still only a counted failure. A whole suite that dies this way carries the same text in its recorded detail.
+
+`Invoke-P20TestChild` (same file) is the one call for a suite that wants a child's result: it runs the child
+through `Invoke-P20TestHost` and returns `Output`, `ExitCode`, `Crashed` and `CrashMessage`, classified by the
+same function, so a suite that asserts on `Crashed` fails the run by name, as `Test-Config` does for every child
+it starts. And the cause is removed where it can be: `tkTestToolkit` gives the run a startup cache folder of its
+own (`XDG_CACHE_HOME`, removed and restored in the runner's `finally`), because PowerShell's startup profile
+cache is shared by every `pwsh -NonInteractive` on the machine and two runs racing on it is what crashes a
+child. `tkTest -Isolated` does the same with the rest of the run's state ([above](#two-runs-at-once--isolated)); on
+Windows the variable is unused.
 
 **Every suite calls git through `Invoke-P20TestGit`** (`Tests/Get-TestHost.ps1`). A suite builds its fixture
 repositories with git, and on Windows git warns on stderr about line endings; under Windows PowerShell 5.1 a raw
