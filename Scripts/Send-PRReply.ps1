@@ -240,6 +240,8 @@ $findCard = {
         elseif ($hits.Count -eq 0) {
             . (Join-Path $PSScriptRoot 'Resolve-CardForBranch.ps1')
             $branch = "$((Invoke-P20TrackerRead 'git' @('rev-parse', '--abbrev-ref', 'HEAD')).Out)".Trim()
+            # Outside a repository there is no branch, which is a handled case; git's code is not this command's.
+            $global:LASTEXITCODE = 0
             if ($branch) { $found = Resolve-P20CardForBranch -Branch $branch -CurrentDir $currentDir }
         }
     }
