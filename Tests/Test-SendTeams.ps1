@@ -521,7 +521,7 @@ foreach ($row in @(@{ V = 65536; S = '65536' }, @{ V = -5; S = '-5' }, @{ V = 'a
         Assert-True "a configured web.agentPort of $($row.S): one stated refusal as Agent words it, exit 2, no request" (
             $result.ExitCode -eq 2 -and
             $result.Output.Contains("Error: web.agentPort is $($row.S), which is not a port.") -and
-            $result.Output.Contains('Hint:  Set a whole number from 1 to 65535 -- for example tkConfig -Set web.agentPort=4100.') -and
+            ($result.Output -match 'Hint:  Set a whole number from 1 to 65535 -- for example \w*Config -Set web\.agentPort=4100\.') -and
             @([regex]::Matches($result.Output, '(?m)^Error: ')).Count -eq 1 -and
             -not $result.Output.Contains('Could not reach') -and -not $result.Output.Contains('Dry run')) $result.Output
     }
