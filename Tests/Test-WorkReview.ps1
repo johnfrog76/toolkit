@@ -92,6 +92,9 @@ function Invoke-Verbs {
         "{ `"promptsRoot`": `"$HubRoot`", `"activeOrg`": `"first`", `"quietStart`": true, `"storeSync`": `"git`", `"features`": $features }", $utf8)
     $body = "`$env:PSModulePath = '$($pkg -replace "'", "''")'; `$env:PROMPTS_ROOT = ''; `$env:P20_USAGE_LOG_DIR = '$($logDir -replace "'", "''")'; " +
         "Import-Module '$($pkg -replace "'", "''")/Prompt20Toolkit/Prompt20Toolkit.psd1' -Force 3>`$null 6>`$null; $Snippet"
+    # Continue for the one native call: under Windows PowerShell 5.1 a child's stderr line,
+    # redirected with 'Stop' in force, throws before its output can be read.
+    $ErrorActionPreference = 'Continue'
     return ((& pwsh -NoProfile -NonInteractive -Command $body 2>&1 | ForEach-Object { "$_" }) -join "`n")
 }
 
