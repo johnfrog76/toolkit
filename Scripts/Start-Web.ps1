@@ -248,6 +248,19 @@ function Export-AgentPortForProxies {
     return $port
 }
 
+function Assert-AgentPortUsable {
+    # Before anything is started: a configured web.agentPort that is not a port is refused
+    # HERE, once, rather than by the agent's launcher and then again by "did not start".
+    # Anything else (including "not set") is left to the agent's own answer.
+    try { $null = Get-P20AgentPort -RepoRoot $repoRoot }
+    catch {
+        if (Write-P20AgentPortRefusal -ErrorRecord $_ -Prefix (Get-CliPrefix)) {
+            Write-WebLog 'ERR' $_.Exception.Message
+            exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
+        }
+    }
+}
+
 # -- Fixture mode: the smoke's servers, with nothing written --------------------
 # Running `npm run smoke` used to mean rewriting the machine's own
 # config.local.json twice -- promptsRoot at the fixture hub, activeSpace 'test',
@@ -662,6 +675,11 @@ if ($Status) {
     }
 
     & $agentScript -Status
+    if ($LASTEXITCODE -eq 2) {
+        # The agent's launcher stated its refusal (a configured port that is not one); not a second block.
+        Write-WebLog 'ERR' 'agent -Status refused'
+        exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
+    }
     Write-WebLog 'CMD' 'status'
     exit 0
 }
@@ -736,6 +754,7 @@ if ($Dev) {
     # old agent is stopped and recorded for -Stop, so nothing they write --
     # a setting saved in the drawer, a card moved through the bridge -- can
     # reach the tracked folder.
+    Assert-AgentPortUsable
     $fixtureSaved = $null
     if ($Fixture) {
         if (-not $Restart) { & $agentScript -Stop }
@@ -850,6 +869,7 @@ if (-not (Test-DockerAvailable)) {
     exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
 }
 
+Assert-AgentPortUsable
 & $agentScript -Reuse
 if ($LASTEXITCODE -ne 0) {
     Write-CliError -Message 'The agent did not start, so the web UI would have no backend.' `

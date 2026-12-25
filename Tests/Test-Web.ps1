@@ -130,6 +130,8 @@ function Invoke-Web {
         # Writes a config.local.json patching web.agentPort, so the export can be
         # shown reading the merged config rather than the shipped default.
         [int]$LocalAgentPort = 0,
+        # The same, as JSON text, for a value that is not a port (70000).
+        [string]$LocalPortJson = '',
         # PowerShell run in the child AFTER the script returns, before it exits
         # -- where a case reads back what the script left in the caller's
         # environment (-Fixture must leave nothing behind).
@@ -232,6 +234,9 @@ function Start-DetachedProcess {
         if ($LocalAgentPort -gt 0) {
             Set-Content -Path (Join-Path $sandbox 'config.local.json') `
                 -Value "{ `"web`": { `"agentPort`": $LocalAgentPort } }" -Encoding UTF8
+        }
+        if ($LocalPortJson) {
+            Set-Content -Path (Join-Path $sandbox 'config.local.json') -Value "{ `"web`": { `"agentPort`": $LocalPortJson } }" -Encoding UTF8
         }
         if ($SeedDevPid -gt 0) {
             Set-Content -Path (Join-Path $sandbox '.web.pid') -Value "$SeedDevPid" -Encoding UTF8
@@ -681,6 +686,16 @@ Assert-True '-Dev with the stubbed launch exits 0' ($r.ExitCode -eq 0) "exit $($
 
 $r = Invoke-Web -ScriptArgs @('-Dev', '-NoBrowser') -WithModules -StubAgent -StubLaunch -WebLogUrl 'http://localhost:5199'
 Assert-True '-Dev exports the shipped default when nothing patches it' ($r.Output -match 'P20_AGENT_PORT=4100') $r.Output
+
+# A configured port that is not one stops the modes that bind it -- once -- and never -Stop.
+$r = Invoke-Web -ScriptArgs @('-Dev', '-NoBrowser') -WithModules -StubLaunch -LocalPortJson '70000'
+Assert-True 'web.agentPort 70000: -Dev prints exactly one Error, the port refusal, and exits 2' ($r.ExitCode -eq 2 -and $r.Output.Contains('Error: web.agentPort is 70000, which is not a port.') -and @([regex]::Matches($r.Output, '(?m)^Error: ')).Count -eq 1 -and $r.Output -notmatch 'did not start') $r.Output
+$r = Invoke-Web -ScriptArgs @('-Dev', '-Restart', '-NoBrowser') -WithModules -StubLaunch -LocalPortJson '70000'
+Assert-True 'web.agentPort 70000: -Dev -Restart stops, then prints exactly one Error and exits 2' ($r.ExitCode -eq 2 -and @([regex]::Matches($r.Output, '(?m)^Error: ')).Count -eq 1 -and $r.Output -notmatch 'did not start') $r.Output
+$r = Invoke-Web -ScriptArgs @('-Stop') -LocalPortJson '70000'
+Assert-True 'web.agentPort 70000: -Stop exits 0 and states nothing about the port' ($r.ExitCode -eq 0 -and $r.Output -notmatch 'Error:' -and $r.Output -notmatch 'not a port') $r.Output
+$r = Invoke-Web -ScriptArgs @('-Status') -LocalPortJson '70000'
+Assert-True 'web.agentPort 70000: -Status prints exactly one Error and exits 2' ($r.ExitCode -eq 2 -and @([regex]::Matches($r.Output, '(?m)^Error: ')).Count -eq 1) $r.Output
 
 Write-Host ""
 

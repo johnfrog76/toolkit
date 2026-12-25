@@ -60,13 +60,14 @@ function Get-P20AgentPort {
             $cfg = Get-Content -LiteralPath $path -Raw -Encoding UTF8 | ConvertFrom-Json
             $raw = $null
             if ($cfg.web -and $cfg.web.PSObject.Properties['agentPort']) { $raw = $cfg.web.agentPort }
-            # A value that is there is read as it is, however wrong: 0 or -5 is
+            # A value that is there is read as it is, however wrong: -5 or "abc" is
             # SET, and refused as a port below rather than misread as absent.
+            # A 0 has always meant unset here (the default's value stands), so reading it
+            # keeps doing that; Config -Set refuses to write one.
             if ($null -ne $raw -and [string]$raw -ne '') {
-                $seen = $true
                 $n = 0
-                if ([int]::TryParse(([string]$raw).Trim(), [ref]$n)) { $resolved = $n } else { $resolved = [int]::MinValue }
-                $shown = [string]$raw
+                if (-not [int]::TryParse(([string]$raw).Trim(), [ref]$n)) { $seen = $true; $resolved = [int]::MinValue; $shown = [string]$raw }
+                elseif ($n -ne 0) { $seen = $true; $resolved = $n; $shown = [string]$raw }
             }
         }
         catch {

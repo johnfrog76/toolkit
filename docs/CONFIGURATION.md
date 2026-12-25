@@ -242,7 +242,7 @@ prose stands. With a key set, every new standup (a new set of groups) asks the m
 no separate switch.
 
 **`web.agentPort` is a port, 1 to 65535.** `tkConfig -Set web.agentPort=<n>` refuses anything else and writes
-nothing. A file that already holds such a value still loads; `tkAgent` and `tkWeb` then refuse, saying
+nothing. A file that already holds a negative, too large or non-numeric value still loads (a `0` there reads as unset, as ever); `tkAgent` and `tkWeb` then refuse when they need the port, though `-Stop` never does, saying
 `web.agentPort is <n>, which is not a port.` with the range in the hint, where a port nowhere in configuration is
 `web.agentPort is not set`.
 
