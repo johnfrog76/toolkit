@@ -205,6 +205,13 @@ try {
         Assert-True "refused: $($r.Name)" ($out -match [regex]::Escape($r.Want) -and $out -match 'X=2' -and (@([regex]::Matches($out, '(?m)^Error: ')).Count -eq 1) -and $out -notmatch 'exit code') $out
     }
     Assert-True 'a refusal wrote nothing' ((Get-TreeSnapshot) -ceq $before) 'the tree changed'
+
+    # NewWorkReview with a date left out: the same contract, and not a success in the log.
+    Get-ChildItem $logDir -File -ErrorAction SilentlyContinue | Remove-Item -Force
+    $out = Invoke-Verbs "tkNewWorkReview -StartDate 2026-05-11; 'X=' + `$LASTEXITCODE"
+    Assert-True 'refused: NewWorkReview with an end date left out states it, with an example, exit 2' ($out -match '(?m)^Error: -StartDate and -EndDate are required\.' -and $out -match '(?m)^Hint:\s+For example: tkNewWorkReview -StartDate 2026-01-01 -EndDate 2026-04-18' -and $out -match 'X=2' -and (@([regex]::Matches($out, '(?m)^Error: ')).Count -eq 1) -and $out -notmatch 'exit code' -and $out -notmatch 'USAGE:') $out
+    $usage = ((Get-ChildItem $logDir -File -ErrorAction SilentlyContinue | ForEach-Object { Get-Content -LiteralPath $_.FullName -Encoding UTF8 }) -join "`n")
+    Assert-True 'and the log says ERR with the reason, not ok' ($usage -match "ERR\t[^\t]*\ttkNewWorkReview\t-StartDate and -EndDate are required" -and $usage -notmatch 'CMD\t[^\t]*\ttkNewWorkReview') $usage
 }
 catch {
     Assert-True 'the cases ran to the end without a terminating error' $false $_.Exception.Message
