@@ -226,6 +226,14 @@ try {
     Assert-True 'a range with no work says so rather than writing an empty file' `
         ($null -ne $empty.error) $empty.error
 
+    # The help names the file a review is written to, on -Help and when a date is left out.
+    $reviewFile = ((Get-Content -LiteralPath (Join-Path $pkgRoot 'consts.json') -Raw -Encoding UTF8) | ConvertFrom-Json).reviews.fileName
+    Assert-True 'consts.json names the review file the help prints' (-not [string]::IsNullOrWhiteSpace($reviewFile)) 'reviews.fileName is empty'
+    $helpOut = (& $reviewScript -Help 6>&1 | Out-String)
+    Assert-Contains "-Help names the review's file in its OUTPUT line" $helpOut "/<start>_<end>/$reviewFile, and JSON"
+    $missingOut = (& $reviewScript -StartDate '2026-05-11' 6>&1 | Out-String)
+    Assert-Contains "a missing date prints the help with the review's file named" $missingOut "/<start>_<end>/$reviewFile, and JSON"
+
     # -- 6. Multi-org ----------------------------------------------------------
     Write-Host ""
     Write-Host "  Multi-org" -ForegroundColor Magenta
