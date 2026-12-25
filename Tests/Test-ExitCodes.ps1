@@ -743,6 +743,13 @@ try {
         Assert-True "[$sh] the card's Reply: slot carries the reply" ($after -match '(?m)^Reply: Done in abc1234\.$')
         Assert-True "[$sh] the card's Status: line carries the status" ($after -match '(?m)^Status: fixed$' -and $after -notmatch '(?m)^Status: active$')
         Assert-True "[$sh] the card says it recorded the reply" ($ok.Output -match 'Recorded in US-119-import-flow\.prompt\.md')
+        # A pull request no card names, run outside a git repository: the branch lookup fails and is a handled case.
+        $noRepo = Join-Path ([System.IO.Path]::GetTempPath()) "exitcode-norepo-$([guid]::NewGuid())"
+        New-Item -ItemType Directory -Path $noRepo -Force | Out-Null
+        $noRepoQ = $noRepo -replace "'", "''"
+        $nr = Invoke-ChildRun "$tier1Env`n$replyStub`nSet-Location -LiteralPath '$noRepoQ'`n${cfgPrefix}ReplyPR 9999 777 -Reply 'Done.' -Status fixed$replyTail" -Environment @{ PROMPTS_ROOT = $replyHub } -Shell $sh
+        Remove-Item $noRepo -Recurse -Force -ErrorAction SilentlyContinue
+        Assert-True "[$sh] ReplyPR for a pull request no card names, outside a git repository: posted, exit 0, no Error:" ($nr.ExitCode -eq 0 -and $nr.Output -match 'LASTEXITCODE=0' -and $nr.Output -match 'no card in current/ names PR #9999' -and $nr.Output -notmatch '(?m)^Error: ' -and $nr.Output -notmatch 'exit code') $nr.Output
     }
     # -Comment, typed: a thread that appears in two rounds, the reply stamped into the named block.
     & {
