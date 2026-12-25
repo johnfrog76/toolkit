@@ -2166,6 +2166,28 @@ class TheCardReader(_TempIsTheHub):
             },
         )
 
+    def test_a_log_and_a_note_carrying_a_cards_id_are_not_cards(self):
+        """Only a ``.prompt.md`` or ``.md`` file is a card: the saved test logs beside TaskCG9H and a
+        ``.notes.md`` note read as no card, and a ``.md`` card reads as it did."""
+        with tempfile.TemporaryDirectory() as tmp:
+            space = Path(tmp)
+            (space / "current").mkdir()
+            (space / "archive").mkdir()
+            files = {
+                "current/TaskCG9H-release-v1-11-0.prompt.md": (
+                    "# Task CG9H: Release\n\n---\n\n**Created:** 2026-09-20\n"
+                ),
+                "archive/TaskCG9H-run1-009f8b85.txt": "# Task CG9H: run 1\n\n- a41c2e9 log line\n",
+                "archive/TaskCG9H-run2-14fea0ff.txt": "# Task CG9H: run 2\n\n- b52d3f0 log line\n",
+                "current/Task299-presenter-notes-content-review.notes.md": "# Task 299: notes\n",
+                "current/Task300-kept-as-markdown.md": "# Task 300: Kept\n\n---\n\n**Created:** 2026-09-21\n",
+            }
+            for rel, text in files.items():
+                (space / rel).write_bytes(text.encode("utf-8"))
+            rows = standup.read_cards(space, ["Task"], ["Task"])
+        self.assertEqual(sorted(r["id"] for r in rows), ["300", "CG9H"])
+        self.assertEqual([r["commits"] for r in rows if r["id"] == "CG9H"], [[]])
+
     def test_a_space_with_no_folders_is_no_cards(self):
         with tempfile.TemporaryDirectory() as tmp:
             self.assertEqual(standup.read_cards(Path(tmp) / "missing", [], []), [])

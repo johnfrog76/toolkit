@@ -502,23 +502,26 @@ try {
         Assert-True '-AsJson says it in releases_reason, the route''s key, last' ([string]$wDoc.releases_reason -ceq $wantWalk -and @($wDoc.PSObject.Properties)[-1].Name -ceq 'releases_reason') (@($wDoc.PSObject.Properties | ForEach-Object { $_.Name }) -join ',')
     }
 
-    # -- A card kept as .txt: the release in progress, as Releases reads it ----------------
-    Write-Host "-- A card kept under another extension ----------------" -ForegroundColor Cyan
+    # -- A card kept as .md: the release in progress, as Releases reads it ----------------
+    Write-Host "-- A card kept as .md; a .txt or a .notes.md file is no card ----------------" -ForegroundColor Cyan
     $tHub = Join-Path $base 'txt-hub'
     foreach ($d in @("$tHub/widgets/backlog", "$tHub/widgets/current")) { New-Item -ItemType Directory -Path $d -Force | Out-Null }
     Copy-Item -LiteralPath (Join-Path $gHub 'hub.json') -Destination (Join-Path $tHub 'hub.json')
     foreach ($card in @(
             @('backlog/101-shipped-without-it.prompt.md', "# Bug 101: Shipped without it`n`n**Release:** v1.1.0`n`n---`n`n**Created:** 2026-01-01`n"),
-            @('current/102-kept.txt', "# Bug 102: Kept as text`n`n**Release:** v1.2.0`n`n---`n`n**Created:** 2026-01-02`n"),
+            @('current/102-kept.md', "# Bug 102: Kept as text`n`n**Release:** v1.2.0`n`n---`n`n**Created:** 2026-01-02`n"),
+            @('current/104-run1-009f8b85.txt', "# Bug 104: A saved log`n`n**Release:** v1.8.0`n`n---`n`n**Created:** 2026-01-03`n"),
+            @('backlog/299-presenter-notes.notes.md', "# Bug 299: A note`n`n**Release:** v1.7.0`n`n---`n`n**Created:** 2026-01-03`n"),
             @('current/.103-hidden.md', "# Bug 103: Hidden`n`n**Release:** v1.9.0`n`n---`n`n**Created:** 2026-01-03`n"))) {
         [System.IO.File]::WriteAllText((Join-Path $tHub "widgets/$($card[0])"), $card[1], (New-Object System.Text.UTF8Encoding($false)))
     }
     $tRun = { param([string]$Commands) (@(Invoke-P20TestHost -NonInteractive -Command (($gPre -replace [regex]::Escape("'$gHub'"), "'$tHub'") + $Commands)) | ForEach-Object { "$_" }) -join "`n" }
     $out = & $tRun "${prefix}Backlog"
     $keptLine = @($out -split "`n" | Where-Object { $_ -match '\b101\b' })
-    # 102 names v1.2.0 whatever its extension, so v1.2.0 is the release in progress, as Releases reads it.
-    Assert-True 'a card kept as .txt names the release in progress, and the waiting card is carried into it' ($keptLine.Count -eq 1 -and $keptLine[0] -match 'v1\.2\.0 \(Carried from v1\.1\.0\)') $out
-    Assert-True 'the card kept as .txt is a row of the release in progress, marked in play' (@($out -split "`n" | Where-Object { $_ -match '\b102\b' -and $_ -match 'Kept as text' }).Count -eq 1) $out
+    # 102 names v1.2.0 as `.md`, so v1.2.0 is the release in progress, as Releases reads it.
+    Assert-True 'a card kept as .md names the release in progress, and the waiting card is carried into it' ($keptLine.Count -eq 1 -and $keptLine[0] -match 'v1\.2\.0 \(Carried from v1\.1\.0\)') $out
+    Assert-True 'the card kept as .md is a row of the release in progress, marked in play' (@($out -split "`n" | Where-Object { $_ -match '\b102\b' -and $_ -match 'Kept as text' }).Count -eq 1) $out
+    Assert-True 'a .txt log and a .notes.md note carrying an id are no cards to the Backlog, whatever their release line' ($out -notmatch 'v1\.8\.0' -and $out -notmatch 'v1\.7\.0' -and $out -notmatch '\b104\b' -and $out -notmatch '\b299\b') $out
     Assert-True 'a dot-file is no card to the Backlog, whatever its release line' ($out -notmatch 'v1\.9\.0' -and $out -notmatch '\b103\b') $out
 
     # -- On an Azure DevOps Space ---------------------------------------------------

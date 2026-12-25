@@ -150,30 +150,62 @@ function Get-P20CardIdPattern {
     return '^(?:' + ($alts -join '|') + ")?($id)-"
 }
 
-function Get-P20BackupSuffixes {
+function Get-P20CardFileList {
     <#
-        The endings that mark a backup copy of a file, from consts.json
-        (cardFiles.backupSuffixes): `~` and the extensions a merge tool or an
-        editor leaves beside the original. A cross-half literal -- the agent
-        reads the same list -- so it is not typed here. The fallback is for a
+        One list of the card-file rule's endings, from consts.json cardFiles: -Key
+        is backupSuffixes, kinds or notSuffixes. A cross-half literal -- the agent
+        reads the same lists -- so it is not typed twice. The fallback is for a
         script run from a tree with no consts.json beside it.
     #>
-    if ($script:P20BackupSuffixes) { return $script:P20BackupSuffixes }
-    $fallback = @('~', '.orig', '.bak', '.rej', '.swp', '.tmp')
-    $suffixes = $fallback
+    param([Parameter(Mandatory = $true)][ValidateSet('backupSuffixes', 'kinds', 'notSuffixes')][string]$Key)
+    if (-not $script:P20CardFileLists) { $script:P20CardFileLists = @{} }
+    if ($script:P20CardFileLists.ContainsKey($Key)) { return $script:P20CardFileLists[$Key] }
+    $fallbacks = @{
+        backupSuffixes = @('~', '.orig', '.bak', '.rej', '.swp', '.tmp')
+        kinds          = @('.prompt.md', '.md')
+        notSuffixes    = @('.notes.md')
+    }
+    $list = $fallbacks[$Key]
     try {
         if (-not (Test-Path Function:\Get-P20Consts)) {
             $constsScript = Join-Path $PSScriptRoot 'Get-Consts.ps1'
             if (Test-Path -LiteralPath $constsScript) { . $constsScript }
         }
         if (Test-Path Function:\Get-P20Consts) {
-            $fromFile = @((Get-P20Consts).cardFiles.backupSuffixes | ForEach-Object { [string]$_ } | Where-Object { $_ })
-            if ($fromFile.Count -gt 0) { $suffixes = $fromFile }
+            $fromFile = @((Get-P20Consts).cardFiles.$Key | ForEach-Object { [string]$_ } | Where-Object { $_ })
+            if ($fromFile.Count -gt 0) { $list = $fromFile }
         }
     }
-    catch { $suffixes = $fallback }
-    $script:P20BackupSuffixes = $suffixes
-    return $suffixes
+    catch { $list = $fallbacks[$Key] }
+    $script:P20CardFileLists[$Key] = $list
+    return $list
+}
+
+function Get-P20BackupSuffixes {
+    # The endings that mark a backup copy of a file (cardFiles.backupSuffixes).
+    return @(Get-P20CardFileList -Key 'backupSuffixes')
+}
+
+function Get-P20PrimaryCardKind {
+    <#
+        The kind a verb writes when it creates a card: consts.json cardFiles.primaryKind
+        (`.prompt.md`).
+    #>
+    if ($script:P20PrimaryCardKind) { return $script:P20PrimaryCardKind }
+    $kind = '.prompt.md'
+    try {
+        if (-not (Test-Path Function:\Get-P20Consts)) {
+            $constsScript = Join-Path $PSScriptRoot 'Get-Consts.ps1'
+            if (Test-Path -LiteralPath $constsScript) { . $constsScript }
+        }
+        if (Test-Path Function:\Get-P20Consts) {
+            $fromFile = [string](Get-P20Consts).cardFiles.primaryKind
+            if ($fromFile) { $kind = $fromFile }
+        }
+    }
+    catch { $kind = '.prompt.md' }
+    $script:P20PrimaryCardKind = $kind
+    return $kind
 }
 
 function Test-P20BackupFileName {
@@ -211,13 +243,22 @@ function Test-P20ImageFileName {
 
 function Test-P20NotCardFileName {
     <#
-        A file that carries a card's id and is still not a card: a backup copy
-        (Test-P20BackupFileName) or a picture (Test-P20ImageFileName). The one
-        question Status, the Backlog and the card-argument resolver ask before
-        reading an id out of a name. Its agent twin is is_non_card_file.
+        A file that is not a card whatever id its name carries: a backup copy
+        (Test-P20BackupFileName), a picture (Test-P20ImageFileName), a note about
+        a card (it ends in one of cardFiles.notSuffixes), or a file whose name ends
+        in none of the card kinds (cardFiles.kinds) -- a saved log, a PDF, a script.
+        The one question Status, the Backlog and the card-argument resolver ask
+        before reading an id out of a name. Its agent twin is is_non_card_file.
     #>
     param([Parameter(Mandatory = $true)][AllowEmptyString()][string]$Name)
-    return ((Test-P20BackupFileName -Name $Name) -or (Test-P20ImageFileName -Name $Name))
+    if ((Test-P20BackupFileName -Name $Name) -or (Test-P20ImageFileName -Name $Name)) { return $true }
+    foreach ($suffix in @(Get-P20CardFileList -Key 'notSuffixes')) {
+        if ($Name.EndsWith($suffix, [System.StringComparison]::OrdinalIgnoreCase)) { return $true }
+    }
+    foreach ($kind in @(Get-P20CardFileList -Key 'kinds')) {
+        if ($Name.EndsWith($kind, [System.StringComparison]::OrdinalIgnoreCase)) { return $false }
+    }
+    return $true
 }
 
 function Get-P20CardId {
@@ -304,10 +345,9 @@ function Join-P20CardsToIssues {
 
 function Test-P20CardFileName {
     <#
-        Is this file name a card? Any name that does not start with a dot and
-        carries a card id by Get-P20CardId. The extension does not decide: a
-        card kept as .txt, or with none, is as much a card as an .md one. A
-        backup copy or a picture (Test-P20NotCardFileName) is never a card. The one rule behind the cards Releases, the Backlog and the standup read;
+        Is this file name a card? A name that does not start with a dot, is not
+        a non-card (Test-P20NotCardFileName: it ends in a card kind, and is no
+        backup, picture or note) and carries a card id by Get-P20CardId. The one rule behind the cards Releases, the Backlog and the standup read;
         its agent twin is is_card_file in agent/core/parsers.py, held to it by
         Tests/fixtures/parsers/card-files.json.
     #>

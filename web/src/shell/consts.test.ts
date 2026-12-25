@@ -569,6 +569,9 @@ describe("consts.json", () => {
     expect(cardFilesDoc).toMatch(/never a card/);
     expect(cardFilesKeys).toEqual({
       backupSuffixes: ["~", ".orig", ".bak", ".rej", ".swp", ".tmp"],
+      primaryKind: ".prompt.md",
+      kinds: [".prompt.md", ".md"],
+      notSuffixes: [".notes.md"],
     });
     // Claude Code usage: /env's flag (the CLI inventory row's key) and the burn route.
     const { _: usageDoc, ...usageKeys } = USAGE as typeof USAGE & { _: string };

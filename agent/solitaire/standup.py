@@ -74,6 +74,7 @@ from ..ado import accounting
 from ..core import disk_cache, log_writer, model
 from ..core.config import API_PREFIX, REPO_ROOT, hub_files, hub_root, load_config, org_folder, tracker
 from ..core.consts import (
+    card_kinds,
     folder_archive,
     folder_current,
     re_closed_stamp_date,
@@ -1017,11 +1018,11 @@ _HEADING = re.compile(r"(?m)^#[ \t]+([^\r\n]+)")
 def card_title(content: str, file: str, cid: str | None) -> str:
     """A card's text -> the title its slot line shows. The first H1; when the part
     before its first colon ends with the card's id ("Task 139: Write the docs"),
-    only the part after it. No heading: the filename without ``.prompt.md``.
+    only the part after it. No heading: the filename without its card kind (``cardFiles.kinds``).
     The mirror of ``Get-P20StandupCardTitle``; the fixture's ``titles`` table holds them."""
     m = _HEADING.search(content or "")
     if not m:
-        for ext in (".prompt.md", ".md"):
+        for ext in card_kinds():
             if file.lower().endswith(ext):
                 return file[: -len(ext)]
         return file

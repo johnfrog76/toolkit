@@ -934,6 +934,37 @@ class TheRoutes(unittest.TestCase):
         # The listing came from the cache; the cards did not.
         self.assertEqual([c["id"] for c in second["designs"][0]["cards"]], ["157", "158", "155"])
 
+    def test_only_a_prompt_md_or_md_file_naming_a_design_is_a_bound_card(self):
+        """A `.txt` log and a `.notes.md` note carrying the design line and a card's id are not
+        bound to the design; a `.md` card is."""
+        import tempfile
+
+        doc_id = "53913fc8-08cc-4b3f-9da7-40050b690010"
+        spec = f"---\nid: {doc_id}\n---\n\n# Toolkit card\n"
+        line = f"> Design: [Toolkit card](https://github.com/{REPO}/blob/HEAD/spec/toolkit-card.spec.md) {doc_id}"
+        with tempfile.TemporaryDirectory() as tmp:
+            space = Path(tmp) / "toolkit"
+            (space / "current").mkdir(parents=True)
+            (space / "archive").mkdir()
+            for rel in (
+                "current/157-the-bindings.prompt.md",
+                "current/161-kept-as-markdown.md",
+                "current/159-run1-009f8b85.txt",
+                "current/160-the-notes.notes.md",
+                "archive/162-a-log.txt",
+            ):
+                (space / rel).write_text(f"# Bug {rel[8:11]}: x\n\n{line}\n", encoding="utf-8")
+            fake = FakeRepo({"spec": {"toolkit-card.spec.md": spec}})
+            with (
+                mock.patch.object(design, "resolve_dirs", return_value=(space / "current", space / "archive")),
+                mock.patch.object(design, "hub_root", return_value=Path(tmp)),
+            ):
+                body = self._get("/api/design", ORG, fake=fake).json()
+        self.assertEqual(
+            sorted(c["file"] for c in body["designs"][0]["cards"]),
+            ["157-the-bindings.prompt.md", "161-kept-as-markdown.md"],
+        )
+
     def test_an_opened_note_is_served_from_the_disk_while_the_listing_is_fresh(self):
         text = _front(ID_A) + "# A\n\nBody.\n"
         fake = FakeRepo({"design": {"a.md": text}})
