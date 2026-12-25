@@ -86,10 +86,10 @@ function Invoke-Git {
 function Invoke-Verbs {
     # A fresh shell per call, the package's own module and nothing else, the way
     # a person types a verb (AGENTS.md, "One toolkit per shell").
-    param([string]$Snippet, [bool]$On = $true)
+    param([string]$Snippet, [bool]$On = $true, [string]$HubRoot = $hubJson)
     $features = if ($On) { '{ "growth": true }' } else { '{}' }
     [System.IO.File]::WriteAllText($localConfig,
-        "{ `"promptsRoot`": `"$hubJson`", `"activeOrg`": `"first`", `"quietStart`": true, `"storeSync`": `"git`", `"features`": $features }", $utf8)
+        "{ `"promptsRoot`": `"$HubRoot`", `"activeOrg`": `"first`", `"quietStart`": true, `"storeSync`": `"git`", `"features`": $features }", $utf8)
     $body = "`$env:PSModulePath = '$($pkg -replace "'", "''")'; `$env:PROMPTS_ROOT = ''; `$env:P20_USAGE_LOG_DIR = '$($logDir -replace "'", "''")'; " +
         "Import-Module '$($pkg -replace "'", "''")/Prompt20Toolkit/Prompt20Toolkit.psd1' -Force 3>`$null 6>`$null; $Snippet"
     return ((& pwsh -NoProfile -NonInteractive -Command $body 2>&1 | ForEach-Object { "$_" }) -join "`n")
@@ -214,6 +214,30 @@ try {
     Assert-True 'refused: NewWorkReview with an end date left out states it, with an example, exit 2' ($out -match '(?m)^Error: -StartDate and -EndDate are required\.' -and $out -match '(?m)^Hint:\s+For example: tkNewWorkReview -StartDate 2026-01-01 -EndDate 2026-04-18' -and $out -match 'X=2' -and (@([regex]::Matches($out, '(?m)^Error: ')).Count -eq 1) -and $out -notmatch 'exit code' -and $out -notmatch 'USAGE:') $out
     $usage = ((Get-ChildItem $logDir -File -ErrorAction SilentlyContinue | ForEach-Object { Get-Content -LiteralPath $_.FullName -Encoding UTF8 }) -join "`n")
     Assert-True 'and the log says ERR with the reason, not ok' ($usage -match "ERR\t[^\t]*\ttkNewWorkReview\t-StartDate and -EndDate are required" -and $usage -notmatch 'CMD\t[^\t]*\ttkNewWorkReview') $usage
+    # A hub that is not a repository: git's failing read is tolerated, and its exit code is not the verb's.
+    $plain = Join-Path $scratch 'plainhub'
+    New-Item -ItemType Directory -Path (Join-Path $plain 'first/current'), (Join-Path $plain 'second/current') -Force | Out-Null
+    [System.IO.File]::WriteAllText((Join-Path $plain 'hub.json'),
+        '{ "orgs": [ { "slug": "first", "name": "First", "status": "local", "promptsFolder": "first" } ] }', $utf8)
+    [System.IO.File]::WriteAllText((Join-Path $plain 'first/current/Task1-a-card.prompt.md'), "# A card`n`n- [x] done`n`n**Created:** 2026-05-12`n", $utf8)
+    $plainJson = $plain -replace '\\', '/'
+    $bridge = Join-Path $pkg 'agent/ado/bridge.ps1'
+    $bridgeQ = $bridge -replace "'", "''"
+    Get-ChildItem $logDir -File -ErrorAction SilentlyContinue | Remove-Item -Force
+    $out = Invoke-Verbs "tkNewWorkReview -StartDate 2026-05-01 -EndDate 2026-05-31 -Slugs first; 'X=' + `$LASTEXITCODE" -HubRoot $plainJson
+    $json = ($out -split "`n" | Where-Object { $_ -match '^\s*[{}"]' }) -join "`n"
+    $parsed = try { $json -replace '(?s)\s*X=\d+\s*$', '' | ConvertFrom-Json } catch { $null }
+    Assert-True 'on a hub that is not a repository the typed verb writes the review, exit 0, JSON and no Error' ($out -match 'X=0' -and $out -notmatch '(?m)^Error: ' -and $parsed -and $parsed.file_path) $out
+    $usage = ((Get-ChildItem $logDir -File -ErrorAction SilentlyContinue | ForEach-Object { Get-Content -LiteralPath $_.FullName -Encoding UTF8 }) -join "`n")
+    Assert-True 'and the log says ok' ($usage -match "CMD\t[^\t]*\ttkNewWorkReview" -and $usage -notmatch 'ERR\t') $usage
+    Remove-Item (Join-Path $plain 'reviews') -Recurse -Force -ErrorAction SilentlyContinue
+    $out = Invoke-Verbs "& '$bridgeQ' New-P20WorkReview -StartDate 2026-05-01 -EndDate 2026-05-31 -Slugs first; 'B=' + `$LASTEXITCODE" -HubRoot $plainJson
+    Assert-True 'and through the bridge: exit 0 and JSON on stdout, nothing after it' ($out -match 'B=0' -and $out -match '"file_path"' -and $out -notmatch 'exit code' -and $out -notmatch '(?m)^Error: ') $out
+    $out = Invoke-Verbs "tkNewWorkReview -StartDate 2020-01-01 -EndDate 2020-01-31 -Slugs first; 'X=' + `$LASTEXITCODE" -HubRoot $plainJson
+    Assert-True 'an {error} answer after the git read there is exit 0, JSON with an error key, no Error block' ($out -match 'X=0' -and $out -match '"error"' -and $out -notmatch '(?m)^Error: ' -and $out -notmatch 'exit code') $out
+    $out = Invoke-Verbs "& '$bridgeQ' New-P20WorkReview -StartDate 2020-01-01 -EndDate 2020-01-31 -Slugs first; 'B=' + `$LASTEXITCODE" -HubRoot $plainJson
+    Assert-True 'and the same through the bridge' ($out -match 'B=0' -and $out -match '"error"') $out
+
     # The generic bridge, the way POST /api/cmd/NewWorkReview runs it: non-zero, the stated sentence on stderr,
     # which the route reports as status error carrying that sentence.
     $bridge = Join-Path $pkg 'agent/ado/bridge.ps1'
