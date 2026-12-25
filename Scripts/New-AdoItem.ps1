@@ -529,8 +529,6 @@ if ((Resolve-P20Tracker -OrgUrl $org) -eq 'github') {
     # A promote asked once, above, and said its own line: asking gh again
     # could answer otherwise than the answer the body was chosen by.
     if (-not $designPath) { Write-P20PublicLine -Repo $repoFull }
-    # The visibility read inside is optional and said as unknown on failure; its code is not this command's.
-    $global:LASTEXITCODE = 0
 
     if ($ReadOnly) {
         Write-Host ""

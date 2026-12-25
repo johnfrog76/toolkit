@@ -168,6 +168,11 @@ try {
     Assert-True '-RemoveTag p3 on an issue that carries sev3 removes sev3, not p3' (@($r.Calls) -contains "$edit --remove-label sev3") ($r.Calls -join ' | ')
     $r = Invoke-Edit 'tkEditItem 12 -RemoveTag sev2' -IssueLabels 'p2'
     Assert-True '-RemoveTag sev2 takes off a carried p2' (@($r.Calls) -contains "$edit --remove-label p2") ($r.Calls -join ' | ')
+    # The repository's visibility is read for a line before the edit; a read that fails is not the verb failing.
+    foreach ($row in @(@{ Call = 'tkEditItem 12 -Pin -WhatIf'; Want = 'WHATIF'; Labels = '' }, @{ Call = 'tkEditItem 12 -RemoveTag p3'; Want = 'Nothing to change'; Labels = 'bug' })) {
+        $r = Invoke-Edit "`$env:P20_TEST_REPO_READ_FAIL = '1'; $($row.Call)" -IssueLabels $row.Labels
+        Assert-True "$($row.Call) with the repository read refused: exit 0, no Error:" ($r.Text -match $row.Want -and $r.Text -match 'EXIT=0' -and $r.Text -notmatch 'Error:' -and $r.Text -notmatch 'exit code') $r.Text
+    }
     $r = Invoke-Edit 'tkEditItem 12 -RemoveTag p3' -IssueLabels 'bug'
     Assert-True '-RemoveTag of a priority the issue does not carry: gh is not asked to edit, it says nothing was changed, and it exits 0' (-not (@($r.Calls) -match '^gh issue edit') -and $r.Text -match 'EXIT=0' -and $r.Text -match 'Nothing to change: #12 carries no p3' -and $r.Text -notmatch 'Edited issue') $r.Text
     $r = Invoke-Edit 'tkEditItem 12 -RemoveTag p3' -IssueLabels 'sev3,p3'

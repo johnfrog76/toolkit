@@ -96,8 +96,6 @@ if ($Mode -eq "Status") {
         $key = [string]$Entry.slug
         if (-not $visibilityOf.ContainsKey($key)) {
             $visibilityOf[$key] = Get-P20SpaceVisibility -OrgUrl ([string]$Entry.org) -Projects $Entry.projects -NoAsk:([string]$Entry.status -ne 'active')
-            # A visibility read that failed is answered as unknown; its code is not this command's.
-            $global:LASTEXITCODE = 0
         }
         return $visibilityOf[$key]
     }

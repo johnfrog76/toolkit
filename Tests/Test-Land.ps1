@@ -128,6 +128,7 @@ function global:gh {
     }
     if (`$args[0] -eq 'issue' -and `$args[1] -eq 'comment' -and `$env:P20_TEST_COMMENT_FAIL) { `$global:LASTEXITCODE = 1; return 'HTTP 403: comments are locked' }
     if (`$args[0] -eq 'issue' -and `$args[1] -eq 'close') { New-Item -ItemType File -Force -Path (Join-Path '$state' "issue-`$(`$args[2])-closed") | Out-Null; return }
+    if (`$args[0] -eq 'api' -and "`$(`$args[1])" -like 'repos/*' -and `$env:P20_TEST_REPO_READ_FAIL) { `$global:LASTEXITCODE = 1; return 'gh: HTTP 502 reading the repository' }
     if (`$args[0] -eq 'api') { return '{"visibility":"private"}' }
 }
 function global:az {
@@ -652,6 +653,8 @@ try {
     # -- CloseItem on an issue already closed, its comment refused: a notice, not a failure --
     $r = Invoke-Land "`$env:P20_TEST_ISSUE_CLOSED = '1'; `$env:P20_TEST_COMMENT_FAIL = '1'; tkCloseItem 160 -Comment 'Landed.'"
     Assert-True 'CloseItem on a closed issue whose comment gh refuses: the notice, exit 0, no Error:' ($r.Text -match 'Failed to post comment' -and $r.Text -match 'EXIT=0' -and $r.Text -notmatch 'Error:' -and $r.Text -notmatch 'exit code') $r.Text
+    $r = Invoke-Land "`$env:P20_TEST_REPO_READ_FAIL = '1'; tkCloseItem 160 -Comment 'Done.' -WhatIf"
+    Assert-True 'CloseItem -WhatIf with the repository read refused: the dry run, exit 0, no Error:' ($r.Text -match 'WhatIf' -and $r.Text -match 'EXIT=0' -and $r.Text -notmatch 'Error:' -and $r.Text -notmatch 'exit code') $r.Text
     $bridgeQ = (Join-Path $pkgDir 'agent/ado/bridge.ps1') -replace "'", "''"
     $r = Invoke-Land "`$env:P20_TEST_ISSUE_CLOSED = '1'; `$env:P20_TEST_COMMENT_FAIL = '1'; `$ErrorActionPreference = 'Continue'; & '$bridgeQ' Close-P20WorkItem 160 -Comment 'Landed.'; 'B=' + `$LASTEXITCODE"
     Assert-True 'and through the bridge: exit 0, nothing raised' ($r.Text -match 'Failed to post comment' -and $r.Text -match 'B=0' -and $r.Text -notmatch 'exit code' -and $r.Text -notmatch '(?m)^Error: ') $r.Text

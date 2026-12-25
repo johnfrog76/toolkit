@@ -2131,6 +2131,17 @@ try {
     $gql = @(Get-GqlCalls $r)
     Assert-True '-Status fixed on a thread already resolved: said, and no mutation sent' ($r.Text -match 'EXIT=0' -and $r.Text -match 'Thread 2412345700 is already resolved' -and $gql.Count -eq 2) (Format-Calls $r)
 
+    # -- R3b. A status gh refuses is a warning on a reply that was posted: exit 0 --------------
+    # The card names the PR, so no git call follows and gh's code would be the verb's last word.
+    foreach ($gone in @(@{ File = 'graphql_unresolveReviewThread.json'; Why = 'the resolve mutation' }, @{ File = 'graphql_query_CUR1.json'; Why = 'the thread lookup' })) {
+        $held = [System.IO.File]::ReadAllText($wCard)
+        [System.IO.File]::WriteAllText($wCard, ($held -replace "(?<=\(Thread 2412345700\)[\s\S]*?Reply: [^\r]*\r\n)Posted: $todayStamp", 'Posted: '), $utf8NoBom)
+        Move-Item -LiteralPath (Join-Path $ghFx $gone.File) -Destination (Join-Path $ghRoot ($gone.File + '.away'))
+        $r = Invoke-GhVerb "${cfgPrefix}ReplyPR 12 2412345700 -Reply 'Again, done.' -Status active"
+        Move-Item -LiteralPath (Join-Path $ghRoot ($gone.File + '.away')) -Destination (Join-Path $ghFx $gone.File)
+        Assert-True "ReplyPR -Status with $($gone.Why) refused: the reply is posted, the warning, exit 0, no Error:" ($r.Text -match 'Warning: Reply posted, but' -and $r.Text -match 'EXIT=0' -and $r.Text -notmatch '(?m)^Error: ' -and $r.Text -notmatch 'exit code') $r.Text
+    }
+
     # -- R4. A conversation comment: a new comment, and never a resolve --------------
     $r = Invoke-GhVerb "${cfgPrefix}ReplyPR 12 3300000001 -Reply 'Thanks -- inline answers below.' -Status fixed"
     $paths = @(Get-GhCalls $r | ForEach-Object { @($_ | Where-Object { $_ -like 'repos/*' })[0] } | Where-Object { $_ })
