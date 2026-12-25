@@ -117,8 +117,11 @@ if ([System.Environment]::GetEnvironmentVariable([string](Get-P20Consts).env.tes
     # copy of the package (which has no git root of its own) is still stopped
     # from syncing a developer's checkout named as the hub.
     $hubIsCheckout = $hubTop -and (Test-Path -LiteralPath (Join-Path $hubTop 'Prompt20Toolkit/Prompt20Toolkit.psd1'))
-    if ($hubIsCheckout -or ($packageTop -and $hubTop -and ($packageTop -eq $hubTop))) {
-        Write-CliError -Message "Sync will not run on the Toolkit's own checkout during a test run: $promptsRoot." `
+    # An empty answer (git has no work tree here, as when the hub is a .git
+    # folder) is refused too: every legitimate test hub that reaches this point
+    # is the root of a work tree.
+    if (-not $hubTop -or $hubIsCheckout -or ($packageTop -and ($packageTop -eq $hubTop))) {
+        Write-CliError -Message "Sync will not run on the Toolkit's own checkout during a test run: '$promptsRoot'." `
             -Hint "Set PROMPTS_ROOT to a scratch hub before importing the module."
         exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
     }

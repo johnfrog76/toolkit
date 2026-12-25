@@ -1006,10 +1006,12 @@ Write-Host ""
 # ── Test 16: Under a test run, Sync will not act on the package's own checkout ─
 #
 # The runner hands every suite a scratch hub, and this is the net under it: with
-# the run marker set, a hub that is the package's git root is refused before any
-# git command, so a stray suite cannot commit a developer's pending work and
-# push it. A scratch hub that is not the package root still syncs, and without
-# the marker the guard does not fire. The "package" is a scratch repository that
+# the run marker set, a hub inside a Toolkit checkout (a git root with the module
+# manifest), the running package's own git root, or a folder with no work tree
+# (a .git folder) is refused before any git command, so a stray suite cannot
+# commit a developer's pending work and push it. A scratch hub, and a hub that
+# merely contains a checkout as a subfolder, still sync; without the marker the
+# guard does not fire. The "package" is a scratch repository that
 # holds its own copy of Scripts/, so the checkout under test is never touched.
 
 Write-Host "── The test-run guard: the package's own checkout ─────" -ForegroundColor Cyan
@@ -1060,7 +1062,7 @@ try {
     Assert-True "no marker: the guard does not fire" ($output -notmatch "own checkout during a test run")
     Assert-True "no marker: Sync commits as it always did" (@((Invoke-P20TestGit -C $pkg16 log --format=%s).Out) -contains 'auto-commit before sync')
 
-    # Today's shape: a scratch package copy that is NOT a git repository, and a hub
+    # The incident's shape: a scratch package copy that is NOT a git repository, and a hub
     # that is a fake checkout (a repository holding the module manifest), for the
     # root and for a subfolder of it. Both refuse, and nothing is committed.
     $pkgCopy16 = Join-Path $base16 'pkgcopy'
@@ -1087,6 +1089,14 @@ try {
         Assert-Equal "$($case.Name): nothing was committed" $fakeHead16 "$((Invoke-P20TestGit -C $fake16 rev-parse HEAD).Out)".Trim()
         Assert-True "$($case.Name): the pending file is still uncommitted" (@((Invoke-P20TestGit -C $fake16 status --porcelain).Out) -contains '?? pending.txt')
     }
+
+    # A hub that is the .git folder of a fake checkout: git has no work tree
+    # there, so the answer is empty and the hub is refused, nothing written.
+    $gitHub16 = Join-Path $fake16 '.git'
+    $output = Invoke-SyncRawChild -ScriptPath (Join-Path $pkgCopy16 'Scripts/Sync-Prompts.ps1') -Hub $gitHub16 -Marker $true
+    Assert-Contains "a hub that is a checkout's .git folder: Sync refuses" $output "Sync will not run on the Toolkit's own checkout during a test run"
+    Assert-Contains "and exits 2" $output 'SYNC-EXITCODE=2'
+    Assert-Equal "and nothing was committed" $fakeHead16 "$((Invoke-P20TestGit -C $fake16 rev-parse HEAD).Out)".Trim()
 
     # A hub that CONTAINS a checkout as a plain subfolder is not a checkout: its git
     # root is the hub, which has no manifest at its root, so it still syncs.

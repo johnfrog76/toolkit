@@ -157,8 +157,8 @@ function New-EnvSandbox {
 #   PSModulePath    limited to the scratch package, so a toolkit installed on
 #                   the machine cannot answer for {prefix}Env (Test-ExitCodes
 #                   makes the same point at length).
-#   PROMPTS_ROOT    the scratch hub. The runner exports the real repo root for
-#                   child suites and that override WINS over configured
+#   PROMPTS_ROOT    the scratch hub. The runner exports an empty scratch hub for
+#                   child suites, which this suite clears or overrides, and that override WINS over configured
 #                   promptsRoot, so leaving it alone would point this run at a
 #                   hub with no hub.json and the sprint row would read off for
 #                   the wrong reason.
