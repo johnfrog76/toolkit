@@ -71,7 +71,7 @@ function ConvertTo-P20SuggestDay {
         return $Value.ToUniversalTime().ToString('yyyy-MM-dd', $inv)
     }
     $text = ([string]$Value).Trim()
-    if ($text -match '^\d{4}-\d{2}-\d{2}') { return $text.Substring(0, 10) }
+    if ($text -match '^[0-9]{4}-[0-9]{2}-[0-9]{2}') { return $text.Substring(0, 10) }
     return ''
 }
 

@@ -131,9 +131,9 @@ def _parse_due_date(value: str | None) -> str | None:
     for separator in (" to ", " — ", " – ", " - "):
         if separator in value:
             end = value.split(separator)[-1].strip()
-            m = re.search(r"\d{4}-\d{2}-\d{2}", end)
+            m = re.search(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", end)
             return m.group(0) if m else None
-    m = re.search(r"\d{4}-\d{2}-\d{2}", value)
+    m = re.search(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", value)
     return m.group(0) if m else None
 
 
@@ -261,7 +261,7 @@ def space_training_hours() -> int | None:
 def _hours_of(raw: str | None) -> float:
     """Hours out of the training file's ``## Hours`` text -- ``8``, ``2.5``, ``8 hours``.
     Text with no number in it (TBA) is no hours."""
-    m = re.search(r"\d+(?:\.\d+)?", raw or "")
+    m = re.search(r"[0-9]+(?:\.[0-9]+)?", raw or "")
     return float(m.group(0)) if m else 0.0
 
 

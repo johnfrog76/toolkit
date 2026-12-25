@@ -430,7 +430,7 @@ if ((Resolve-P20Tracker -OrgUrl $org) -eq 'github') {
                 $para = @()
                 while ($j -lt $noteLines.Count) {
                     $t = $noteLines[$j].Trim()
-                    if (-not $t -or $t -match '^(#{1,6}([ \t]|$)|[-*+][ \t]|\d+[.)][ \t]|>|```|~~~|\||<)') { break }
+                    if (-not $t -or $t -match '^(#{1,6}([ \t]|$)|[-*+][ \t]|[0-9]+[.)][ \t]|>|```|~~~|\||<)') { break }
                     $para += $t
                     $j++
                 }
@@ -575,7 +575,7 @@ if ((Resolve-P20Tracker -OrgUrl $org) -eq 'github') {
         exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
     }
     $issueUrl = @($created | Where-Object { "$_" -match '^https://' }) | Select-Object -First 1
-    $newNumber = if ("$issueUrl" -match '/issues/(\d+)') { $Matches[1] } else { '' }
+    $newNumber = if ("$issueUrl" -match '/issues/([0-9]+)') { $Matches[1] } else { '' }
     Write-Host "[+] Created: issue #$newNumber -- $Title" -ForegroundColor Green
     Write-Host "    $issueUrl" -ForegroundColor Cyan
     if ($designPath -and $issueUrl) {
@@ -608,7 +608,7 @@ if ((Resolve-P20Tracker -OrgUrl $org) -eq 'github') {
             if ($idCall.Code -eq 0) {
                 try { $subId = [string]((@($idCall.Out) -join "`n") | ConvertFrom-Json).id } catch { $subId = '' }
             }
-            if ($subId -notmatch '^\d+$') {
+            if ($subId -notmatch '^[0-9]+$') {
                 $subId = ''
                 $subWhy = "GitHub did not give issue #$newNumber's id"
             }

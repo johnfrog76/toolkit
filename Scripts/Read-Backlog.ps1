@@ -78,7 +78,7 @@ function Get-P20CardCreated {
     # with; '' for none or a placeholder. agent/core/parsers.py card_created().
     param([AllowEmptyString()][AllowNull()][string]$Content)
     $value = (Get-P20CardLineValue -Content $Content -Stamp ([string](Get-P20Consts).stamps.created)).Value
-    $m = [regex]::Match($value, '^\d{4}-\d{2}-\d{2}')
+    $m = [regex]::Match($value, '^[0-9]{4}-[0-9]{2}-[0-9]{2}')
     if ($m.Success) { return $m.Value }
     return ''
 }
@@ -350,7 +350,7 @@ function Get-P20BacklogIssues {
             if ($v.Kind -ne [System.DateTimeKind]::Unspecified) { $v = $v.ToUniversalTime() }
             return $v.ToString('yyyy-MM-dd', [System.Globalization.CultureInfo]::InvariantCulture)
         }
-        $m = [regex]::Match([string]$v, '^\d{4}-\d{2}-\d{2}')
+        $m = [regex]::Match([string]$v, '^[0-9]{4}-[0-9]{2}-[0-9]{2}')
         if ($m.Success) { return $m.Value }
         return ''
     }

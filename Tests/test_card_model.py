@@ -395,6 +395,8 @@ class TheRouteServesTheModel(unittest.TestCase):
             ("lots", None),
             (True, None),
             (2.5, None),
+            ("1\u0662", None),
+            ("\uff15", None),
         ]
         for stored, served in table:
             limits = {} if stored is None else {"limits": {"inPlay": stored}}

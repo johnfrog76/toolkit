@@ -106,8 +106,10 @@ _OPEN_DECISION = "take / reject / modify"
 # the machine's culture -- US order, no zone. Both are served as one ISO string in
 # UTC, the writer's own shape; anything else is served as None, never guessed.
 # One table, Tests/fixtures/pr-comments/published-dates.json, holds all three halves.
-_PUBLISHED_ISO = re.compile(r"^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,9}))?(Z|[+-]\d{2}:\d{2})$")
-_PUBLISHED_US = re.compile(r"^(\d{1,2})/(\d{1,2})/(\d{4}) (\d{1,2}):(\d{2}):(\d{2})$")
+_PUBLISHED_ISO = re.compile(
+    r"^([0-9]{4})-([0-9]{2})-([0-9]{2})T([0-9]{2}):([0-9]{2}):([0-9]{2})(?:\.([0-9]{1,9}))?(Z|[+-][0-9]{2}:[0-9]{2})$"
+)
+_PUBLISHED_US = re.compile(r"^([0-9]{1,2})/([0-9]{1,2})/([0-9]{4}) ([0-9]{1,2}):([0-9]{2}):([0-9]{2})$")
 
 
 def published_iso(value: str | None) -> str | None:
@@ -146,7 +148,7 @@ def _parse_pr_comments(content: str) -> tuple[int, int, list[dict]]:
     round_num = 1
     # The heading is the contract (consts.json); the round and PR-id suffix
     # after it are this half's own reading of the CLI's section.
-    header = re.escape(token_pr_review_heading()) + r"(?:\s*--\s*Round\s*(\d{1,9}))?\s*\(PR\s*(\d{1,18})\)"
+    header = re.escape(token_pr_review_heading()) + r"(?:\s*--\s*Round\s*([0-9]{1,9}))?\s*\(PR\s*([0-9]{1,18})\)"
     for m in re.finditer(header, content):
         pr_id = int(m.group(2))
         if m.group(1):
@@ -156,11 +158,11 @@ def _parse_pr_comments(content: str) -> tuple[int, int, list[dict]]:
         return 0, 1, []
 
     # Split on each ### Comment header
-    blocks = re.split(r"(?=### Comment \d+ \(Thread \d+\))", content)
+    blocks = re.split(r"(?=### Comment [0-9]+ \(Thread [0-9]+\))", content)
     comments: list[dict] = []
 
     for block in blocks:
-        header_m = re.match(r"### Comment (\d{1,18}) \(Thread (\d{1,18})\)", block)
+        header_m = re.match(r"### Comment ([0-9]{1,18}) \(Thread ([0-9]{1,18})\)", block)
         if not header_m:
             continue
 
@@ -173,7 +175,7 @@ def _parse_pr_comments(content: str) -> tuple[int, int, list[dict]]:
         if lm:
             file_path = lm.group(1)
             try:
-                line = int(re.sub(r"\D.*", "", lm.group(2)))
+                line = int(re.sub(r"[^0-9].*", "", lm.group(2)))
             except ValueError:
                 line = None
 

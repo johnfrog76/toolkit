@@ -713,6 +713,8 @@ $inPlayTable = @(
     @{ N = 'zero is no limit';     Count = 7; Limit = 0;      Line = '';                Past = $false },
     @{ N = 'negative is no limit'; Count = 7; Limit = -3;     Line = '';                Past = $false },
     @{ N = 'not a number';         Count = 7; Limit = 'lots'; Line = '';                Past = $false },
+    @{ N = 'Arabic-Indic digit is no number'; Count = 7; Limit = ('1' + [string][char]0x0662); Line = ''; Past = $false },
+    @{ N = 'full-width digit is no number';   Count = 7; Limit = [string][char]0xFF15;        Line = ''; Past = $false },
     @{ N = 'under';                Count = 4; Limit = 5;      Line = 'in play: 4';      Past = $false },
     @{ N = 'at';                   Count = 5; Limit = 5;      Line = 'in play: 5';      Past = $false },
     @{ N = 'past';                 Count = 7; Limit = 5;      Line = 'in play: 7 of 5'; Past = $true },

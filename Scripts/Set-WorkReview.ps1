@@ -88,7 +88,7 @@ if ($name.StartsWith("$archiveName/")) {
     $name = $name.Substring($archiveName.Length + 1)
 }
 $parts = @($name.Trim('/') -split '/')
-$rangeOk = ($parts.Count -eq 2) -and ($parts[1] -match '^\d{4}-\d{2}-\d{2}_\d{4}-\d{2}-\d{2}$')
+$rangeOk = ($parts.Count -eq 2) -and ($parts[1] -match '^[0-9]{4}-[0-9]{2}-[0-9]{2}_[0-9]{4}-[0-9]{2}-[0-9]{2}$')
 $slugs = @()
 if ($parts.Count -ge 1) { $slugs = @($parts[0] -split '\+' | Where-Object { $_ }) }
 $slugsOk = ($slugs.Count -gt 0) -and (@($slugs | Where-Object { $_ -notmatch '^[A-Za-z0-9][A-Za-z0-9._-]*$' }).Count -eq 0)
@@ -156,7 +156,7 @@ function Find-P20ReviewFolder {
         Write-Warning "$Base is a link; a review's folder is read in place, not through a link."
         return @()
     }
-    return @(Get-ChildItem -LiteralPath $Base -Directory | Where-Object { $_.Name -match '^\d{4}$' -and -not (Test-P20IsLink $_.FullName) } | ForEach-Object {
+    return @(Get-ChildItem -LiteralPath $Base -Directory | Where-Object { $_.Name -match '^[0-9]{4}$' -and -not (Test-P20IsLink $_.FullName) } | ForEach-Object {
             $candidate = Join-Path $_.FullName $range
             $file = Join-Path $candidate $reviewFile
             if ((Test-Path -LiteralPath $candidate -PathType Container) -and (Test-P20IsLink $candidate)) {

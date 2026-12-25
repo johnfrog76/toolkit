@@ -42,7 +42,7 @@ function Get-P20CardThreadBlocks {
         [Parameter(Mandatory = $true)][long]$ThreadId
     )
     $postedToken = [regex]::Escape((Get-P20Consts).tokens.posted)
-    $heading = '^###\s+Comment\s+(\d+)\s+\(Thread\s+' + [regex]::Escape([string]$ThreadId) + '\)\s*$'
+    $heading = '^###\s+Comment\s+([0-9]+)\s+\(Thread\s+' + [regex]::Escape([string]$ThreadId) + '\)\s*$'
     $found = @()
     for ($i = 0; $i -lt $Lines.Count; $i++) {
         if ($Lines[$i] -notmatch $heading) { continue }
@@ -118,7 +118,7 @@ function Test-P20CardComment {
     $text = [System.IO.File]::ReadAllText($Path) -replace "`r`n", "`n"
     $all = @($text -split "`n")
     for ($i = 0; $i -lt $all.Count; $i++) {
-        if ($all[$i] -match '^###\s+Comment\s+(\d+)\s+\(Thread\s+(\d+)\)\s*$' -and [int]$Matches[1] -eq $Comment) {
+        if ($all[$i] -match '^###\s+Comment\s+([0-9]+)\s+\(Thread\s+([0-9]+)\)\s*$' -and [int]$Matches[1] -eq $Comment) {
             $thread = $Matches[2]
             if ([long]$thread -ne $ThreadId) { return [pscustomobject]@{ Result = 'otherThread'; Thread = $thread; HasReply = $false } }
             $has = $false

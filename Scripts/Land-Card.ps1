@@ -156,7 +156,7 @@ $cardFile = $found[0].FullName
 $leaf = $found[0].Name
 $archived = ((Split-Path (Split-Path $cardFile -Parent) -Leaf) -eq [string]$c.folders.archive)
 $original = [System.IO.File]::ReadAllText($cardFile)
-$cardId = Get-P20CardId -Name ($leaf -replace '-r\d+(?=\.prompt\.md$)', '') -Pattern (Get-P20CardIdPattern -WorkItemTypes $types)
+$cardId = Get-P20CardId -Name ($leaf -replace '-r[0-9]+(?=\.prompt\.md$)', '') -Pattern (Get-P20CardIdPattern -WorkItemTypes $types)
 
 # -- Which pull request --------------------------------------------------------
 #
@@ -171,8 +171,8 @@ $prHost = ''
 $ghRepo = ''
 $adoOrg = ''
 $prNumber = $Pr
-$ghPr = [regex]::Match($prUrl, '(?i)^https://github\.com/([^/\s]+)/([^/\s]+)/pull/(\d+)')
-$adoPr = [regex]::Match($prUrl, '(?i)/pullrequest/(\d+)')
+$ghPr = [regex]::Match($prUrl, '(?i)^https://github\.com/([^/\s]+)/([^/\s]+)/pull/([0-9]+)')
+$adoPr = [regex]::Match($prUrl, '(?i)/pullrequest/([0-9]+)')
 if ($ghPr.Success) {
     $prHost = 'github'
     $ghRepo = "$($ghPr.Groups[1].Value)/$($ghPr.Groups[2].Value)"
@@ -340,8 +340,8 @@ if ($link.Success) {
     # The number is only this Space's if the link is: on GitHub, one of the
     # Space's repositories, not only its owner.
     if (Test-P20UrlOnTracker -Url $linkUrl -OrgUrl $cfg.Org -Projects $cfg.Projects -Kind issue) {
-        $linkNum = [regex]::Match($linkUrl, '/edit/(\d+)')
-        if (-not $linkNum.Success) { $linkNum = [regex]::Match($linkUrl, '/(\d+)/?$') }
+        $linkNum = [regex]::Match($linkUrl, '/edit/([0-9]+)')
+        if (-not $linkNum.Success) { $linkNum = [regex]::Match($linkUrl, '/([0-9]+)/?$') }
         if ($linkNum.Success -and (Test-P20IsWorkItemId $linkNum.Groups[1].Value)) { $issueId = [long]$linkNum.Groups[1].Value }
     }
 }

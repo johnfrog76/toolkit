@@ -515,7 +515,7 @@ if ($promptContent -match '(?m)^\s*\*{0,2}ADO Link:\*{0,2}\s*(https://\S+)') {
     $adoUrl = $Matches[1]
     # A number the id rule does not accept (past the 64-bit range) is no work item:
     # it falls through to the card's own id, as a link with no number does.
-    if (($adoUrl -match '/edit/(\d+)' -or $adoUrl -match '/(\d+)/?$') -and (Test-P20IsWorkItemId $Matches[1])) {
+    if (($adoUrl -match '/edit/([0-9]+)' -or $adoUrl -match '/([0-9]+)/?$') -and (Test-P20IsWorkItemId $Matches[1])) {
         $workItemId = [long]$Matches[1]
     }
 }
@@ -664,7 +664,7 @@ if ($trackerKind -eq 'github') {
         exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
     }
     $prUrl = ($createOut | Where-Object { $_ -match '^https://github\.com/' } | Select-Object -Last 1).Trim()
-    $prId = if ($prUrl -match '/pull/(\d+)') { [int]$Matches[1] } else { 0 }
+    $prId = if ($prUrl -match '/pull/([0-9]+)') { [int]$Matches[1] } else { 0 }
     Write-Host "[+] PR #$prId created" -ForegroundColor Green
     if ($Draft) { Write-Host "    (draft)" -ForegroundColor DarkGray }
 

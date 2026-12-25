@@ -53,7 +53,7 @@ function Get-P20BurnCacheHours {
     $raw = ([string]$Value).Trim()
     if (-not $raw) { return @{ Ok = $true; Hours = 4; Reason = '' } }
     $n = 0
-    if ($raw -notmatch '^\d+$' -or -not [int]::TryParse($raw, [ref]$n) -or $n -lt 1 -or $n -gt 168) {
+    if ($raw -notmatch '^[0-9]+$' -or -not [int]::TryParse($raw, [ref]$n) -or $n -lt 1 -or $n -gt 168) {
         return @{ Ok = $false; Hours = 0; Reason = "burn.cacheHours is a whole number of hours from 1 to 168 -- got '$raw'." }
     }
     return @{ Ok = $true; Hours = $n; Reason = '' }
@@ -112,7 +112,7 @@ function ConvertFrom-P20BurnReading {
         if ($values.Contains($key)) { return @{ Ok = $false; Values = $null; Reason = "$key is typed twice: one percent per bucket." } }
         $n = 0
         $num = $m.Groups[2].Value.TrimEnd('%')
-        if ($num -notmatch '^\d{1,3}$' -or -not [int]::TryParse($num, [ref]$n) -or $n -gt 100) {
+        if ($num -notmatch '^[0-9]{1,3}$' -or -not [int]::TryParse($num, [ref]$n) -or $n -gt 100) {
             return @{ Ok = $false; Values = $null; Reason = "$key=$($m.Groups[2].Value) is not a reading: a whole percent from 0 to 100, as Claude's usage page shows it." }
         }
         $values[$key] = $n
@@ -149,7 +149,7 @@ function ConvertTo-P20BurnEntries {
         $b = [ordered]@{}
         foreach ($p in $e.buckets.PSObject.Properties) {
             $n = 0
-            if ([string]$p.Value -match '^\d{1,3}$' -and [int]::TryParse([string]$p.Value, [ref]$n) -and $n -le 100) { $b[$p.Name] = $n }
+            if ([string]$p.Value -match '^[0-9]{1,3}$' -and [int]::TryParse([string]$p.Value, [ref]$n) -and $n -le 100) { $b[$p.Name] = $n }
         }
         if ($b.Count -eq 0) { $bad++; continue }
         $who = $Machine

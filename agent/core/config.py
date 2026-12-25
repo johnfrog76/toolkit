@@ -1270,10 +1270,10 @@ def in_play_limit(cfg: dict | None = None) -> int | None:
     raw = ((cfg if cfg is not None else load_config()).get("limits") or {}).get("inPlay")
     if isinstance(raw, bool):
         return None
-    try:
-        n = int(str(raw).strip())
-    except (TypeError, ValueError):
+    text = str(raw)
+    if not re.fullmatch(r"\s*[+-]?[0-9]+\s*", text):
         return None
+    n = int(text.strip())
     return n if n >= 1 else None
 
 

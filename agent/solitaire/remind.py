@@ -51,7 +51,7 @@ from .standup import api
 # English day names, Monday first, for -Days Monday,Wednesday. The short names
 # are the contract's (consts.json rituals.weekdays); these are only accepted.
 _FULL_NAMES = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
-_TIME = re.compile(r"^(\d{1,2}):(\d{2})$")
+_TIME = re.compile(r"^([0-9]{1,2}):([0-9]{2})$")
 _CADENCE = re.compile(r"^(\S+)\s+(\S+)$")
 _STAMP = "%Y-%m-%dT%H:%M"
 

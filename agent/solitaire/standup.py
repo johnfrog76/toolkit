@@ -493,7 +493,7 @@ def previous_working_day_start(as_of: datetime) -> datetime:
     return datetime.combine(day, time(0, 0), tzinfo=as_of.tzinfo)
 
 
-_DAY = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+_DAY = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$")
 
 
 def since_refusal(as_of: datetime, since: str) -> str:
@@ -1038,7 +1038,7 @@ def card_title(content: str, file: str, cid: str | None) -> str:
 
 def _stamp_day(content: str, stamp: str) -> str | None:
     """The yyyy-MM-dd a footer stamp (``**Started:**``, ``**Created:**``) carries; None without one."""
-    m = re.search(r"(?m)^" + re.escape(stamp) + r"\s*(\d{4}-\d{2}-\d{2})", content or "")
+    m = re.search(r"(?m)^" + re.escape(stamp) + r"\s*([0-9]{4}-[0-9]{2}-[0-9]{2})", content or "")
     return m.group(1) if m else None
 
 
@@ -1963,7 +1963,7 @@ def _number_words_regex() -> re.Pattern:
 
 def _number_value(token: str) -> int | None:
     """A word as a number: digits, or a numberWords word (ignoring case); else None."""
-    if re.fullmatch(r"\d+", token):
+    if re.fullmatch(r"[0-9]+", token):
         return int(token)
     low = token.lower()
     words = [w.lower() for w in rituals_number_words()]
@@ -1993,7 +1993,7 @@ def dress_guard(facts: dict, sentence: str) -> str:
         if m.group(0) not in refs:
             return "ref-added"
     for r in refs:
-        pattern = (re.escape(r) + r"(?!\d)") if r.startswith("#") else (r"(?<![\w#])" + re.escape(r) + r"(?!\w)")
+        pattern = (re.escape(r) + r"(?![0-9])") if r.startswith("#") else (r"(?<![\w#])" + re.escape(r) + r"(?!\w)")
         if not re.search(pattern, s):
             return "ref-dropped"
     name = str(facts.get("name") or "")
@@ -2003,7 +2003,7 @@ def dress_guard(facts: dict, sentence: str) -> str:
     allowed = {count, *kinds.values()}
     for r in refs:
         digits = r.lstrip("#")
-        if digits.isdigit():
+        if digits.isascii() and digits.isdigit():
             allowed.add(int(digits))
     for text in [name, str(facts.get("worker") or ""), *titles.values()]:
         allowed.update(_numbers(text))
@@ -2561,7 +2561,7 @@ def _space_entry(cfg: dict, space: str) -> dict:
 
 def _issue_repo(issue: dict, repos: list[str]) -> str:
     """The repo an issue row came from, by its url; the first repo when the url does not say."""
-    m = re.match(r"^https://github\.com/([^/]+/[^/]+)/issues/\d+", str(issue.get("url") or ""))
+    m = re.match(r"^https://github\.com/([^/]+/[^/]+)/issues/[0-9]+", str(issue.get("url") or ""))
     found = m.group(1) if m else ""
     return next((r for r in repos if r.lower() == found.lower()), repos[0] if repos else "")
 

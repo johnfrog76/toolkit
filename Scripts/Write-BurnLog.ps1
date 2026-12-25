@@ -328,7 +328,7 @@ $day = $today
 if ($PSBoundParameters.ContainsKey('Date')) {
     $typed = ([string]$Date).Trim()
     $parsed = [DateTime]::MinValue
-    if ($typed -notmatch '^\d{4}-\d{2}-\d{2}$' -or
+    if ($typed -notmatch '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' -or
         -not [DateTime]::TryParseExact($typed, 'yyyy-MM-dd', $inv, [System.Globalization.DateTimeStyles]::None, [ref]$parsed)) {
         Write-CliError -Message "'$typed' is not a day: -Date takes yyyy-mm-dd." -Hint "${prefix}Burn -Log -Date $($today.ToString('yyyy-MM-dd', $inv))"
         exit 2  # stated refusal

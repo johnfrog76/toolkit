@@ -258,7 +258,7 @@ try {
         foreach ($logLine in $gitLog.Out) {
             $logLine = "$logLine".Trim()
             if (-not $logLine) { continue }
-            if ($logLine -match '^@@(\d+)$') { $logDay = ConvertTo-P20LocalDay $Matches[1]; continue }
+            if ($logLine -match '^@@([0-9]+)$') { $logDay = ConvertTo-P20LocalDay $Matches[1]; continue }
             $logLine = & $unquoteGitPath $logLine
             # A file directly in current/ only, and its FIRST naming is its last change.
             if ($logDay -and $logLine -notmatch '/' -and -not $cardDays.ContainsKey($logLine)) {

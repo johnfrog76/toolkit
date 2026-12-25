@@ -92,7 +92,7 @@ function Get-P20CardSquashHashes {
     # its hash is this bullet's own words.
     $found = @()
     $bulletRx = [string](Get-P20Consts).regex.commitBullet
-    $after = '^\s+#\d+\s+' + [regex]::Escape((Get-P20SquashPhrase)) + '\s+\S'
+    $after = '^\s+#[0-9]+\s+' + [regex]::Escape((Get-P20SquashPhrase)) + '\s+\S'
     foreach ($line in ("$Content" -replace "`r`n", "`n") -split "`n") {
         $m = [regex]::Match($line, $bulletRx)
         if (-not $m.Success) { continue }
