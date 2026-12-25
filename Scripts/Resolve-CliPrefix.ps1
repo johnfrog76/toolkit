@@ -32,11 +32,12 @@
 # The shipped default, in ONE place. It matches config.default.json's
 # `commandPrefix`, and it is what a reader gets when that file cannot be read
 # at all -- a broken checkout, not a reason to answer with another product's
-# namespace.
-$script:P20DefaultCommandPrefix = 'tk'
-
+# namespace. It is a literal in a function body, not a script variable: a
+# function reached from a script the module launched reads a `$script:` name in
+# that script's scope and gets nothing (AGENTS.md, "A `function global:` in
+# utilities.psm1 cannot read module state through a `$script:` name").
 function Get-P20DefaultPrefix {
-    return $script:P20DefaultCommandPrefix
+    return 'tk'
 }
 
 function Test-P20CommandName {
@@ -116,7 +117,7 @@ function Resolve-P20ConfigPrefix {
     #>
     param([Parameter(Mandatory = $true)][string]$PackageRoot)
 
-    $prefix = $script:P20DefaultCommandPrefix
+    $prefix = Get-P20DefaultPrefix
     foreach ($name in @('config.default.json', 'config.local.json')) {
         $path = Join-Path $PackageRoot $name
         if (-not (Test-Path -LiteralPath $path)) { continue }
