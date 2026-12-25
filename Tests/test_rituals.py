@@ -872,6 +872,11 @@ class TheJoinedTable(unittest.TestCase):
         self.assertEqual(standup.window_start(at, "2026-09-29").isoformat(), "2026-09-29T00:00:00-04:00")
         self.assertEqual(standup.window_start(at, ""), standup.previous_working_day_start(at))
 
+    def test_a_window_that_is_not_a_day_is_refused_in_the_contract_sentence(self):
+        at = datetime.fromisoformat(JOINED_TABLE["asOf"])
+        self.assertEqual(standup.since_refusal(at, "yesterday"), "since 'yesterday' is not a day: yyyy-MM-dd.")
+        self.assertEqual(standup.since_refusal(at, "2026-02-30"), "since '2026-02-30' is not a day: yyyy-MM-dd.")
+
     def test_a_card_hash_is_counted_by_its_first_seven_characters(self):
         self.assertEqual(
             standup.card_hashes({"commits": ["A1B2C3D", "a1b2c3d4e5f6", "b2c3d4e", ""]}), ["a1b2c3d", "b2c3d4e"]
