@@ -237,8 +237,8 @@ try {
         $notUpdated += [pscustomobject]@{ Path = $manifestPath; Sentence = $_.Exception.Message }
         # The writer's "there is still no file" case: never stage and push a deleted hub.json.
         if (-not (Test-Path -LiteralPath $manifestPath)) {
-            Write-CliError -Message "$($_.Exception.Message) Sync stopped before staging or pushing, so the hub.json deletion was not published." `
-                -Hint (Get-P20WriteRefusalHint)
+            Write-CliError -Message "$($_.Exception.Message) Sync stopped before committing or pushing, so your other machines still have hub.json." `
+                -Hint "Run git checkout -- hub.json in the hub, then run Sync again."
             exit 2  # stated refusal
         }
     }

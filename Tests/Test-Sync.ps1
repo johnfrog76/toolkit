@@ -1125,6 +1125,8 @@ try {
     Assert-Contains "file gone: the writer's sentence" $output17b 'there is still no file.'
     Assert-True "file gone: nothing was pushed" (@((Get-RemoteSubjects $rs17.Remote)).Count -eq $before17)
     Assert-True "file gone: no push line" ($output17b -notmatch 'main -> main')
+    Assert-Contains "file gone: the words" $output17b 'Sync stopped before committing or pushing, so your other machines still have hub.json.'
+    Assert-Contains "file gone: the hint" $output17b 'Hint:  Run git checkout -- hub.json in the hub, then run Sync again.'
 }
 catch {
     Assert-True "the cases ran to the end without a terminating error -- $($_.Exception.Message)" $false
