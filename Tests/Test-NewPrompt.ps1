@@ -1204,6 +1204,7 @@ function global:az {
     Add-Content -LiteralPath '$($trackerCalls -replace "'", "''")' -Value ("az " + (`$args -join ' '))
     `$global:LASTEXITCODE = 0
     if (`$args[0] -eq 'account' -and `$args[1] -eq 'get-access-token') { return 'stub-token' }
+    if (`$args[0] -eq 'boards' -and `$args[2] -eq 'update' -and `$env:P20_TEST_AZ_UPDATE_FAIL) { `$global:LASTEXITCODE = 1; return 'ERROR: the work item could not be updated' }
     if (`$args[0] -eq 'boards' -and `$args[2] -eq 'show') { return '$itemJson' }
 }
 function global:Invoke-RestMethod {
@@ -1239,6 +1240,10 @@ Import-Module '$($trackerPkg -replace "'", "''")/utilities.psm1' -Force -Disable
         Assert-True "$($row.Name): and the card is byte for byte what it was" ([System.Linq.Enumerable]::SequenceEqual($held, [System.IO.File]::ReadAllBytes($made[0].FullName)))
         Assert-True "$($row.Name): and nothing changed on the tracker" (@($again.Calls | Where-Object { $_ -match $row.Write }).Count -eq 0) ($again.Calls -join ' | ')
     }
+
+    # An assignment the tracker refuses only warns: the card is written and the verb succeeded.
+    $warned = & $runTracker 'board' "`$env:P20_TEST_AZ_UPDATE_FAIL = '1'; tkNewPrompt 3030"
+    Assert-True 'Azure DevOps: NewPrompt <id> with the assignment refused: the warning, the card, exit 0, no Error:' ($warned.Text -match 'Could not assign work item' -and $warned.Text -match 'Created prompt file' -and $warned.Text -match 'EXIT=0' -and $warned.Text -notmatch '(?m)^Error: ' -and $warned.Text -notmatch 'exit code') $warned.Text
 }
 catch {
     Assert-True 'the tracker cases ran to the end without a terminating error' $false $_.Exception.Message
