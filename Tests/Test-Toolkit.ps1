@@ -200,6 +200,17 @@ $previousAgentCache = [System.Environment]::GetEnvironmentVariable($agentCacheEn
 $scratchAgentCache = Join-Path ([System.IO.Path]::GetTempPath()) "p20-test-cache-$([guid]::NewGuid())"
 [System.Environment]::SetEnvironmentVariable($agentCacheEnv, $scratchAgentCache)
 
+# PowerShell keeps a startup profile cache under XDG_CACHE_HOME (a folder of the
+# user's cache, shared by every pwsh -NonInteractive on the machine). Two runs
+# whose children start at once race on it, and a child then dies inside the
+# runtime (exit 134 or 139). The run gives its children a cache folder of its
+# own, removed and restored in the finally; on Windows the variable is unused.
+$cacheHomeEnv = 'XDG_CACHE_HOME'
+$previousCacheHome = [System.Environment]::GetEnvironmentVariable($cacheHomeEnv)
+$scratchCacheHome = Join-Path ([System.IO.Path]::GetTempPath()) "p20-test-xdg-$([guid]::NewGuid())"
+New-Item -ItemType Directory -Path $scratchCacheHome -Force | Out-Null
+[System.Environment]::SetEnvironmentVariable($cacheHomeEnv, $scratchCacheHome)
+
 # The bridge's quiet marker. The web UI's Test Health card runs this verb through
 # POST /api/cmd/Test, and the bridge sets TOOLKIT_QUIET_STARTUP=1 for that child
 # to mark it non-interactive -- which this runner and every pwsh a suite starts
@@ -570,6 +581,8 @@ finally {
     if ($null -eq $previousMarker) { [System.Environment]::SetEnvironmentVariable($runMarker, $null) }
     else { [System.Environment]::SetEnvironmentVariable($runMarker, $previousMarker) }
     [System.Environment]::SetEnvironmentVariable($agentCacheEnv, $previousAgentCache)
+    [System.Environment]::SetEnvironmentVariable($cacheHomeEnv, $previousCacheHome)
+    Remove-Item -LiteralPath $scratchCacheHome -Recurse -Force -ErrorAction SilentlyContinue
     [System.Environment]::SetEnvironmentVariable($historyEnv, $previousHistoryDir)
     Remove-Item -LiteralPath $scratchHistoryDir -Recurse -Force -ErrorAction SilentlyContinue
     Remove-Item -Path $scratchAgentCache -Recurse -Force -ErrorAction SilentlyContinue

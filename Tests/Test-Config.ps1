@@ -132,6 +132,19 @@ function New-ConfigSandbox {
     return @{ Root = $root; Pkg = $pkg; Hub = $hub; Script = (Join-Path $pkg 'Scripts/Set-ToolkitConfig.ps1') }
 }
 
+function Invoke-ConfigChild {
+    <#
+      Every child pwsh this suite starts, through the shared helper: the host this
+      suite runs in, the output and the exit code back, and a child that died
+      inside the .NET runtime reported as a CRASH and failed by name rather than
+      read as a wrong exit code.
+    #>
+    param([string]$Command, [string]$File, [string[]]$Arguments = @(), [switch]$NonInteractive)
+    $r = Invoke-P20TestChild @PSBoundParameters
+    if ($r.Crashed) { Assert-True "a child pwsh did not crash inside the runtime (exit $($r.ExitCode))" $false $r.CrashMessage }
+    return $r
+}
+
 function Invoke-Config {
     <#
       Run the verb in a fresh child pwsh, exactly as a user would, and hand back
@@ -155,9 +168,8 @@ function Invoke-Config {
             if ($_ -like '-*' -and $_ -notmatch '[=\s]') { $_ } else { "'" + ($_ -replace "'", "''") + "'" }
         }) -join ' '
     $command = "& '" + ($Box.Script -replace "'", "''") + "' $quoted; exit `$LASTEXITCODE"
-    $encoded = [Convert]::ToBase64String([System.Text.Encoding]::Unicode.GetBytes($command))
-    $out = & pwsh -NoProfile -NonInteractive -EncodedCommand $encoded 2>&1 | Out-String
-    return @{ Output = $out; ExitCode = $LASTEXITCODE }
+    $r = Invoke-ConfigChild -Command $command -NonInteractive
+    return @{ Output = $r.Output; ExitCode = $r.ExitCode }
 }
 
 function Get-LocalConfigText {
@@ -267,7 +279,7 @@ try {
     Assert-Equal 'and carries the value that was written' 'someone@example.com' $emailRow2[0].value
 
     # The environment override is a source of its own.
-    $envList = & pwsh -NoProfile -Command "`$env:PROMPTS_ROOT = '$($box.Hub)'; & '$($box.Script)' -List -AsJson" 2>&1 | Out-String
+    $envList = (Invoke-ConfigChild -Command "`$env:PROMPTS_ROOT = '$($box.Hub)'; & '$($box.Script)' -List -AsJson").Output
     $envParsed = $envList | ConvertFrom-Json
     $rootRow = @($envParsed.settings | Where-Object { $_.key -eq 'promptsRoot' })
     Assert-Equal 'PROMPTS_ROOT is reported as its own source' 'env' $rootRow[0].source
@@ -447,7 +459,7 @@ try {
         $writeLocal = { [System.IO.File]::WriteAllText((Join-Path $nameBox 'config.local.json'), ($local | ConvertTo-Json -Depth 6)) }
         & $writeLocal
         $probe = "`$env:PSModulePath = '$nameBox'; `$env:TOOLKIT_QUIET_STARTUP = '1'; " + $noTracker + "Import-Module '$nameBox/Prompt20Toolkit/Prompt20Toolkit.psd1' -Force"
-        $out = (& pwsh -NoProfile -Command "$probe; tkGood | Out-Null; (Get-Location).Path" 2>&1 3>&1 | Out-String)
+        $out = ((Invoke-ConfigChild -Command "$probe; tkGood | Out-Null; (Get-Location).Path").Output)
         Assert-True 'a hostile alias key in the file runs nothing' (-not (Test-Path -LiteralPath $marker)) $out
         Assert-Contains 'and is skipped, by name' $out 'is not a command name'
         Assert-Contains 'and a good shortcut beside it still goes where it says, quote and all' $out "it's here"
@@ -455,11 +467,11 @@ try {
         $local.Remove('aliases')
         $local.commandPrefix = "x;New-Item -Path '$marker'"
         & $writeLocal
-        $out = (& pwsh -NoProfile -Command "$probe; (Get-Command tkStatus -ErrorAction SilentlyContinue).Name" 2>&1 3>&1 | Out-String)
+        $out = ((Invoke-ConfigChild -Command "$probe; (Get-Command tkStatus -ErrorAction SilentlyContinue).Name").Output)
         Assert-True 'a hostile prefix in the file runs nothing' (-not (Test-Path -LiteralPath $marker)) $out
         Assert-Contains 'and is named in a warning' $out 'commandPrefix in'
         Assert-Contains 'and the shipped prefix answers' $out 'tkStatus'
-        $resolved = (& pwsh -NoProfile -Command ". '$nameBox/Scripts/Resolve-CliPrefix.ps1'; Resolve-P20ConfigPrefix -PackageRoot '$nameBox' 3>`$null" 2>$null | Out-String).Trim()
+        $resolved = (Invoke-ConfigChild -Command ". '$nameBox/Scripts/Resolve-CliPrefix.ps1'; Resolve-P20ConfigPrefix -PackageRoot '$nameBox' 3>`$null").Output.Trim()
         Assert-Equal 'and the script-side reader falls back the same way' 'tk' $resolved
 
         # What Config accepts has to register: a new shell with no verbs has no
@@ -468,7 +480,7 @@ try {
         $local.commandPrefix = 'ab2'
         & $writeLocal
         $typedVerbs = "$probe; ab2Config -Help | Out-Null; 'config=' + `$?; ab2Menu | Out-Null; 'menu=' + `$?; (Get-Command ab2Status).Name; (Get-Command tkStatus -ErrorAction SilentlyContinue).Name"
-        $out = (& pwsh -NoProfile -Command $typedVerbs 2>&1 3>&1 | Out-String)
+        $out = ((Invoke-ConfigChild -Command $typedVerbs).Output)
         Assert-True "a prefix of 'ab2' registers with nothing refused" ($out -notmatch 'Cannot validate|not recognized|not a command prefix') $out
         Assert-Contains 'and ab2Config runs in a new shell' $out 'config=True'
         Assert-Contains 'and ab2Menu' $out 'menu=True'
@@ -480,7 +492,7 @@ try {
         foreach ($prefix in @('my-tk2', 'a_b')) {
             $local.commandPrefix = $prefix
             & $writeLocal
-            $out = (& pwsh -NoProfile -Command "$probe; tkConfig -Help | Out-Null; 'config=' + `$?; (Get-Command tkStatus).Name; (Get-Command ${prefix}Status -ErrorAction SilentlyContinue).Name" 2>&1 3>&1 | Out-String)
+            $out = ((Invoke-ConfigChild -Command "$probe; tkConfig -Help | Out-Null; 'config=' + `$?; (Get-Command tkStatus).Name; (Get-Command ${prefix}Status -ErrorAction SilentlyContinue).Name").Output)
             Assert-Contains "a prefix of '$prefix' in the file is named in a warning" $out 'is not a command prefix'
             Assert-Contains 'and the shipped prefix answers, Config included' $out 'config=True'
             Assert-Contains 'and Status is there' $out 'tkStatus'
@@ -489,7 +501,7 @@ try {
         $local.commandPrefix = 'tk'
         & $writeLocal
         foreach ($bad in @('x;y', 'my-tk')) {
-            $refused = (& pwsh -NoProfile -Command "$probe; try { Register-PromptAlias -Prefix '$bad' -Commands Status; 'took it' } catch { `$_.Exception.Message }" 2>&1 3>&1 | Out-String)
+            $refused = ((Invoke-ConfigChild -Command "$probe; try { Register-PromptAlias -Prefix '$bad' -Commands Status; 'took it' } catch { `$_.Exception.Message }").Output)
             Assert-Contains "and Register-PromptAlias reads the same rule: '$bad'" $refused 'is not a command prefix'
         }
     }
@@ -718,7 +730,7 @@ try {
     # typed in a shell, where PowerShell splits the comma into an array. (Through
     # -File the same text arrives as ONE element; a batch there is the JSON form.)
     $typed = "& '$($box.Script)' -Set email=two@example.com,features.communication=true"
-    $pairsOut = & pwsh -NoProfile -Command $typed 2>&1 | Out-String
+    $pairsOut = (Invoke-ConfigChild -Command $typed).Output
     $pairs = @{ Output = $pairsOut; ExitCode = $LASTEXITCODE }
     Assert-Equal 'comma-separated pairs are one call' 0 $pairs.ExitCode
     $pairText = Get-LocalConfigText $box
@@ -1285,11 +1297,11 @@ try {
         @([pscustomobject]@{ slug = 'retired-one'; name = 'Retired One'; status = 'archive'; promptsFolder = 'retired-one' })
     $shipped.activeSpace = 'other'
     Invoke-LockRetry 'write of a scratch file' { Set-Content -Path $defaultPath -Value ($shipped | ConvertTo-Json -Depth 20) -Encoding utf8 }
-    $before = & pwsh -NoProfile -File $switch 'Status' 2>&1 | Out-String
+    $before = (Invoke-ConfigChild -File $switch -Arguments 'Status').Output
     Assert-True 'SwitchSpace Status offers the Azure demo until it is dismissed' ($before -match '(?m)^\s+azure-demo\s+Azure demo') $before
     $set = Invoke-Config $box @('-Set', 'isDemoDismissed=true')
     Assert-Equal 'Config -Set isDemoDismissed=true exits 0' 0 $set.ExitCode
-    $after = & pwsh -NoProfile -File $switch 'Status' 2>&1 | Out-String
+    $after = (Invoke-ConfigChild -File $switch -Arguments 'Status').Output
     Assert-True 'and then it is not offered' ($after -notmatch '(?m)^\s+azure-demo\s+Azure demo') $after
     Assert-True 'while the org you are in still is' ($after -match '->\s*other') $after
     Assert-True 'a retired Space is not offered while you are in another' ($after -notmatch 'Retired One' -and $before -notmatch 'Retired One') $after
@@ -1340,7 +1352,7 @@ try {
     foreach ($row in @(@{ J = '-5'; Shown = '-5' }, @{ J = '70000'; Shown = '70000' }, @{ J = '"abc"'; Shown = 'abc' }, @{ J = '4100.5'; Shown = '4100.5' }, @{ J = 'true'; Shown = 'True' })) {
         $v = $row.Shown
         Invoke-LockRetry 'write of a scratch file' { Set-Content -Path $portLocal -Value "{ `"promptsRoot`": `"$portHubPath`", `"quietStart`": true, `"web`": { `"agentPort`": $($row.J) } }" -Encoding UTF8 }
-        $out = & { $ErrorActionPreference = 'Continue'; & pwsh -NoProfile -Command $portTyped 2>&1 } | Out-String
+        $out = (Invoke-ConfigChild -Command $portTyped).Output
         Assert-True "a configured web.agentPort of $($row.J) : the module still imports, Agent refuses once with the key, the value and the range, exit 2" (
             $out.Contains('IMPORTED') -and $out.Contains("Error: web.agentPort is $v, which is not a port.") -and
             $out.Contains("Hint:  Set a whole number from 1 to 65535 -- for example ${portPrefix}Config -Set web.agentPort=4100.") -and
@@ -1348,7 +1360,7 @@ try {
     }
     # A 0 has always meant unset when READ: the default's value stands, nothing is refused.
     Invoke-LockRetry 'write of a scratch file' { Set-Content -Path $portLocal -Value "{ `"promptsRoot`": `"$portHubPath`", `"quietStart`": true, `"web`": { `"agentPort`": 0 } }" -Encoding UTF8 }
-    $out = & { $ErrorActionPreference = 'Continue'; & pwsh -NoProfile -Command $portTyped 2>&1 } | Out-String
+    $out = (Invoke-ConfigChild -Command $portTyped).Output
     Assert-True 'a configured web.agentPort of 0 is read as unset: Agent -Status uses the default port and exits 0' (
         $out.Contains('IMPORTED') -and $out -match 'configured port 4100' -and $out.Contains('CODE=0') -and $out -notmatch 'not a port') $out
     # Truly absent: the shipped default has no web.agentPort, and nothing in config.local.json either.
@@ -1358,7 +1370,7 @@ try {
     $stripped.web.PSObject.Properties.Remove('agentPort')
     Invoke-LockRetry 'write of a scratch file' { Set-Content -Path $portDefault -Value ($stripped | ConvertTo-Json -Depth 20) -Encoding utf8 }
     Invoke-LockRetry 'write of a scratch file' { Set-Content -Path $portLocal -Value "{ `"promptsRoot`": `"$portHubPath`", `"quietStart`": true }" -Encoding UTF8 }
-    $out = & { $ErrorActionPreference = 'Continue'; & pwsh -NoProfile -Command $portTyped 2>&1 } | Out-String
+    $out = (Invoke-ConfigChild -Command $portTyped).Output
     Assert-True 'a web.agentPort that is truly absent is still "not set", not a port refusal' (
         (($out -replace '[\s|]+', ' ') -match 'web\.agentPort is not set in config\.default\.json or config\.local\.json') -and -not $out.Contains('which is not a port')) $out
 }
@@ -1395,7 +1407,7 @@ try {
         "Import-Module '$module' -Force -DisableNameChecking 3>`$null 6>`$null; ${prefix}SwitchSpace other"
 
     Invoke-LockRetry 'write of a scratch file' { Set-Content -Path $localPath -Value "{ `"promptsRoot`": `"$hubPath`", `"quietStart`": true, `"activeSpace`": `"test`", `"email`": `"kept@example.com`" }" -Encoding UTF8 }
-    $out = & pwsh -NoProfile -Command $typed 2>&1 | Out-String
+    $out = (Invoke-ConfigChild -Command $typed).Output
     Assert-True "${prefix}SwitchSpace other, typed, says it switched" ($out -match 'Switched to Other') $out
     $written = (Invoke-LockRetry 'read of a scratch file' { Get-Content $localPath -Raw }) | ConvertFrom-Json
     Assert-Equal 'and the file now says activeSpace: other' 'other' $written.activeSpace
@@ -1404,7 +1416,7 @@ try {
 
     # A file still in the old spelling comes out in the new one, saying the new Space.
     Invoke-LockRetry 'write of a scratch file' { Set-Content -Path $localPath -Value "{ `"promptsRoot`": `"$hubPath`", `"quietStart`": true, `"activeOrg`": `"test`" }" -Encoding UTF8 }
-    $out2 = & pwsh -NoProfile -Command $typed 2>&1 | Out-String
+    $out2 = (Invoke-ConfigChild -Command $typed).Output
     $written2 = (Invoke-LockRetry 'read of a scratch file' { Get-Content $localPath -Raw }) | ConvertFrom-Json
     Assert-Equal 'an activeOrg file is written as activeSpace, with the new Space' 'other' $written2.activeSpace
     Assert-True 'and activeOrg is gone' (-not $written2.PSObject.Properties['activeOrg'])
@@ -1413,7 +1425,7 @@ try {
     # goes through ConvertTo-P20SpaceSpelling's merge: it comes out as ONE activeSpace,
     # a string naming the new Space, never an array of the two and never the old key.
     Invoke-LockRetry 'write of a scratch file' { Set-Content -Path $localPath -Value "{ `"promptsRoot`": `"$hubPath`", `"quietStart`": true, `"activeOrg`": `"test`", `"activeSpace`": `"twin-a`", `"email`": `"both@example.com`" }" -Encoding UTF8 }
-    $outBoth = & pwsh -NoProfile -Command $typed 2>&1 | Out-String
+    $outBoth = (Invoke-ConfigChild -Command $typed).Output
     $bothRaw = Invoke-LockRetry 'read of a scratch file' { Get-Content $localPath -Raw -Encoding UTF8 }
     $writtenBoth = $bothRaw | ConvertFrom-Json
     Assert-True 'a file with both activeOrg and activeSpace: SwitchSpace writes one activeSpace string, the new Space' (
@@ -1428,13 +1440,13 @@ try {
         "Import-Module '$module' -Force -DisableNameChecking 3>`$null 6>`$null; ${prefix}SwitchSpace '$What'; 'SWITCH-CODE=' + `$LASTEXITCODE" }
     Invoke-LockRetry 'write of a scratch file' { Set-Content -Path $localPath -Value "{ `"promptsRoot`": `"$hubPath`", `"quietStart`": true, `"activeSpace`": `"other`" }" -Encoding UTF8 }
     $held = Invoke-LockRetry 'read of a scratch file' { Get-Content $localPath -Raw }
-    $twin = & pwsh -NoProfile -Command (& $switchTo 'Twin') 2>&1 | Out-String
+    $twin = (Invoke-ConfigChild -Command (& $switchTo 'Twin')).Output
     Assert-True 'a name two Spaces share is a stated refusal' ($twin -match 'SWITCH-CODE=2' -and $twin -match "'Twin' is the name of 2 Spaces: twin-a, twin-b") $twin
     Assert-Equal 'and the file is not touched' $held (Invoke-LockRetry 'read of a scratch file' { Get-Content $localPath -Raw })
-    $star = & pwsh -NoProfile -Command (& $switchTo '*') 2>&1 | Out-String
+    $star = (Invoke-ConfigChild -Command (& $switchTo '*')).Output
     Assert-True 'a wildcard matches no Space: Unknown Space, exit 2' ($star -match 'SWITCH-CODE=2' -and $star -match 'Unknown Space: \*') $star
     Assert-Equal 'and the file is not touched either' $held (Invoke-LockRetry 'read of a scratch file' { Get-Content $localPath -Raw })
-    $one = & pwsh -NoProfile -Command (& $switchTo 'NAMED one') 2>&1 | Out-String
+    $one = (Invoke-ConfigChild -Command (& $switchTo 'NAMED one')).Output
     $written3 = (Invoke-LockRetry 'read of a scratch file' { Get-Content $localPath -Raw }) | ConvertFrom-Json
     Assert-True 'a name only one Space has switches to it, whatever its case' ($one -match 'SWITCH-CODE=0' -and $written3.activeSpace -eq 'named-one') "$one $($written3.activeSpace)"
     Assert-True 'and activeSpace is written as one string, never an array' ($written3.activeSpace -is [string])
@@ -1442,11 +1454,11 @@ try {
     # A retired Space is left off the switcher but is still reachable by slug, and once
     # you are in it the switcher lists it.
     $switchScript = Join-Path $switchPkg 'Scripts/Switch-Mode.ps1'
-    $listed = & pwsh -NoProfile -File $switchScript 'Status' 2>&1 | Out-String
-    $retiredIn = & pwsh -NoProfile -Command (& $switchTo 'retired-one') 2>&1 | Out-String
+    $listed = (Invoke-ConfigChild -File $switchScript -Arguments 'Status').Output
+    $retiredIn = (Invoke-ConfigChild -Command (& $switchTo 'retired-one')).Output
     $written4 = (Invoke-LockRetry 'read of a scratch file' { Get-Content $localPath -Raw }) | ConvertFrom-Json
     Assert-True 'SwitchSpace <slug> to a retired Space still switches' ($retiredIn -match 'SWITCH-CODE=0' -and $written4.activeSpace -eq 'retired-one') "$retiredIn $($written4.activeSpace)"
-    $listedIn = & pwsh -NoProfile -File $switchScript 'Status' 2>&1 | Out-String
+    $listedIn = (Invoke-ConfigChild -File $switchScript -Arguments 'Status').Output
     Assert-True 'and the Space list names it only once you are in it' ($listed -notmatch 'retired-one' -and $listedIn -match '->\s*retired-one') "$listed $listedIn"
 }
 catch {
@@ -1492,7 +1504,7 @@ try {
         "${prefix}NewPrompt -Title 'Second card' -Type Task -Id W3X7 | Out-Null; " +
         "'ST-BEGIN'; ${prefix}Status; 'ST-END'; " +
         "'A3=' + `$global:P20Config.ActiveSpace"
-    $out = & pwsh -NoProfile -Command $typed 2>&1 | Out-String
+    $out = (Invoke-ConfigChild -Command $typed).Output
     Assert-True 'the shell imports with the Space the file names' ($out -match 'A1=alpha') $out
     Assert-True 'a verb typed after another shell switched says the Space changed, once' ([regex]::Matches($out, 'Space changed to beta since this shell loaded \(it was alpha\)').Count -eq 1) $out
     Assert-True 'and the process now acts on beta' ($out -match 'A2=beta' -and $out -match 'A3=beta') $out
@@ -1509,7 +1521,7 @@ try {
     $second2 = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($pre + "${prefix}Config -Set activeSpace=beta | Out-Null"))
     $typed2 = $pre2 + "'B1=' + `$global:P20Config.ActiveSpace; & pwsh -NoProfile -EncodedCommand $second2; " +
         "${prefix}Status | Out-Null; 'B2=' + `$global:P20Config.ActiveSpace"
-    $out2 = & pwsh -NoProfile -Command $typed2 2>&1 | Out-String
+    $out2 = (Invoke-ConfigChild -Command $typed2).Output
     Assert-True 'with P20_ACTIVE_SPACE set the override still wins after the file changed' ($out2 -match 'B1=alpha' -and $out2 -match 'B2=alpha') $out2
 
     # A flag flipped in another shell reaches the open one too: no stale verb list.
@@ -1518,7 +1530,7 @@ try {
     $typed3 = $pre + "'C1=' + [bool](Get-Command ${prefix}NewReminder -ErrorAction SilentlyContinue); " +
         "& pwsh -NoProfile -EncodedCommand $flagSecond; ${prefix}Status | Out-Null; " +
         "'C2=' + [bool](Get-Command ${prefix}NewReminder -ErrorAction SilentlyContinue)"
-    $out3 = & pwsh -NoProfile -Command $typed3 2>&1 | Out-String
+    $out3 = (Invoke-ConfigChild -Command $typed3).Output
     Assert-True 'a module flag flipped elsewhere is seen by the next verb' ($out3 -match 'C1=False' -and $out3 -match 'C2=True' -and $out3 -match 'Config changed since this shell loaded') $out3
 }
 catch {
@@ -1565,7 +1577,7 @@ try {
         "`$env:P20_ACTIVE_SPACE = 'beta'; ${prefix}Status | Out-Null; " +
         "'A3=' + `$global:P20Config.ActiveSpace; " +
         "${prefix}NewPrompt -Title 'Beta card' -Type Task -Id W3X7 | Out-Null"
-    $out = & pwsh -NoProfile -Command $typed 2>&1 | Out-String
+    $out = (Invoke-ConfigChild -Command $typed).Output
     Assert-True 'the shell imports with the hub the file names' ($out -match '(?m)^H1=.*hub-a\s*$') $out
     Assert-True 'a verb typed after PROMPTS_ROOT was exported says the hub changed, once' ([regex]::Matches($out, 'Hub changed to .*hub-b since this shell loaded \(it was .*hub-a\)').Count -eq 1) $out
     Assert-True 'and the process now acts on the hub the environment names' ($out -match '(?m)^H2=.*hub-b\s*$') $out
@@ -1610,7 +1622,7 @@ try {
         "`$warns = @(`$all | Where-Object { `$_ -is [System.Management.Automation.WarningRecord] }); " +
         "'WARN-COUNT=' + `$warns.Count; 'WARN-TEXT=' + `$warns[0].Message; " +
         "'PREFIX=' + (@(`$b | Where-Object { `$_ -is [string] }) | Select-Object -Last 1)"
-    $outS = & pwsh -NoProfile -Command $standalone 2>&1 | Out-String
+    $outS = (Invoke-ConfigChild -Command $standalone).Output
     Assert-True 'a malformed config.local.json read by five standalone readers warns once, not five times' ($outS -match 'WARN-COUNT=1\b') $outS
     Assert-True 'the warning names the file and carries the parse error' ($outS -match 'WARN-TEXT=Failed to parse config\.local\.json \(.+\)\. Using defaults only') $outS
     Assert-True 'and the prefix reader still falls back to the shipped default' ($outS -match ("PREFIX=" + [regex]::Escape($shippedPrefix) + "\b")) $outS
@@ -1621,7 +1633,7 @@ try {
         "'IMPORT-WARN=' + @(`$w | Where-Object { `$_ -is [System.Management.Automation.WarningRecord] -and `$_.Message -match 'Failed to parse config.local.json' }).Count; " +
         "`$l = & { ${shippedPrefix}Menu } 3>&1 6>&1; " +
         "'LATER-WARN=' + @(`$l | Where-Object { `$_ -is [System.Management.Automation.WarningRecord] -and `$_.Message -match 'Failed to parse' }).Count"
-    $outM = & pwsh -NoProfile -Command $typed 2>&1 | Out-String
+    $outM = (Invoke-ConfigChild -Command $typed).Output
     Assert-True 'the module warns once at import' ($outM -match 'IMPORT-WARN=1\b') $outM
     Assert-True 'and a later verb that reads the file again says nothing more' ($outM -match 'LATER-WARN=0\b') $outM
 }
@@ -1830,7 +1842,7 @@ try {
         "`$d = Read-P20LocalConfigJson -Path '$p405Q/config.local.json' 3>&1; " +
         "`$w = @(@(`$a) + @(`$b) + @(`$c) + @(`$d) | Where-Object { `$_ -is $isWarn }); " +
         "'A-WARN-COUNT=' + `$w.Count; 'A-WARN-TEXT=' + `$w[0].Message; 'A-PORT=' + @(`$b | Where-Object { `$_ -is [int] })[0]"
-    $outA = & pwsh -NoProfile -Command $cmdA 2>&1 | Out-String
+    $outA = (Invoke-ConfigChild -Command $cmdA).Output
     Assert-True 'the agent port, the lifecycle read and the shared reader warn once between them' ($outA -match 'A-WARN-COUNT=1\b') $outA
     Assert-True 'and the warning is the loader''s sentence' ($outA -match 'A-WARN-TEXT=Failed to parse config\.local\.json \(.+\)\. Using defaults only') $outA
     Assert-True 'and the agent port still comes from the shipped file' ($outA -match 'A-PORT=\d+') $outA
@@ -1839,7 +1851,7 @@ try {
     $cmdB = "`$env:PSModulePath = '$p405Q'; `$env:P20_USAGE_LOG_DIR = '$p405LogsQ'; " + $noTracker + "Import-Module '$p405Q/utilities.psm1' -Force -DisableNameChecking 3>`$null; " +
         "`$r = & { ${p405Prefix}Menu -Reset } 3>&1 6>&1 2>&1 | Out-String; 'RESET-OUT=' + (`$r -replace '\s+', ' '); " +
         "`$l = & { ${p405Prefix}Log -Ack } 3>&1 6>&1 2>&1 | Out-String; 'ACK-OUT=' + (`$l -replace '\s+', ' ')"
-    $outB = & pwsh -NoProfile -Command $cmdB 2>&1 | Out-String
+    $outB = (Invoke-ConfigChild -Command $cmdB).Output
     Assert-True 'Menu -Reset on a malformed file says it was not reset' ($outB -match 'RESET-OUT=.*will not parse, so the menu scores were not reset') $outB
     Assert-True 'and Log -Ack on a malformed file says it did not acknowledge' ($outB -match 'ACK-OUT=.*will not parse, so the errors were not acknowledged') $outB
     $afterBytes = [System.IO.File]::ReadAllText($p405Local)
@@ -1853,7 +1865,7 @@ try {
         "'C-KEY-RESET=' + @(`$all | Where-Object { `$_ -match 'menuResetTimestamp is not a date \(when it feels right\)' }).Count; " +
         "'C-KEY-ACK=' + @(`$all | Where-Object { `$_ -match 'errorsAckedAt is not a date \(nope\)' }).Count; " +
         "'C-FAILED=' + @(`$all | Where-Object { `$_ -match 'Failed to parse' }).Count"
-    $outC = & pwsh -NoProfile -Command $cmdC 2>&1 | Out-String
+    $outC = (Invoke-ConfigChild -Command $cmdC).Output
     Assert-True 'a bad menuResetTimestamp is named, once, over two menus' ($outC -match 'C-KEY-RESET=1\b') $outC
     Assert-True 'a bad errorsAckedAt is named, once, over two menus' ($outC -match 'C-KEY-ACK=1\b') $outC
     Assert-True 'and a file that parses is never called unparseable' ($outC -match 'C-FAILED=0\b') $outC
@@ -1862,7 +1874,7 @@ try {
     Invoke-LockRetry 'write of a scratch file' { [System.IO.File]::WriteAllText($p405Local, $badBytes) }
     $cmdD = "`$env:PSModulePath = '$p405Q'; `$env:P20_USAGE_LOG_DIR = '$p405LogsQ'; " + $noTracker + "Import-Module '$p405Q/utilities.psm1' -Force -DisableNameChecking 3>`$null; " +
         "`$r = & { ${p405Prefix}SwitchSpace azure-demo } 3>&1 6>&1 2>&1 | Out-String; 'SWITCH-CODE=' + `$LASTEXITCODE; 'SWITCH-OUT=' + (`$r -replace '\s+', ' ')"
-    $outD = & pwsh -NoProfile -Command $cmdD 2>&1 | Out-String
+    $outD = (Invoke-ConfigChild -Command $cmdD).Output
     Assert-True 'SwitchSpace on a malformed file exits 2' ($outD -match 'SWITCH-CODE=2\b') $outD
     Assert-True 'and states why, as an Error' ($outD -match 'SWITCH-OUT=.*Error:.*will not parse, so the Space was not switched') $outD
     Assert-True 'and leaves the file byte for byte as it was' ([System.IO.File]::ReadAllText($p405Local) -eq $badBytes) ([System.IO.File]::ReadAllText($p405Local))

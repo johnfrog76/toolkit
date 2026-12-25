@@ -134,6 +134,34 @@ function Invoke-P20TestHost {
     $null = Write-P20RuntimeCrash -ExitCode $LASTEXITCODE
 }
 
+function Invoke-P20TestChild {
+    <#
+      Runs a child through Invoke-P20TestHost and hands back what a suite reads:
+        Output        every line the child wrote, stdout and stderr, as one string
+        ExitCode      the child's exit code, unchanged
+        Crashed       true when the code is a runtime crash (139 or 134)
+        CrashMessage  the classifier's sentence for it, else ''
+      The classification is Get-P20RuntimeCrashMessage's, the same one the
+      host helper prints a line from; nothing is retried, so a crash stays
+      visible. A suite that wants the run to fail on one asserts on Crashed.
+    #>
+    param(
+        [string]$Command,
+        [string]$File,
+        [string[]]$Arguments = @(),
+        [switch]$NonInteractive
+    )
+    $lines = @(Invoke-P20TestHost @PSBoundParameters)
+    $code = $LASTEXITCODE
+    $message = Get-P20RuntimeCrashMessage -ExitCode $code
+    return [PSCustomObject]@{
+        Output       = ($lines | Out-String)
+        ExitCode     = $code
+        Crashed      = [bool]$message
+        CrashMessage = $message
+    }
+}
+
 function Invoke-P20TestGit {
     # No param block: a dash-led argument (-C, -c, --quiet) reaches git rather
     # than binding here. The header says which bare words PowerShell splits

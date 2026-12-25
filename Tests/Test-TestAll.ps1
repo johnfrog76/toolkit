@@ -1540,6 +1540,22 @@ $plainProbe = Join-Path $crashDir 'plain-probe.ps1'
 Set-Content -LiteralPath $plainProbe -Value 'exit 2' -Encoding UTF8
 $plainSub = Invoke-CrashSubRun -ChildScript $plainProbe
 Assert-True 'a plain exit 2 sub-run keeps its code and prints no crash line, information stream included' ($plainSub.Code -eq 2 -and $plainSub.Text -notmatch 'runtime crash')
+# Invoke-P20TestChild hands a suite the child's output and code and flags a crash. It runs in a sub-run for the
+# same reason as above: the host helper's crash line goes to the console.
+foreach ($row in @(@{ Code = 134; Crashed = 'True' }, @{ Code = 139; Crashed = 'True' }, @{ Code = 0; Crashed = 'False' })) {
+    $rowProbe = Join-Path $crashDir ("child-$($row.Code).ps1")
+    Set-Content -LiteralPath $rowProbe -Value "'said-hello'; exit $($row.Code)" -Encoding UTF8
+    $rowHelper = (Join-Path $scriptDir 'Get-TestHost.ps1') -replace "'", "''"
+    $rowSub = Join-Path $crashDir ("sub-child-$($row.Code).ps1")
+    $rowProbeEsc = $rowProbe -replace "'", "''"
+    Set-Content -LiteralPath $rowSub -Encoding UTF8 -Value @(". '$rowHelper'", "`$r = Invoke-P20TestChild -File '$rowProbeEsc'", "'RESULT crashed=' + `$r.Crashed + ' code=' + `$r.ExitCode + ' output=' + (`$r.Output -match 'said-hello') + ' message=' + (`$r.CrashMessage -match 'exited $($row.Code) ')")
+    $rowText = (& (Get-P20TestHost) -NoProfile -File $rowSub *>&1 | ForEach-Object { [string]$_ }) -join "`n"
+    $wantMessage = if ($row.Crashed -eq 'True') { 'True' } else { 'False' }
+    Assert-True "Invoke-P20TestChild on a child exiting $($row.Code): Crashed=$($row.Crashed), the code and the output come back" ($rowText -match [regex]::Escape("RESULT crashed=$($row.Crashed) code=$($row.Code) output=True message=$wantMessage")) $rowText
+}
+$toolkitRunnerText = [System.IO.File]::ReadAllText((Join-Path $scriptDir 'Test-Toolkit.ps1'))
+Assert-True 'the CLI runner gives its children a startup cache folder of its own and restores the caller''s in the finally' (
+    $toolkitRunnerText -match '(?s)SetEnvironmentVariable\(\$cacheHomeEnv, \$scratchCacheHome\).*finally \{.*SetEnvironmentVariable\(\$cacheHomeEnv, \$previousCacheHome\).*Remove-Item -LiteralPath \$scratchCacheHome')
 Remove-Item -LiteralPath $crashDir -Recurse -Force -ErrorAction SilentlyContinue
 
 Write-Host ""
