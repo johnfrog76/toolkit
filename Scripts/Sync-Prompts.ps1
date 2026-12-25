@@ -247,7 +247,25 @@ try {
     # machine that pulled it, and committed -- so the other machine pulls the
     # new spelling with a toolkit that already reads it (step 1 shipped first).
     $manifestPath = Join-Path $promptsRoot (Get-P20HubManifestName)
-    if (Update-P20SpaceKeysInFile -Path $manifestPath) {
+    # The settings writer refuses, in words, when it cannot replace a file (on Windows,
+    # while another program holds it open). That is not a reason to stop half way: the
+    # file is as it was, the pull is done, and the link repair and the push do not
+    # depend on it. The refusal is kept and said LAST, after the push, with exit 2.
+    $notUpdated = @()
+    $spaceKeysChanged = $false
+    try { $spaceKeysChanged = Update-P20SpaceKeysInFile -Path $manifestPath }
+    catch {
+        # Only the writer's marked refusal; anything else is not ours to swallow.
+        if (-not $_.Exception.Data['P20WriteRefusal']) { throw }
+        $notUpdated += [pscustomobject]@{ Path = $manifestPath; Sentence = $_.Exception.Message }
+        # The writer's "there is still no file" case: never stage and push a deleted hub.json.
+        if (-not (Test-Path -LiteralPath $manifestPath)) {
+            Write-CliError -Message "$($_.Exception.Message) Sync stopped before committing or pushing, so your other machines still have hub.json." `
+                -Hint "Run git checkout -- hub.json in the hub, then run Sync again."
+            exit 2  # stated refusal
+        }
+    }
+    if ($spaceKeysChanged) {
         Write-Host "  hub.json now says spaces -- the Space rename." -ForegroundColor DarkGray
         $null = Invoke-P20TrackerRead 'git' @('add', '--', (Get-P20HubManifestName))
         $spell = Invoke-P20TrackerRead 'git' @('commit', '-m', 'sync: hub.json says spaces')
@@ -303,6 +321,17 @@ try {
     if (-not (Test-Path -LiteralPath $currentDir)) {
         New-Item -Path $currentDir -ItemType Directory -Force | Out-Null
         Write-Host "Recreated empty current/ directory." -ForegroundColor Yellow
+    }
+
+    if ($notUpdated.Count -gt 0) {
+        # One Error line per file, the Hint once, on the last.
+        for ($i = 0; $i -lt $notUpdated.Count; $i++) {
+            $one = $notUpdated[$i]
+            $message = "The hub is synced, but $($one.Path) was not updated; the next Sync tries again. $($one.Sentence)"
+            if ($i -lt $notUpdated.Count - 1) { Write-CliError -Message $message }
+            else { Write-CliError -Message $message -Hint (Get-P20WriteRefusalHint) }
+        }
+        exit 2  # stated refusal, after the push
     }
 
     Write-Host "Sync complete." -ForegroundColor Green
