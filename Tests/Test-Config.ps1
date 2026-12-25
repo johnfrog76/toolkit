@@ -401,6 +401,26 @@ try {
     Assert-Contains 'and it is written' (Get-LocalConfigText $box) '"commandPrefix": "ab2"'
     [void](Invoke-Config $box @('-Unset', 'commandPrefix'))
 
+    # A refusal's hint names the verb with the configured prefix, so it can be
+    # copied and run: default prefix first, then a custom one.
+    $hintCases = @(
+        @{ Name = 'unknown key on -Set'; Args = @('-Set', 'noSuchSetting=1'); Hint = 'Config -Schema for every setting this command knows, and which' },
+        @{ Name = 'unknown key on -Unset'; Args = @('-Unset', 'noSuchSetting'); Hint = 'Config -Schema for every setting this command knows.' },
+        @{ Name = 'bad value on -Set'; Args = @('-Set', 'features.growth=banana'); Hint = 'Config -Schema to see the values this setting takes.' }
+    )
+    foreach ($hc in $hintCases) {
+        $r = Invoke-Config $box $hc.Args
+        Assert-Equal "$($hc.Name) is a stated refusal" 2 $r.ExitCode
+        Assert-Contains "$($hc.Name): default prefix names tkConfig -Schema" $r.Output "Run tk$($hc.Hint)"
+    }
+    [void](Invoke-Config $box @('-Set', 'commandPrefix=p20'))
+    foreach ($hc in $hintCases) {
+        $r = Invoke-Config $box $hc.Args
+        Assert-Equal "$($hc.Name) under p20 is a stated refusal" 2 $r.ExitCode
+        Assert-Contains "$($hc.Name): custom prefix names p20Config -Schema" $r.Output "Run p20$($hc.Hint)"
+    }
+    [void](Invoke-Config $box @('-Unset', 'commandPrefix'))
+
     # A file can already hold a name the schema would refuse, so the readers check
     # too. A scratch copy of the package, imported in a fresh shell: the key says
     # to write a marker, and the marker must never appear.

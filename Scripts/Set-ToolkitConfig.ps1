@@ -741,7 +741,7 @@ foreach ($pair in (ConvertTo-SetPairs $Set)) {
 
     $resolvedKey = Resolve-P20SchemaKey -Key $key -Schema $configSchema
     if ($resolvedKey.Reason) {
-        Deny $resolvedKey.Reason 'Run Config -Schema for every setting this command knows, and which file each one is written to.'
+        Deny $resolvedKey.Reason "Run $($cliPrefix)Config -Schema for every setting this command knows, and which file each one is written to."
     }
     $row = $resolvedKey.Row
     if ($resolvedKey.Alias) {
@@ -798,7 +798,7 @@ foreach ($pair in (ConvertTo-SetPairs $Set)) {
     $checked = Test-P20ConfigValue -Row $row -Value $rawValue
     if (-not $checked.Ok) {
         # A setting with a short list of values names them in the hint too.
-        $valueHint = 'Run Config -Schema to see the values this setting takes.'
+        $valueHint = "Run $($cliPrefix)Config -Schema to see the values this setting takes."
         $rowAllowed = @($row.allowed | Where-Object { $null -ne $_ -and [string]$_ -ne '' } | ForEach-Object { [string]$_ })
         if ($row.type -eq 'int' -and $rowAllowed.Count -gt 0) {
             $valueHint = "It takes $($rowAllowed -join ', '): $($cliPrefix)Config -Set $key=$($rowAllowed[-1])"
@@ -1022,7 +1022,7 @@ foreach ($rawKey in (ConvertTo-UnsetKeys $Unset)) {
 
     $resolvedKey = Resolve-P20SchemaKey -Key $key -Schema $configSchema
     if ($resolvedKey.Reason) {
-        Deny $resolvedKey.Reason 'Run Config -Schema for every setting this command knows.'
+        Deny $resolvedKey.Reason "Run $($cliPrefix)Config -Schema for every setting this command knows."
     }
     $row = $resolvedKey.Row
     if ($resolvedKey.Alias) { $key = $row.key }
