@@ -60,6 +60,8 @@ function New-SpaceSandbox {
 }
 '@
     [System.IO.File]::WriteAllText((Join-Path $hubDir 'hub.json'), $hubJson, $utf8)
+    New-Item -ItemType Directory -Path (Join-Path $pkgDir 'agent/ado') -Force | Out-Null
+    Copy-Item (Join-Path $pkgRoot 'agent/ado/bridge.ps1') (Join-Path $pkgDir 'agent/ado') -Force
     foreach ($f in @('demo', 'toolkit', 'shared')) { New-Item -ItemType Directory -Path (Join-Path $hubDir "$f/current") -Force | Out-Null }
     $local = [ordered]@{ quietStart = $true; promptsRoot = $hubDir; activeSpace = 'demo' }
     [System.IO.File]::WriteAllText((Join-Path $pkgDir 'config.local.json'), ($local | ConvertTo-Json -Depth 4), $utf8)
@@ -93,6 +95,7 @@ function global:gh {
     if ($a[0] -eq 'api' -and $a[1] -eq 'user/repos') {
         return '[{"name":"upstream","owner":{"login":"someone"},"visibility":"public","archived":false,"description":"Theirs","permissions":{"admin":false,"maintain":false,"push":false,"triage":false,"pull":true}},{"name":"shared-work","owner":{"login":"friend"},"visibility":"private","archived":true,"description":"","permissions":{"admin":false,"push":true,"pull":true}}]'
     }
+    if ($a[0] -eq 'api' -and "$($a[1])" -like 'repos/*' -and $env:P20_TEST_REPO_FAIL) { $global:LASTEXITCODE = 1; return 'HTTP 502: Bad Gateway' }
     if ($a[0] -eq 'api') { return 'tester' }
     if ($a[0] -eq 'repo' -and $a[1] -eq 'view') {
         if ($a[2] -eq 'tester/stderr-215') { $global:LASTEXITCODE = 1; Write-Error "GraphQL: Could not resolve to a Repository with the name 'tester/stderr-215'. (repository)"; return }
@@ -237,6 +240,13 @@ try {
     Assert-True 'an existing folder is adopted, its cards counted' ($ad -match 'adopted as it is: 3 cards \(2 current, 1 archive\)') $ad
     $afterCards = (Get-ChildItem (Join-Path $hubDir 'old-work') -Recurse -File | ForEach-Object { "$($_.Name)=$([System.IO.File]::ReadAllText($_.FullName))" }) -join '|'
     Assert-Equal 'and nothing in it is touched' $beforeCards $afterCards
+
+    # -- SwitchSpace's listing: a visibility read that fails is not the verb failing ---------
+    $sl = Invoke-NewSpace "`$env:P20_TEST_REPO_FAIL = '1'; tkSwitchSpace"
+    Assert-True 'SwitchSpace listing with gh refusing the repository read: lists the Spaces, exit 0, no Error:' ($sl -match 'Available Spaces' -and $sl -match 'EXIT=0' -and $sl -notmatch 'Error:' -and $sl -notmatch 'exit code') $sl
+    $bridgeQ = (Join-Path $pkgDir 'agent/ado/bridge.ps1') -replace "'", "''"
+    $sb = Invoke-NewSpace "`$env:P20_TEST_REPO_FAIL = '1'; `$ErrorActionPreference = 'Continue'; & '$bridgeQ' Switch-P20Mode; 'B=' + `$LASTEXITCODE"
+    Assert-True 'and through the bridge: exit 0, nothing raised' ($sb -match 'B=0' -and $sb -match 'Available Spaces' -and $sb -notmatch 'exit code' -and $sb -notmatch '(?m)^Error: ') $sb
 
     # -- -WhatIf -----------------------------------------------------------------------------
     $before = Get-Snapshot

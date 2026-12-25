@@ -60,6 +60,9 @@ function New-LandSandbox {
     foreach ($file in @('utilities.psm1', 'config.default.json', 'consts.json')) { Copy-Item (Join-Path $pkgRoot $file) $pkgDir -Force }
     Copy-Item (Join-Path $pkgRoot 'Scripts') $pkgDir -Recurse -Force
     Copy-Item (Join-Path $pkgRoot 'Config')  $pkgDir -Recurse -Force
+    Copy-Item (Join-Path $pkgRoot 'Prompt20Toolkit') $pkgDir -Recurse -Force
+    New-Item -ItemType Directory -Path (Join-Path $pkgDir 'agent/ado') -Force | Out-Null
+    Copy-Item (Join-Path $pkgRoot 'agent/ado/bridge.ps1') (Join-Path $pkgDir 'agent/ado') -Force
     $hubJson = @'
 {
   "hub": 1,
@@ -120,9 +123,10 @@ function global:gh {
     }
     if (`$args[0] -eq 'issue' -and `$args[1] -eq 'view') {
         `$n = "`$(`$args[2])"
-        `$st = if (Test-Path (Join-Path '$state' "issue-`$n-closed")) { 'CLOSED' } else { 'OPEN' }
+        `$st = if ((`$env:P20_TEST_ISSUE_CLOSED) -or (Test-Path (Join-Path '$state' "issue-`$n-closed"))) { 'CLOSED' } else { 'OPEN' }
         return ('{"title":"Issue ' + `$n + '","state":"' + `$st + '","url":"https://github.com/acme/widgets/issues/' + `$n + '"}')
     }
+    if (`$args[0] -eq 'issue' -and `$args[1] -eq 'comment' -and `$env:P20_TEST_COMMENT_FAIL) { `$global:LASTEXITCODE = 1; return 'HTTP 403: comments are locked' }
     if (`$args[0] -eq 'issue' -and `$args[1] -eq 'close') { New-Item -ItemType File -Force -Path (Join-Path '$state' "issue-`$(`$args[2])-closed") | Out-Null; return }
     if (`$args[0] -eq 'api') { return '{"visibility":"private"}' }
 }
@@ -644,6 +648,13 @@ try {
     # -- The help --------------------------------------------------------------
     $r = Invoke-Land 'tkLand -Help'
     Assert-True '-Help names -Pr, -Comment and -WhatIf' ($r.Text -match '-Pr <n>' -and $r.Text -match '-Comment' -and $r.Text -match '-WhatIf') $r.Text
+
+    # -- CloseItem on an issue already closed, its comment refused: a notice, not a failure --
+    $r = Invoke-Land "`$env:P20_TEST_ISSUE_CLOSED = '1'; `$env:P20_TEST_COMMENT_FAIL = '1'; tkCloseItem 160 -Comment 'Landed.'"
+    Assert-True 'CloseItem on a closed issue whose comment gh refuses: the notice, exit 0, no Error:' ($r.Text -match 'Failed to post comment' -and $r.Text -match 'EXIT=0' -and $r.Text -notmatch 'Error:' -and $r.Text -notmatch 'exit code') $r.Text
+    $bridgeQ = (Join-Path $pkgDir 'agent/ado/bridge.ps1') -replace "'", "''"
+    $r = Invoke-Land "`$env:P20_TEST_ISSUE_CLOSED = '1'; `$env:P20_TEST_COMMENT_FAIL = '1'; `$ErrorActionPreference = 'Continue'; & '$bridgeQ' Close-P20WorkItem 160 -Comment 'Landed.'; 'B=' + `$LASTEXITCODE"
+    Assert-True 'and through the bridge: exit 0, nothing raised' ($r.Text -match 'Failed to post comment' -and $r.Text -match 'B=0' -and $r.Text -notmatch 'exit code' -and $r.Text -notmatch '(?m)^Error: ') $r.Text
 }
 catch {
     Assert-True 'the cases ran to the end without a terminating error' $false $_.Exception.Message
