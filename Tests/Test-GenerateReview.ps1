@@ -47,7 +47,10 @@ $reviewScript = Join-Path $pkgRoot 'Scripts/Generate-Review.ps1'
 # The script run as a child, because a refusal exits 2: the text it printed, then X=<exit code>.
 function Invoke-ReviewChild {
     param([string]$Arguments)
-    return (Invoke-P20TestHost -Command "& '$($reviewScript -replace "'", "''")' $Arguments ; 'X=' + `$LASTEXITCODE" | Out-String)
+    # The child holds the same configuration the suite's own process does.
+    $hubQ = $hub -replace "'", "''"
+    $config = "`$global:P20Config = [PSCustomObject]@{ PromptsRoot = '$hubQ'; PromptsFolder = 'first'; Spaces = @([PSCustomObject]@{ slug = 'first'; promptsFolder = 'first' }, [PSCustomObject]@{ slug = 'second'; promptsFolder = 'second' }) }"
+    return (Invoke-P20TestHost -Command "$config ; & '$($reviewScript -replace "'", "''")' $Arguments ; 'X=' + `$LASTEXITCODE" | Out-String)
 }
 
 # One stated refusal: exit 2, exactly one Error: line carrying the sentence, the Hint, no JSON answer.
@@ -236,6 +239,9 @@ try {
     Assert-Refused 'a non-ISO date is refused, exit 2' (Invoke-ReviewChild "-StartDate May1 -EndDate May13") 'Dates must be YYYY-MM-DD format' 'For example: '
     $emptyOut = Invoke-ReviewChild "-StartDate 2020-01-01 -EndDate 2020-01-31"
     Assert-Refused 'a range with no work says so rather than writing an empty file, exit 2' $emptyOut 'No work artifacts found between 2020-01-01 and 2020-01-31' 'Widen the date range'
+    $missingHub = Join-Path $hub 'no-such-hub'
+    $noHubOut = (Invoke-P20TestHost -Command "`$env:PROMPTS_ROOT = '$($missingHub -replace "'", "''")'; & '$($reviewScript -replace "'", "''")' -StartDate 2026-05-11 -EndDate 2026-05-13 ; 'X=' + `$LASTEXITCODE" | Out-String)
+    Assert-Refused 'a hub that is not there is refused, exit 2' $noHubOut 'PromptsRoot not configured' 'Set the hub''s folder with '
     Assert-True 'and writes nothing for it' (-not (Test-Path (Join-Path $hub 'reviews/first/2020'))) $emptyOut
 
     # The help names the file a review is written to, on -Help and when a date is left out.
@@ -288,14 +294,14 @@ try {
     foreach ($row in $touched) {
         [System.IO.File]::WriteAllText($writtenUp, $row.Text, [System.Text.UTF8Encoding]::new($false))
         $rOut = Invoke-ReviewChild "-StartDate 2026-05-11 -EndDate 2026-05-13 -Slugs first"
-        Assert-Refused "a scaffold with $($row.Why) is refused, exit 2" $rOut 'A review for this range already exists at reviews/first/2026/2026-05-11_2026-05-13/' 'choose another date range'
+        Assert-Refused "a scaffold with $($row.Why) is refused, exit 2" $rOut 'A review for this range already exists at reviews/first/2026/2026-05-11_2026-05-13/' 'To keep that review'
         Assert-Contains "and says it was edited or written up ($($row.Why))" $rOut 'edited or written up'
         Assert-True 'and left exactly as it was' ([System.IO.File]::ReadAllText($writtenUp) -ceq $row.Text)
     }
     $prose = "# A finished review`n`nWritten up by hand, and not a scaffold.`n"
     [System.IO.File]::WriteAllText($writtenUp, $prose, [System.Text.UTF8Encoding]::new($false))
     $secondOut = Invoke-ReviewChild "-StartDate 2026-05-11 -EndDate 2026-05-13"
-    Assert-Refused 'a second run for a range is refused, naming the file, exit 2' $secondOut 'A review for this range already exists at' 'choose another date range'
+    Assert-Refused 'a second run for a range is refused, naming the file, exit 2' $secondOut 'A review for this range already exists at' 'To keep that review'
     Assert-True 'and the written review is untouched' ([System.IO.File]::ReadAllText($writtenUp) -ceq $prose)
     Remove-Item -LiteralPath $writtenUp -Force
 
