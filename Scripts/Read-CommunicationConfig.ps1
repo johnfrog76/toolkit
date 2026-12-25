@@ -20,6 +20,10 @@
 # PowerShell 5.1 clean: no ternary, no null-coalescing, ASCII only.
 #
 
+# The agent port's one resolver and its one range rule, defined for the caller too
+# (SendTeams words its refusal with Write-P20AgentPortRefusal).
+if (-not (Test-Path Function:\Get-P20AgentPort)) { . (Join-Path $PSScriptRoot 'Get-AgentPort.ps1') }
+
 function Merge-P20RecipientInto {
     # Lay one recipients object over a hashtable of recipients, field by field.
     param([hashtable]$Into, $Recipients)
@@ -106,7 +110,6 @@ function Read-P20CommunicationConfig {
     # The port is the agent launchers' own resolver, over the same two files. Not
     # set anywhere keeps the shipped 4100; a value that is set and not a port is
     # handed back as AgentPortError for the caller to refuse or to name safely.
-    if (-not (Test-Path Function:\Get-P20AgentPort)) { . (Join-Path $scripts 'Get-AgentPort.ps1') }
     $port = 4100
     $portError = $null
     try { $port = Get-P20AgentPort -RepoRoot $Root }
