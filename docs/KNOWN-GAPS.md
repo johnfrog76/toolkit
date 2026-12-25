@@ -150,13 +150,13 @@ of the passed plans read as carried. Deleting the stray tag in the clone puts it
 
 The same happens one major up: with `v2.0.0` typed for `v1.20.0`, every untagged `1.x` plan below it reads as
 passed, because a tag in the next major passes the plans of the major before it. A tag two or more majors up passes
-nothing. Deleting the stray tag in the clone puts that right too.
+nothing, and is already ignored. Deleting the stray tag in the clone puts that right too.
 
 **Where you meet it:** [Team Agile](modules/solitaire-agile.md#releases-what-shipped-read-from-git), "Releases:
 what shipped, read from git"; [Releases](hub/milestones.md#a-plan-a-release-named-for-its-tag), "A plan: a release
 named for its tag"
 
-**Issue:** [#785](https://github.com/johnfrog76/toolkit/issues/785)
+**Issue:** [#1242](https://github.com/johnfrog76/toolkit/issues/1242)
 
 ### No verb writes a plan's GitHub milestone line
 
@@ -175,14 +175,12 @@ wraps GitHub milestones"
 
 **What you see:** On Team Agile's Releases tab, and in `Releases`, two release tags on one commit share one
 moment. With no dated `CHANGELOG.md` headings to tell them apart, the lower version takes the milestones
-reached in that window and the other shows none. The same happens when a later release is cut the same day as
-a lightweight one that has a dated heading: that release's day ends at the later tag's moment, so the later
-release lists no milestones, and the ones closed up to its commit sit under the release before it.
+reached in that window and the other shows none. A later release cut the same day as a lightweight one with a dated heading takes only the milestones closed after its own commit; the ones closed before it sit under the earlier release. A later lightweight tag with no usable dated heading lists none.
 
 **Where you meet it:** [Team Agile](modules/solitaire-agile.md#releases-what-shipped-read-from-git), "Releases:
 what shipped, read from git"
 
-**Issue:** [#791](https://github.com/johnfrog76/toolkit/issues/791)
+**Issue:** [#1243](https://github.com/johnfrog76/toolkit/issues/1243)
 
 ### A webhook set after the agent started is not seen
 
@@ -222,9 +220,9 @@ run instead, and a row's real-service half is walked on a Mac.
 
 **Where you meet it:** [Verifying an install](../VERIFY.md#rows-added-by-a-fix), "Rows added by a fix"
 
-**Issue:** each row's own, where it has one: [#146](https://github.com/johnfrog76/toolkit/issues/146),
-[#529](https://github.com/johnfrog76/toolkit/issues/529); the CI steps that would close more of them are
-[#891](https://github.com/johnfrog76/toolkit/issues/891)
+**Issue:** [#891](https://github.com/johnfrog76/toolkit/issues/891) for the CI steps that would close more of them;
+each row's own, named in the row, and the open ones carry the
+[`verify-close`](https://github.com/johnfrog76/toolkit/issues?q=label%3Averify-close) label
 
 ### The web UI is on TypeScript 6
 
