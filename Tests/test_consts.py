@@ -10,10 +10,13 @@ Run directly:  python3 Tests/test_consts.py
 Under pytest:  python3 -m pytest Tests/
 """
 
+import ast
+import io
 import ipaddress
 import json
 import re
 import sys
+import tokenize
 import unittest
 from pathlib import Path
 
@@ -990,9 +993,46 @@ class NoPythonSourceRetypesIt(unittest.TestCase):
     # The allowlist, and why each entry is on it:
     #   agent/core/consts.py -- the reader. It names keys, not values.
     #   Tests/                -- the tests, which must state the values to check them.
-    # Comment and docstring lines are skipped everywhere rather than whole files
+    # Comments and docstrings are skipped everywhere rather than whole files
     # being excused: explaining a literal is fine, comparing against one is not.
     ALLOWED = {"agent/core/consts.py"}
+
+    @classmethod
+    def offending_literals(cls, source):
+        """(line, key) for each guarded value inside a code string in ``source``.
+
+        The split is by token, not by the shape of a line: a STRING token (and an
+        f-string's literal part, where the tokenizer makes one) is code unless it
+        is a docstring; a COMMENT is prose. Whatever the statement around it --
+        a return, a yield, a bare expression -- a guarded literal in code is a hit.
+        The match is on one token's text, so a value spread across implicit
+        concatenation (two adjacent literals) is a known limit and is not seen.
+        """
+        docs = []
+        for node in ast.walk(ast.parse(source)):
+            if isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
+                first = node.body[0] if node.body else None
+                if (
+                    isinstance(first, ast.Expr)
+                    and isinstance(first.value, ast.Constant)
+                    and isinstance(first.value.value, str)
+                ):
+                    docs.append((first.lineno, first.end_lineno))
+        string_kinds = {tokenize.STRING}
+        middle = getattr(tokenize, "FSTRING_MIDDLE", None)
+        if middle is not None:
+            string_kinds.add(middle)
+        hits = []
+        for tok in tokenize.generate_tokens(io.StringIO(source).readline):
+            if tok.type not in string_kinds:
+                continue
+            line = tok.start[0]
+            if any(lo <= line <= hi for lo, hi in docs):
+                continue
+            for key, value in cls.GUARDED:
+                if value in tok.string:
+                    hits.append((line, key))
+        return hits
 
     def test_no_runtime_python_carries_a_contract_literal(self):
         offenders = []
@@ -1000,16 +1040,38 @@ class NoPythonSourceRetypesIt(unittest.TestCase):
             rel = py.relative_to(PKG_ROOT).as_posix()
             if rel in self.ALLOWED:
                 continue
-            for i, line in enumerate(py.read_text(encoding="utf-8").splitlines(), 1):
-                code = line.strip()
-                if code.startswith(("#", '"""', "*")):
-                    continue
-                # A docstring body is not code either; the cheap test is whether
-                # the line assigns or compares rather than merely mentions.
-                for key, value in self.GUARDED:
-                    if value in line and re.search(r"[=(\[]|\bin\b|re\.", line):
-                        offenders.append(f"{rel}:{i}  ({key})  {code[:80]}")
+            source = py.read_text(encoding="utf-8")
+            lines = source.splitlines()
+            for line, key in self.offending_literals(source):
+                offenders.append(f"{rel}:{line}  ({key})  {lines[line - 1].strip()[:80]}")
         self.assertEqual(offenders, [], "\n".join(offenders))
+
+    def test_the_guard_flags_a_literal_whatever_the_line_around_it(self):
+        token = "**Closed:**"
+        for name, src in {
+            "return": f'def f():\n    return "{token}"\n',
+            "yield": f'def f():\n    yield "{token}"\n',
+            "f-string": 'def f(day):\n    return f"Posted: {day}"\n',
+            "bare expression": f'x = 1\n"{token}"\n',
+            "single quotes": f"x = None\nf'{token}'\n",
+        }.items():
+            with self.subTest(name):
+                self.assertTrue(self.offending_literals(src), name)
+
+    def test_the_guard_lets_prose_name_a_literal(self):
+        token = "**Closed:**"
+        for name, src in {
+            "function docstring": f'def f():\n    """Writes {token} first."""\n    return 1\n',
+            "module docstring": f'"""The {token} stamp."""\nx = 1\n',
+            "class docstring": f'class C:\n    """{token}"""\n',
+            "comment": f"x = 1  # {token}\n",
+        }.items():
+            with self.subTest(name):
+                self.assertEqual(self.offending_literals(src), [], name)
+
+    def test_a_string_after_the_docstring_is_still_code(self):
+        src = 'def f():\n    """Prose."""\n    return "**Closed:**"\n'
+        self.assertEqual([k for _, k in self.offending_literals(src)], ["stamps.closed"])
 
 
 class TheDockerPageCarriesTheAgentsHeaders(unittest.TestCase):
