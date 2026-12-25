@@ -91,6 +91,20 @@ function Assert-Contains {
 
 # Children start in the host this suite runs in; tracker stubs first on PATH.
 . (Join-Path $PSScriptRoot 'Get-TestHost.ps1')
+function Invoke-ConfigChild {
+    <#
+      Every child pwsh this suite starts, through the shared helper: the host this
+      suite runs in, the output and the exit code back, and a child that died
+      inside the .NET runtime reported as a CRASH and failed by name rather than
+      read as a wrong exit code.
+    #>
+    param([string]$Command, [string]$File, [string[]]$Arguments = @(), [switch]$NonInteractive)
+    $script:childCrashed = $false
+    $r = Invoke-P20TestChild @PSBoundParameters
+    if ($r.Crashed) { Assert-True "a child pwsh did not crash inside the runtime (exit $($r.ExitCode))" $false $r.CrashMessage; $script:childCrashed = $true }
+    return $r
+}
+
 # -- No row can reach a real tracker ------------------------------------------
 # A signed-in machine answers `az` and `gh` for real. Every child this suite starts inherits
 # a PATH with stub az and gh first (Tests/Get-TestHost.ps1): each logs what it was asked and
@@ -139,20 +153,6 @@ function New-ConfigSandbox {
     Invoke-LockRetry 'scratch copy' { Copy-Item (Join-Path $pkgRoot 'consts.json') $pkg -Force }
     Invoke-LockRetry 'scratch copy' { Copy-Item (Join-Path $pkgRoot 'Scripts') $pkg -Recurse -Force }
     return @{ Root = $root; Pkg = $pkg; Hub = $hub; Script = (Join-Path $pkg 'Scripts/Set-ToolkitConfig.ps1') }
-}
-
-function Invoke-ConfigChild {
-    <#
-      Every child pwsh this suite starts, through the shared helper: the host this
-      suite runs in, the output and the exit code back, and a child that died
-      inside the .NET runtime reported as a CRASH and failed by name rather than
-      read as a wrong exit code.
-    #>
-    param([string]$Command, [string]$File, [string[]]$Arguments = @(), [switch]$NonInteractive)
-    $script:childCrashed = $false
-    $r = Invoke-P20TestChild @PSBoundParameters
-    if ($r.Crashed) { Assert-True "a child pwsh did not crash inside the runtime (exit $($r.ExitCode))" $false $r.CrashMessage; $script:childCrashed = $true }
-    return $r
 }
 
 function Invoke-Config {
