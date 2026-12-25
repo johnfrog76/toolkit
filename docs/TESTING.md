@@ -1110,6 +1110,7 @@ system module paths at startup, so a child inherits them straight back. It has t
 the shell that runs the command, before the first command resolves -- which is what the line above
 does, and what `Tests/Test-ExitCodes.ps1` does for every child process it spawns; a suite that skips
 it can pass by exercising a different product entirely.
+`Tests/Test-ExitCodes.ps1` also gives every child a hub of its own: an empty folder under the system temp, named per run and removed when the suite ends, set as `PROMPTS_ROOT` before the module is imported, so a child never resolves the runner's hub or the `promptsRoot` the checkout's `config.local.json` names. A case that builds its own hub passes its own.
 
 Run all four after installing on a new machine, and after changing anything. A green suite is what
 makes the install trustworthy for real work.

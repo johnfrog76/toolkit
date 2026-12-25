@@ -41,6 +41,16 @@ $modPath = Join-Path ($pkgRoot) 'utilities.psm1'
 . (Join-Path $PSScriptRoot 'Get-TestHost.ps1')
 $cfgPrefix = Resolve-P20ConfigPrefix -PackageRoot $pkgRoot
 
+# Every child gets a hub of its own: an empty folder under the system temp, named per run
+# and removed in the finally at the foot of this file. A child that is not handed its own
+# hub (the cases below that build one say so with PROMPTS_ROOT in -Environment) resolves
+# the one this folder is, never whatever the runner or the machine's config names.
+$script:scratchHub = Join-Path ([System.IO.Path]::GetTempPath()) "exitcode-scratchhub-$([guid]::NewGuid())"
+New-Item -ItemType Directory -Path $script:scratchHub -Force | Out-Null
+$script:scratchHubLine = "`$env:PROMPTS_ROOT = '$($script:scratchHub -replace "'", "''")'"
+
+try {
+
 # ── Test harness ──────────────────────────────────────────────────────────────
 
 $script:passed = 0
@@ -94,6 +104,7 @@ function Invoke-ChildExitCode {
     $pref = if ($Strict) { "`$ErrorActionPreference = 'Stop'" } else { '' }
     $body = @"
 $pref
+$($script:scratchHubLine)
 $(Get-IsolationLine)
 Import-Module '$modPath' -DisableNameChecking -Force *> `$null
 $Snippet
@@ -124,7 +135,7 @@ function Invoke-ChildRun {
     # active: the variable consts.json names under env.activeSpace replaces
     # activeSpace for this child only. A caller's own -Environment may override it.
     $spaceVar = (Get-Content (Join-Path $pkgRoot 'consts.json') -Raw | ConvertFrom-Json).env.activeSpace
-    $envMap = @{ $spaceVar = 'azure-demo' }
+    $envMap = @{ $spaceVar = 'azure-demo'; PROMPTS_ROOT = $script:scratchHub }
     foreach ($k in $Environment.Keys) { $envMap[$k] = $Environment[$k] }
     $envLines = ''
     foreach ($k in $envMap.Keys) { $envLines += "`$env:$k = '$($envMap[$k])'`n" }
@@ -203,6 +214,13 @@ Assert-True "the child's module path is this package and nothing else" `
     ($isolation.Output -match ("(?m)^MODULEPATH=" + [regex]::Escape($pkgRoot) + "\s*$")) $isolation.Output
 Assert-True "no module outside the package is loadable in the child" `
     ($isolation.Output -match 'FOREIGN=0') $isolation.Output
+
+# A child the suite starts resolves the scratch hub, not the checkout's configured promptsRoot.
+# The probe prints a verdict and never the path it compared against.
+$hubProbe = Invoke-ChildRun "Write-Host ('HUBISSCRATCH=' + ([string]`$global:P20Config.PromptsRoot -eq '$($script:scratchHub -replace "'", "''")'))"
+Assert-True "a child resolves the suite's scratch hub, not the configured promptsRoot" ($hubProbe.Output -match '(?m)^HUBISSCRATCH=True\s*$') $hubProbe.Output
+$hubPlain = Invoke-ChildRun "Write-Host ('HUBISSCRATCH=' + ([string]`$global:P20Config.PromptsRoot -eq '$($script:scratchHub -replace "'", "''")'))" -Environment @{ TOOLKIT_QUIET_STARTUP = '1' }
+Assert-True "...also when the case passes its own environment" ($hubPlain.Output -match '(?m)^HUBISSCRATCH=True\s*$') $hubPlain.Output
 
 Write-Host ""
 
@@ -956,6 +974,7 @@ Write-Host "-- A script run on its own records its stated reason --" -Foreground
 
 $standaloneScript = (Join-Path (Join-Path $pkgRoot 'Scripts') 'Edit-WorkItem.ps1') -replace "'", "''"
 $standaloneBody = @"
+$($script:scratchHubLine)
 $(Get-IsolationLine)
 & '$standaloneScript' 42
 `$code = `$LASTEXITCODE
@@ -1019,6 +1038,7 @@ try {
     $moduleRun = Invoke-ChildRun "$hintProbe`nWrite-Output ""FROM=`$((Get-Command Write-CliError).Module.Name)"""
     $fallbackTmp = [System.IO.Path]::Combine([System.IO.Path]::GetTempPath(), "exitcode-hint-$([guid]::NewGuid()).ps1")
     Set-Content -Path $fallbackTmp -Encoding UTF8 -Value @"
+$($script:scratchHubLine)
 $(Get-IsolationLine)
 . '$fallbackPath'
 $hintProbe
@@ -1406,6 +1426,11 @@ Write-Host ""
 Remove-Item $script:probeDir -Recurse -Force -ErrorAction SilentlyContinue
 
 Write-Host ""
+}
+catch {
+    Assert-True "the suite ran to the end without a terminating error -- $($_.Exception.Message)" $false
+}
+finally { Remove-Item -LiteralPath $script:scratchHub -Recurse -Force -ErrorAction SilentlyContinue }
 
 # ── Summary ──────────────────────────────────────────────────────────────────
 
