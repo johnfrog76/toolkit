@@ -1002,7 +1002,10 @@ Move-P20HubFile -Source '$((Join-Path $helperDir 'hub/cur/f.md') -replace "'", "
         if ($start -ge 0 -and $end -gt $start) { try { $j = $ran.All.Substring($start, $end - $start + 1) | ConvertFrom-Json } catch { $j = $null } }
         $inReview = ($null -ne $j -and "$($j.review)".Contains('A card for the review'))
         Assert-Equal "NewWorkReview: $($row.case): in the review exactly when the rule takes it" ([string][bool]$row.included) ([string]$inReview) $ran.All
-        $named = ($null -ne $j -and @($j.outside_hub) -contains (Format-P20OutOfHubLine -Path $cardLink))
+        # Left out and nothing else to review, the verb refuses (exit 2) and its message names the link;
+        # otherwise the answer's outside_hub does.
+        $line = Format-P20OutOfHubLine -Path $cardLink
+        $named = if ($null -ne $j) { @($j.outside_hub) -contains $line } else { $ran.All.Contains($line) }
         Assert-Equal '  outside_hub names it exactly when it is left out' ([string](-not $row.included)) ([string]$named) $ran.All
         & $clearEntry $cardLink
     }

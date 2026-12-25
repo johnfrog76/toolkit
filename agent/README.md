@@ -417,7 +417,8 @@ and every path above is resolved through `hub_folder()`.
 
 `/review-preview`, `/resume-preview` and `POST /review/generate` do their work by running a CLI
 verb -- `PublishWorkReview -Preview`, `UpdateResume -Preview`, `NewWorkReview` -- and parsing the
-JSON it prints. They go through **`bridge._run`**, with the function resolved out of the CLI's own
+JSON it prints; a stated refusal of `NewWorkReview` arrives as a non-zero exit with its sentence on stderr, and
+`POST /review/generate` answers it as a 400 carrying that sentence. They go through **`bridge._run`**, with the function resolved out of the CLI's own
 command table and the parameters travelling as argv.
 
 That is the point of the row rather than an implementation note: there is one thing in this repo
