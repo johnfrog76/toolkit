@@ -608,7 +608,7 @@ function Assert-HubWritable {
     param([string]$Key)
     if (-not $hubRoot) {
         Deny "'$Key' is the hub's, and no hub is configured." `
-            "Set promptsRoot first: Config -Set promptsRoot=<path to your hub>."
+            "Set promptsRoot first: $($cliPrefix)Config -Set promptsRoot=<path to your hub>."
     }
     if (-not (Test-P20HubRoot $hubRoot)) {
         Deny (Get-P20HubMissingMessage $hubRoot) `
@@ -894,7 +894,7 @@ foreach ($pair in (ConvertTo-SetPairs $Set)) {
     if ($key -eq 'activeSpace') {
         $slugs = @($resolvedOrgs | ForEach-Object { $_.slug })
         if ($slugs.Count -gt 0 -and -not ($slugs -contains [string]$value)) {
-            Deny "'$value' is not a Space this machine knows." "Available: $($slugs -join ', '). Add one with Config -Set spaces.<slug>.name=<name>."
+            Deny "'$value' is not a Space this machine knows." "Available: $($slugs -join ', '). Add one with $($cliPrefix)Config -Set spaces.<slug>.name=<name>."
         }
     }
     $old = (Get-ResolvedSetting $key)
