@@ -20,6 +20,10 @@
 # PowerShell 5.1 clean: no ternary, no null-coalescing, ASCII only.
 #
 
+# The agent port's one resolver and its one range rule, defined for the caller too
+# (SendTeams words its refusal with Write-P20AgentPortRefusal).
+if (-not (Test-Path Function:\Get-P20AgentPort)) { . (Join-Path $PSScriptRoot 'Get-AgentPort.ps1') }
+
 function Merge-P20RecipientInto {
     # Lay one recipients object over a hashtable of recipients, field by field.
     param([hashtable]$Into, $Recipients)
@@ -39,7 +43,7 @@ function Merge-P20RecipientInto {
 
 function Read-P20CommunicationConfig {
     <#
-      @{ Recipients = @{ <key> = <entry> }; AgentPort = <int> } for the package
+      @{ Recipients = @{ <key> = <entry> }; AgentPort = <int>; AgentPortError = <error record or $null> } for the package
       at -Root, as this machine resolves it: config.default.json, then
       config.local.json; the active Space's from the shipped Spaces, hub.json and
       this machine's spaces.<slug> patch, in that order.
@@ -103,10 +107,15 @@ function Read-P20CommunicationConfig {
     }
     foreach ($k in $spaceRecipients.Keys) { $recipients[$k] = $spaceRecipients[$k] }
 
+    # The port is the agent launchers' own resolver, over the same two files. Not
+    # set anywhere keeps the shipped 4100; a value that is set and not a port is
+    # handed back as AgentPortError for the caller to refuse or to name safely.
     $port = 4100
-    foreach ($source in @($defaults, $local)) {
-        if ($source -and $source.web -and $source.web.agentPort) { $port = [int]$source.web.agentPort }
+    $portError = $null
+    try { $port = Get-P20AgentPort -RepoRoot $Root }
+    catch {
+        if ($_.Exception.Data -and $_.Exception.Data['P20AgentPortRefusal']) { $portError = $_; $port = 0 }
     }
 
-    return @{ Recipients = $recipients; AgentPort = $port }
+    return @{ Recipients = $recipients; AgentPort = $port; AgentPortError = $portError }
 }

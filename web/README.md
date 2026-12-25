@@ -57,8 +57,8 @@ What each `npm run` script does:
 | `npm run type-check` | `tsc --noEmit` | Clean on this commit |
 | `npm run format` | `prettier --write src` | |
 | `npm run format:check` | `prettier --check src` | |
-| `npm test` | `node tests/viteconfig.mjs && jest` | The build contract first -- 4 checks, no browser -- then the shell's suites |
-| `npm run test:config` | `node tests/viteconfig.mjs` | `vite.config.ts` alone: a build declares no `/api` proxy, serving resolves one and prefers `P20_AGENT_PORT`, and the dev port stays a literal the PowerShell readers find |
+| `npm test` | `node tests/viteconfig.mjs && jest` | The build contract first -- checks with no browser, and the `web.agentPort` rule's table -- then the shell's suites |
+| `npm run test:config` | `node tests/viteconfig.mjs` | `vite.config.ts` alone: a build declares no `/api` proxy, serving resolves one and prefers `P20_AGENT_PORT`, the dev port stays a literal the PowerShell readers find, and `web.agentPort`'s rule is held to the table the CLI suite also reads |
 | `npm run test:watch` | `jest --watch` | |
 | `npm run smoke` | `node tests/smoke.mjs` | Playwright, flags off. Needs `npx playwright install chromium` once, and two servers -- see below |
 | `npm run smoke:modules` | `node tests/smoke.mjs --modules=on` | The same, with both module flags on |
@@ -78,6 +78,7 @@ lint && npm test` yourself; nothing in this package does it for you.
 
 ```text
 web/
+├── vite-rules/           the `web.agentPort` rule `vite.config.ts` imports, pure so a table can drive it
 ├── vite.config.ts        dev server on 5174, /api -> the agent on web.agentPort (P20_AGENT_PORT,
 │                        else the two config files), outDir dist/client, and the @consts
 │                        alias -> ../consts.json (the contract file), and @changelog ->

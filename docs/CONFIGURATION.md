@@ -244,7 +244,7 @@ no separate switch.
 **`web.agentPort` is a port, 1 to 65535.** `tkConfig -Set web.agentPort=<n>` refuses anything else and writes
 nothing. A file that already holds a negative, too large or non-numeric value still loads (a `0` there reads as unset, as ever); `tkAgent` and `tkWeb` then refuse when they need the port, though `-Stop` never does, saying
 `web.agentPort is <n>, which is not a port.` with the range in the hint, where a port nowhere in configuration is
-`web.agentPort is not set`.
+`web.agentPort is not set`. The same rule is read by `tkSendTeams` (it refuses, as `tkAgent` does), by the inventory (the Web UI row reads `off` with the same sentence, and never refuses), by the script-rendered help (it keeps the shipped default) and by `web/vite.config.ts`, which ignores a `P20_AGENT_PORT` that is not a port and throws the same sentence for a configured one; a `0` is unset everywhere.
 
 **`web.agentPort` reaches the whole product.** One resolver, `Scripts/Get-AgentPort.ps1`
 -- `config.default.json` patched by `config.local.json`, last read wins -- is what `tkAgent` listens

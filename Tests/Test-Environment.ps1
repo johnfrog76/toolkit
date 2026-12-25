@@ -635,6 +635,41 @@ foreach ($case in $sugCases) {
     Assert-True "the Suggestions row, $($case.Name): $($case.State), and the line that changes it" ($sugRow -and $sugRow.state -ceq $case.State -and ([string]$sugRow.config).EndsWith($case.Line)) "$($sugRow.state) | $($sugRow.config) | $($sugRow.note)"
 }
 
+# The Web UI and agent row reads the port through the launchers' own resolver, over scratch
+# config files: a value that is not a port is `off` with Agent's sentence, unset and 0 are
+# `not configured` (0 reads as unset, so the shipped default would stand where the scratch
+# default has none), and nothing throws.
+$webPortRoot = Join-Path ([System.IO.Path]::GetTempPath()) ("p20-env-webport-" + [guid]::NewGuid().ToString('N').Substring(0, 8))
+New-Item -ItemType Directory -Path $webPortRoot -Force | Out-Null
+try {
+    Copy-Item (Join-Path $pkgRoot 'Config') $webPortRoot -Recurse -Force
+    foreach ($row in @(
+            @{ D = $null; L = $null; State = 'not configured'; Note = 'start it with' },
+            @{ D = '0'; L = $null; State = 'not configured'; Note = 'start it with' },
+            @{ D = '4100'; L = $null; State = 'on'; Note = 'start it with' },
+            @{ D = '4100'; L = '0'; State = 'on'; Note = 'start it with' },
+            @{ D = '4100'; L = '65535'; State = 'on'; Note = 'start it with' },
+            @{ D = '4100'; L = '65536'; State = 'off'; Note = 'web.agentPort is 65536, which is not a port.' },
+            @{ D = '4100'; L = '-5'; State = 'off'; Note = 'web.agentPort is -5, which is not a port.' },
+            @{ D = '4100'; L = '"abc"'; State = 'off'; Note = 'web.agentPort is abc, which is not a port.' },
+            @{ D = '4100'; L = '4100.5'; State = 'off'; Note = 'web.agentPort is 4100.5, which is not a port.' },
+            @{ D = '4100'; L = 'true'; State = 'off'; Note = 'web.agentPort is True, which is not a port.' })) {
+        $defaultText = '{ "commandPrefix": "tk" }'
+        if ($null -ne $row.D) { $defaultText = "{ `"commandPrefix`": `"tk`", `"web`": { `"agentPort`": $($row.D) } }" }
+        [System.IO.File]::WriteAllText((Join-Path $webPortRoot 'config.default.json'), $defaultText, (New-Object System.Text.UTF8Encoding($false)))
+        $localPath = Join-Path $webPortRoot 'config.local.json'
+        Remove-Item $localPath -ErrorAction SilentlyContinue
+        if ($null -ne $row.L) { [System.IO.File]::WriteAllText($localPath, "{ `"web`": { `"agentPort`": $($row.L) } }", (New-Object System.Text.UTF8Encoding($false))) }
+        $webRow = $null
+        $threw = ''
+        try { $webRow = @(Get-P20OptionalSurfaces -Config @{ ActiveSpace = 'gh'; Spaces = @() } -Features @{} -Prefix 'tk' -PackageRoot $webPortRoot | Where-Object { $_.key -eq 'web' })[0] }
+        catch { $threw = $_.Exception.Message }
+        Assert-True "the Web UI row for a default of '$($row.D)' and a local port of '$($row.L)': $($row.State), and the inventory does not throw" ($threw -eq '' -and $webRow -and $webRow.state -ceq $row.State -and ([string]$webRow.note).StartsWith($row.Note)) "$threw | $($webRow.state) | $($webRow.note)"
+    }
+}
+catch { Assert-True 'the Web UI port rows ran to the end' $false $_.Exception.Message }
+finally { Remove-Item $webPortRoot -Recurse -Force -ErrorAction SilentlyContinue }
+
 # The team size (spaces[].features.teamSize): a NUMBER the Space states. It rides
 # Team Agile as the suggestion's row does: off, saying so, where Team Agile is off
 # (the switch, or the Space's howIWork, resolved before the row is read); where it
