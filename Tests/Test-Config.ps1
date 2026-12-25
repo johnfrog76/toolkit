@@ -60,12 +60,21 @@ $script:errors = @()
 # From then on an assertion counts neither way; each later crash still records its own named failure.
 $script:childCrashed = $false
 $script:skippedAfterCrash = 0
+# The same for a child that did not finish: the first hang costs one timeout, and nothing after it starts a child
+# or counts. Not retried.
+$script:childHung = $false
+$script:skippedAfterHang = 0
 
 function Assert-True {
     param([string]$TestName, [bool]$Condition, [string]$Detail = '')
     if ($script:childCrashed -and -not $TestName.StartsWith('a child pwsh did not crash')) {
         $script:skippedAfterCrash++
         Write-Host "  SKIP  $TestName (a child crashed earlier in this run)" -ForegroundColor DarkYellow
+        return
+    }
+    if ($script:childHung -and -not $TestName.StartsWith('a child finished within')) {
+        $script:skippedAfterHang++
+        Write-Host "  SKIP  $TestName (a child hung earlier in this run)" -ForegroundColor DarkYellow
         return
     }
     if ($Condition) {
@@ -93,6 +102,15 @@ function Assert-Contains {
 
 # Children start in the host this suite runs in; tracker stubs first on PATH.
 . (Join-Path $PSScriptRoot 'Get-TestHost.ps1')
+function Read-ChildJson {
+    # A child's output as JSON, or $null with a failed row of its own: an empty output (a child that hung or died)
+    # must fail a row, not throw out of the group.
+    param([string]$Text, [string]$What)
+    if ([string]::IsNullOrWhiteSpace($Text)) { Assert-True "$What printed JSON" $false 'the output was empty'; return $null }
+    try { return ($Text | ConvertFrom-Json) }
+    catch { Assert-True "$What printed JSON" $false $_.Exception.Message; return $null }
+}
+
 function Invoke-ConfigChild {
     <#
       Every child pwsh this suite starts, through the shared helper: the host this
@@ -101,12 +119,17 @@ function Invoke-ConfigChild {
       read as a wrong exit code.
     #>
     param([string]$Command, [string]$File, [string[]]$Arguments = @(), [switch]$NonInteractive, [int]$TimeoutSeconds = (Get-P20TestChildTimeoutSeconds))
+    $what = if ($File) { $File } else { $Command }
+    if ($what.Length -gt 120) { $what = $what.Substring(0, 120) }
+    if ($script:childHung) {
+        Write-Host "  SKIP  a child was not started (a child hung earlier in this run): $what" -ForegroundColor DarkYellow
+        return [PSCustomObject]@{ Output = ''; ExitCode = -1; Crashed = $false; CrashMessage = ''; Hung = $false; HangMessage = ''; Skipped = $true }
+    }
     $r = Invoke-P20TestChild @PSBoundParameters
     if ($r.Hung) {
         # A hang is its own failure, named by the row; it is not a runtime crash and is not retried.
-        $what = if ($File) { $File } else { $Command }
-        if ($what.Length -gt 120) { $what = $what.Substring(0, 120) }
         Assert-True "a child finished within $TimeoutSeconds s: $what" $false $r.HangMessage
+        $script:childHung = $true
     }
     if ($r.Crashed) { Assert-True "a child pwsh did not crash inside the runtime (exit $($r.ExitCode))" $false $r.CrashMessage; $script:childCrashed = $true }
     return $r
@@ -290,7 +313,7 @@ try {
     Assert-Contains 'it holds the key that was set' $afterText 'someone@example.com'
     Assert-True 'and nothing else from the shipped file' ($afterText -notlike '*workItemTypes*') $afterText
 
-    $listed2 = (Invoke-Config $box @('-List', '-AsJson')).Output | ConvertFrom-Json
+    $listed2 = Read-ChildJson (Invoke-Config $box @('-List', '-AsJson')).Output '-List -AsJson'
     $emailRow2 = @($listed2.settings | Where-Object { $_.key -eq 'email' })
     Assert-Equal 'email now reads from local' 'local' $emailRow2[0].source
     Assert-Equal 'and carries the value that was written' 'someone@example.com' $emailRow2[0].value
@@ -324,7 +347,7 @@ try {
     Set-HubRoot $box
     [void](Invoke-Config $box @('-Set', 'spaces.fx.name=Fixture Space', '-Hub'))
     [void](Invoke-Config $box @('-Set', 'activeSpace=azure-demo'))
-    $plain = (Invoke-Config $box @('-List', '-AsJson')).Output | ConvertFrom-Json
+    $plain = Read-ChildJson (Invoke-Config $box @('-List', '-AsJson')).Output '-List -AsJson'
     Assert-Equal 'without the override, -List is in the file''s Space' 'azure-demo' $plain.activeSpace
 
     [System.Environment]::SetEnvironmentVariable($overrideName, 'fx')
@@ -882,7 +905,7 @@ try {
         Assert-Equal '#6: ...and the promptsFolder both loaders require, the shipped one' 'azure-demo' $patch.promptsFolder
         Assert-True '#6: ...and NO name or status of its own to merge over the shipped ones' `
             (-not $patch.PSObject.Properties['name'] -and -not $patch.PSObject.Properties['status']) (Get-HubText $onramp)
-        $listed = (Invoke-Config $onramp @('-List', '-AsJson')).Output | ConvertFrom-Json
+        $listed = Read-ChildJson (Invoke-Config $onramp @('-List', '-AsJson')).Output '-List -AsJson'
         $eff = @{}
         foreach ($row in @($listed.settings)) { $eff[$row.key] = $row.value }
         Assert-Equal '#6: the merged org keeps its shipped name' 'Azure demo' $eff['spaces.azure-demo.name']
@@ -2262,6 +2285,9 @@ Write-Host ''
 Write-Host '=======================================================' -ForegroundColor Cyan
 $total = $script:passed + $script:failed
 Write-Host "  Results: $($script:passed)/$total passed" -ForegroundColor $(if ($script:failed -eq 0) { 'Green' } else { 'Red' })
+if ($script:skippedAfterHang -gt 0) {
+    Write-Host "  $($script:skippedAfterHang) rows skipped after a child hung; the first hang is the failure to read" -ForegroundColor Red
+}
 if ($script:skippedAfterCrash -gt 0) {
     Write-Host "  $($script:skippedAfterCrash) rows skipped after a child crashed; rerun the suite alone" -ForegroundColor Red
 }
