@@ -1108,6 +1108,18 @@ describe("the seat dialog: Assign and Change on a saved org", () => {
     await waitFor(() => expect(screen.queryByTestId("org-portrait-dialog")).toBeNull());
   };
   const lastParams = () => runStaff.mock.calls[runStaff.mock.calls.length - 1][0].params;
+  /**
+   * The seat dialog is gone AND the button the next step clicks is reachable. Fluent's modal sets and
+   * lifts aria-hidden on the rest of the page on a 250 ms timer, so a dialog that stays open past that
+   * (a slow runner) leaves the page hidden for up to 250 ms after its test id is gone -- unless focus
+   * returning to the page lifts it first (Cancel does; Save waits for a new etag). A role query on the
+   * page in that gap finds nothing. The office is looked up inside the retry because a refetch can
+   * redraw it.
+   */
+  const closedAndReachable = async (positionId: string, name: string) => {
+    await waitFor(() => expect(screen.queryByTestId("org-seat-dialog")).toBeNull());
+    await waitFor(() => within(office(positionId)).getByRole("button", { name }));
+  };
 
   /** The name each family's current model is served by (familyNames). */
   const named = (family: string) => FAMILY_NAMES[family];
@@ -1726,7 +1738,7 @@ describe("the seat dialog: Assign and Change on a saved org", () => {
       "-IfMatch",
       TEST_ETAG,
     ]);
-    await waitFor(() => expect(screen.queryByTestId("org-seat-dialog")).toBeNull());
+    await closedAndReachable("owner", "Change Owner, Sam");
     runStaff.mockClear();
     dialog = open("owner", "Change Owner, Sam");
     fireEvent.change(within(dialog).getByTestId("org-seat-person"), { target: { value: "Kim" } });
@@ -1869,7 +1881,7 @@ describe("the seat dialog: Assign and Change on a saved org", () => {
     fireEvent.click(within(picker).getByTestId("org-portrait-confirm"));
     await waitFor(() => expect(screen.queryByTestId("org-portrait-dialog")).toBeNull());
     fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
-    await waitFor(() => expect(screen.queryByTestId("org-seat-dialog")).toBeNull());
+    await closedAndReachable("pm", `Change PM, ${modelNameOf("opus")}`);
     expect(runStaff).not.toHaveBeenCalled();
     dialog = open("pm", `Change PM, ${modelNameOf("opus")}`);
     expect(within(dialog).getByTestId("org-seat-portrait-preview").getAttribute("data-face")).toBe(
