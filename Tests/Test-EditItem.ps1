@@ -103,6 +103,7 @@ function global:gh {
     if (`$args[0] -eq 'issue' -and `$args[1] -eq 'view' -and "`$(`$args[2])" -eq '99') { `$global:LASTEXITCODE = 1; return 'GraphQL: Could not resolve to an issue or pull request with the number of 99. (repository.issue)' }
     if (`$args[0] -eq 'issue' -and `$args[1] -eq 'view' -and (`$args -contains 'body')) { `$global:LASTEXITCODE = 0; return '{"body":"The parent body."}' }
     if (`$args[0] -eq 'issue' -and `$args[1] -eq 'view') { `$global:LASTEXITCODE = 0; return '{"title":"A thing worth pinning","state":"OPEN","url":"https://github.com/acme/widgets/issues/12"}' }
+    if (`$args[0] -eq 'api' -and "`$(`$args[1])" -eq 'repos/acme/widgets' -and `$env:P20_TEST_REPO_READ_FAIL) { `$global:LASTEXITCODE = 1; return 'gh: HTTP 502 reading the repository' }
     if (`$args[0] -eq 'api' -and "`$(`$args[1])" -eq 'repos/acme/widgets/issues/41') { `$global:LASTEXITCODE = 0; return '{"id":9001,"number":41}' }
     if (`$args[0] -eq 'api' -and "`$(`$args[3])" -like '*/sub_issues' -and `$env:P20_TEST_SUBISSUES_REFUSED) { `$global:LASTEXITCODE = 1; return 'gh: Not Found (HTTP 404)' }
     if (`$args[0] -eq 'issue' -and `$args[1] -eq 'pin' -and `$env:P20_TEST_PINS_FULL) { `$global:LASTEXITCODE = 1; return 'GraphQL: Issue pin limit reached for this repository (pinIssue)' }
@@ -253,6 +254,11 @@ try {
     Assert-True '-WhatIf exits 0' ($r.Text -match 'EXIT=0') $r.Text
     $r = Invoke-Edit 'tkNewItem -FromCard K7M2 -ReadOnly'
     Assert-True '-ReadOnly is the same dry run' ($r.Text -match 'DRY RUN' -and -not (@($r.Calls) -match '^gh issue create')) $r.Text
+    # The repository's visibility is read for a line before the issue; a read that fails is not the verb failing.
+    foreach ($dry in @('-ReadOnly', '-WhatIf')) {
+        $r = Invoke-Edit "`$env:P20_TEST_REPO_READ_FAIL = '1'; tkNewItem -FromCard K7M2 $dry"
+        Assert-True "NewItem $dry with the repository read refused: the dry run, exit 0, no Error:" ($r.Text -match 'DRY RUN' -and $r.Text -match 'EXIT=0' -and $r.Text -notmatch 'Error:' -and $r.Text -notmatch 'exit code') $r.Text
+    }
 
     $r = Invoke-Edit 'tkNewItem -FromCard K7M2'
     $creates = @($r.Calls | Where-Object { $_ -match '^gh issue create' })
