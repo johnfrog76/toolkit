@@ -44,6 +44,22 @@ $testDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $pkgRoot = Split-Path $testDir -Parent
 $reviewScript = Join-Path $pkgRoot 'Scripts/Generate-Review.ps1'
 
+# The script run as a child, because a refusal exits 2: the text it printed, then X=<exit code>.
+function Invoke-ReviewChild {
+    param([string]$Arguments)
+    return (Invoke-P20TestHost -Command "& '$($reviewScript -replace "'", "''")' $Arguments ; 'X=' + `$LASTEXITCODE" | Out-String)
+}
+
+# One stated refusal: exit 2, exactly one Error: line carrying the sentence, the Hint, no JSON answer.
+function Assert-Refused {
+    param([string]$Name, [string]$Out, [string]$Sentence, [string]$Hint)
+    $ok = ($Out -match 'X=2' -and $Out -match ('(?m)^Error: ' + [regex]::Escape($Sentence)) -and
+        @([regex]::Matches($Out, '(?m)^Error: ')).Count -eq 1 -and
+        $Out -match ('(?m)^Hint:\s+' + [regex]::Escape($Hint)) -and
+        $Out -notmatch '"error"' -and $Out -notmatch '(?m)^\s*\{')
+    Assert-True $Name $ok $Out
+}
+
 $script:passed = 0
 $script:failed = 0
 $script:errors = @()
@@ -216,15 +232,11 @@ try {
     Write-Host ""
     Write-Host "  Edge cases" -ForegroundColor Magenta
 
-    $reversed = & $reviewScript -StartDate '2026-05-13' -EndDate '2026-05-01' | ConvertFrom-Json
-    Assert-True 'reversed dates are refused, in JSON' ($null -ne $reversed.error) $reversed.error
-
-    $badFormat = & $reviewScript -StartDate 'May 1' -EndDate 'May 13' | ConvertFrom-Json
-    Assert-True 'a non-ISO date is refused, in JSON' ($null -ne $badFormat.error) $badFormat.error
-
-    $empty = & $reviewScript -StartDate '2020-01-01' -EndDate '2020-01-31' | ConvertFrom-Json
-    Assert-True 'a range with no work says so rather than writing an empty file' `
-        ($null -ne $empty.error) $empty.error
+    Assert-Refused 'reversed dates are refused, exit 2' (Invoke-ReviewChild "-StartDate 2026-05-13 -EndDate 2026-05-01") 'StartDate must be before or equal to EndDate' 'Swap the two dates'
+    Assert-Refused 'a non-ISO date is refused, exit 2' (Invoke-ReviewChild "-StartDate May1 -EndDate May13") 'Dates must be YYYY-MM-DD format' 'For example: '
+    $emptyOut = Invoke-ReviewChild "-StartDate 2020-01-01 -EndDate 2020-01-31"
+    Assert-Refused 'a range with no work says so rather than writing an empty file, exit 2' $emptyOut 'No work artifacts found between 2020-01-01 and 2020-01-31' 'Widen the date range'
+    Assert-True 'and writes nothing for it' (-not (Test-Path (Join-Path $hub 'reviews/first/2020'))) $emptyOut
 
     # The help names the file a review is written to, on -Help and when a date is left out.
     $reviewFile = ((Get-Content -LiteralPath (Join-Path $pkgRoot 'consts.json') -Raw -Encoding UTF8) | ConvertFrom-Json).reviews.fileName
@@ -254,7 +266,7 @@ try {
         (Test-Path (Join-Path $hub 'reviews/first+second/2026/2026-05-11_2026-05-13/review.md'))
 
     # The prose pass writes into review.md, so a second run for a range must not
-    # write over it. The refusal is JSON, which the route answers as a 400.
+    # write over it. The refusal is a stated one (exit 2), which the route answers as a 400.
     $writtenUp = Join-Path $hub 'reviews/first/2026/2026-05-11_2026-05-13/review.md'
 
     # A scaffold nobody has touched is the one exception: it carries a fingerprint
@@ -275,14 +287,15 @@ try {
     )
     foreach ($row in $touched) {
         [System.IO.File]::WriteAllText($writtenUp, $row.Text, [System.Text.UTF8Encoding]::new($false))
-        $r = & $reviewScript -StartDate '2026-05-11' -EndDate '2026-05-13' -Slugs 'first' | ConvertFrom-Json
-        Assert-Contains "a scaffold with $($row.Why) is refused" "$($r.error)" 'edited or written up'
+        $rOut = Invoke-ReviewChild "-StartDate 2026-05-11 -EndDate 2026-05-13 -Slugs first"
+        Assert-Refused "a scaffold with $($row.Why) is refused, exit 2" $rOut 'A review for this range already exists at reviews/first/2026/2026-05-11_2026-05-13/' 'choose another date range'
+        Assert-Contains "and says it was edited or written up ($($row.Why))" $rOut 'edited or written up'
         Assert-True 'and left exactly as it was' ([System.IO.File]::ReadAllText($writtenUp) -ceq $row.Text)
     }
     $prose = "# A finished review`n`nWritten up by hand, and not a scaffold.`n"
     [System.IO.File]::WriteAllText($writtenUp, $prose, [System.Text.UTF8Encoding]::new($false))
-    $second = & $reviewScript -StartDate '2026-05-11' -EndDate '2026-05-13' | ConvertFrom-Json
-    Assert-Contains 'a second run for a range is refused, naming the file' "$($second.error)" 'already exists'
+    $secondOut = Invoke-ReviewChild "-StartDate 2026-05-11 -EndDate 2026-05-13"
+    Assert-Refused 'a second run for a range is refused, naming the file, exit 2' $secondOut 'A review for this range already exists at' 'choose another date range'
     Assert-True 'and the written review is untouched' ([System.IO.File]::ReadAllText($writtenUp) -ceq $prose)
     Remove-Item -LiteralPath $writtenUp -Force
 

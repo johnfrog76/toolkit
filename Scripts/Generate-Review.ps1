@@ -81,12 +81,14 @@ if (-not $StartDate -or -not $EndDate) {
 
 $datePattern = '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'
 if ($StartDate -notmatch $datePattern -or $EndDate -notmatch $datePattern) {
-    @{ error = "Dates must be YYYY-MM-DD format" } | ConvertTo-Json
-    return
+    Write-CliError -Message 'Dates must be YYYY-MM-DD format' `
+        -Hint "For example: $(Get-CliPrefix)NewWorkReview -StartDate 2026-01-01 -EndDate 2026-04-18"
+    exit 2
 }
 if ($StartDate -gt $EndDate) {
-    @{ error = "StartDate must be before or equal to EndDate" } | ConvertTo-Json
-    return
+    Write-CliError -Message 'StartDate must be before or equal to EndDate' `
+        -Hint 'Swap the two dates, or give an end date on or after the start.'
+    exit 2
 }
 
 # -- Resolve paths -----------------------------------------------------------
@@ -172,8 +174,9 @@ function Test-P20PureScaffold {
 $script:Consts = Get-P20Consts
 $promptsRoot = Get-P20PromptsRoot -PackageRoot (Split-Path -Parent $PSScriptRoot)
 if (-not $promptsRoot -or -not (Test-Path -LiteralPath $promptsRoot)) {
-    @{ error = "PromptsRoot not configured" } | ConvertTo-Json
-    return
+    Write-CliError -Message 'PromptsRoot not configured' `
+        -Hint "Set the hub's folder with $(Get-CliPrefix)Config -Set promptsRoot=<folder>, and check it with $(Get-CliPrefix)Env."
+    exit 2
 }
 
 # Hub-root folder NAMES are the hub's, not this script's: hub.json's "folders"
@@ -351,8 +354,9 @@ try {
     $paths = @($allPaths | Sort-Object)
 
     if ($paths.Count -eq 0) {
-        @{ error = "No work artifacts found between $StartDate and $EndDate"; outside_hub = @(& $outsideLines) } | ConvertTo-Json
-        return
+        Write-CliError -Message (@("No work artifacts found between $StartDate and $EndDate") + @(& $outsideLines) -join "`n") `
+            -Hint 'Widen the date range, or check -Slugs names the Space whose cards you expect.'
+        exit 2
     }
 
     # -- Extract metadata from each file -------------------------------------
@@ -498,8 +502,9 @@ try {
     }
 
     if ($items.Count -eq 0) {
-        @{ error = "No readable files found in date range"; outside_hub = @(& $outsideLines) } | ConvertTo-Json
-        return
+        Write-CliError -Message (@('No readable files found in date range') + @(& $outsideLines) -join "`n") `
+            -Hint 'Widen the date range, or check the cards in it can be opened.'
+        exit 2
     }
 
     # -- Build review markdown -----------------------------------------------
@@ -621,8 +626,9 @@ try {
     # the hub.
     $landing = Get-P20HubMoveState -Source '' -Destination (Join-Path $outDir $script:Consts.reviews.fileName) -Root $promptsRoot
     if ($landing.State -eq 'outside') {
-        @{ error = "$(Format-P20OutOfHubLine -Path $landing.Path) Nothing was written." } | ConvertTo-Json
-        return
+        Write-CliError -Message "$(Format-P20OutOfHubLine -Path $landing.Path) Nothing was written." `
+            -Hint 'Make the reviews folder a real folder inside the hub, not a link that leads out of it.'
+        exit 2
     }
     if (-not (Test-Path -LiteralPath $outDir)) {
         New-Item -ItemType Directory -Path $outDir -Force | Out-Null
@@ -638,8 +644,9 @@ try {
         try { $existing = [System.IO.File]::ReadAllText($outFile) } catch { $existing = $null }
         if ($null -eq $existing -or -not (Test-P20PureScaffold $existing)) {
             $relExisting = "$reviewsFolder/$slugSetStr/$year/$folderRange/$($script:Consts.reviews.fileName)"
-            @{ error = "A review for this range already exists at $relExisting, and it has been edited or written up since it was made. Nothing was written; move or delete it to start over." } | ConvertTo-Json
-            return
+            Write-CliError -Message "A review for this range already exists at $relExisting, and it has been edited or written up since it was made. Nothing was written; move or delete it to start over." `
+                -Hint 'To keep that review, choose another date range.'
+            exit 2
         }
     }
     # The one byte contract (Write-CardText -New): UTF-8, no BOM, LF. Under

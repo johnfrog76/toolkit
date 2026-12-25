@@ -84,8 +84,13 @@ class ReviewGenerateResponse(BaseModel):
 # ---------------------------------------------------------------------------
 
 
-async def run_cli_json(command: str, params: list[str]) -> dict:
+async def run_cli_json(command: str, params: list[str], *, refusal_status: int = 500) -> dict:
     """Run one CLI verb through the bridge and parse its JSON.
+
+    A verb that refuses states why and exits non-zero; through the bridge that
+    is the sentence on stderr. ``refusal_status`` is the HTTP status that
+    sentence is answered with, for a route whose verb refuses a request the
+    caller can correct (400), and 500 for one that has no such refusal.
 
     The bridge's allowlist is the CLI's own command table, so a verb this
     module contributes is callable here the moment its module is switched on --
@@ -106,7 +111,7 @@ async def run_cli_json(command: str, params: list[str]) -> dict:
 
     if result.returncode != 0:
         detail = (result.stderr or result.stdout or "").strip() or f"{command} exited {result.returncode}"
-        raise HTTPException(status_code=500, detail=detail)
+        raise HTTPException(status_code=refusal_status, detail=detail)
 
     data = _json_object(result.stdout or "")
     if data is None:
@@ -190,10 +195,11 @@ async def generate_review(req: ReviewGenerateRequest):
             "-Slugs",
             ",".join(sorted_slugs),
         ],
+        # The verb refuses a range it cannot review, or one already written up,
+        # with its sentence on stderr and a non-zero exit: the caller's to fix.
+        refusal_status=400,
     )
 
-    if "error" in data:
-        raise HTTPException(status_code=400, detail=data["error"])
     missing = {"review", "file_path", "files_scanned", "files_included"} - data.keys()
     if missing:
         raise HTTPException(

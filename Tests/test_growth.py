@@ -332,17 +332,49 @@ class ReviewsTests(_RoutesCase):
         self.assertEqual(r.status_code, 400)
         self.assertIn("nosuchorg", r.json()["detail"])
 
-    def test_generate_answers_a_refused_second_run_as_a_400(self):
-        said = {"error": "A review for this range already exists at reviews/test/x/review.md."}
-        from agent.growth import reviews
+    def _generate_through_the_bridge(self, returncode, stdout="", stderr=""):
+        """POST a valid range with the bridge's child stubbed to this answer."""
+        import subprocess
 
-        with mock.patch.object(reviews, "run_cli_json", mock.AsyncMock(return_value=said)):
-            r = self.client.post(
+        from agent.ado import bridge
+
+        done = subprocess.CompletedProcess(["pwsh"], returncode, stdout, stderr)
+        with (
+            mock.patch.object(bridge, "command_map", return_value={"NewWorkReview": "New-P20WorkReview"}),
+            mock.patch.object(bridge, "_run", return_value=done),
+        ):
+            return self.client.post(
                 "/api/review/generate",
                 json={"start_date": "2026-04-01", "end_date": "2026-04-30", "slugs": ["test"]},
             )
-        self.assertEqual(r.status_code, 400)
-        self.assertIn("already exists", r.json()["detail"])
+
+    def test_generate_answers_a_stated_refusal_as_a_400_with_its_sentence(self):
+        for sentence in (
+            "A review for this range already exists at reviews/test/x/review.md, and it has been edited.",
+            "No work artifacts found between 2026-04-01 and 2026-04-30",
+            "No readable files found in date range",
+            "StartDate must be before or equal to EndDate",
+        ):
+            with self.subTest(sentence=sentence):
+                r = self._generate_through_the_bridge(1, stderr=sentence + "\n")
+                self.assertEqual(r.status_code, 400)
+                self.assertEqual(r.json()["detail"], sentence)
+
+    def test_generate_answers_a_success_unchanged(self):
+        body = {"review": "# R", "file_path": "reviews/test/2026/x/review.md", "files_scanned": 3, "files_included": 2}
+        r = self._generate_through_the_bridge(0, stdout=json.dumps(body))
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.json()["file_path"], body["file_path"])
+
+    def test_generate_keeps_a_500_for_an_incomplete_answer(self):
+        r = self._generate_through_the_bridge(0, stdout=json.dumps({"review": "# R"}))
+        self.assertEqual(r.status_code, 500)
+        self.assertIn("incompletely", r.json()["detail"])
+
+    def test_generate_no_longer_reads_an_error_key_as_a_refusal(self):
+        # An exit-0 answer with an error key is not how the verb refuses any more.
+        r = self._generate_through_the_bridge(0, stdout=json.dumps({"error": "nope"}))
+        self.assertEqual(r.status_code, 500)
 
     def test_generate_refuses_a_date_that_is_not_a_date(self):
         r = self.client.post(
