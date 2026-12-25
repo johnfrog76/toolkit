@@ -321,6 +321,11 @@ class ARefThatNamesACard(TheRoute):
         self._reminder("T6RA", "K9AD")
         self.assertIsNone(self._item("T6RA")["card"])
 
+    def test_a_card_kind_in_capitals_is_a_card(self):
+        self._card("test/current", "K9AE-shout.MD", "Shouted card")
+        self._reminder("T6RA", "K9AE")
+        self.assertEqual(self._item("T6RA")["card"]["file"], "K9AE-shout.MD")
+
     def test_a_ref_that_is_prose_stays_plain_text(self):
         for ref in ("401 and the review", "daily at 09:00", "2026-09-24", "k9ac", "41-retry"):
             with self.subTest(ref=ref):

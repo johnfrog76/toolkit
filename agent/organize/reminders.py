@@ -277,8 +277,9 @@ def card_index() -> dict[str, ReminderCard]:
     for folder, label in zip(resolve_dirs(), (folder_current(), folder_archive())):
         if not folder.is_dir():
             continue
-        for f in hub_files(folder, hub_root(), "*.md"):
-            # A card by the card-file rule: a note beside a card carries its id too.
+        for f in hub_files(folder, hub_root()):
+            # A card by the card-file rule alone: a note beside a card carries its id
+            # too, and a card kind is matched whatever the case of its extension.
             if not is_card_file(f.name, prefixes):
                 continue
             cid = card_id(f.name, prefixes)
