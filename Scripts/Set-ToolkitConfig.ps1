@@ -608,7 +608,7 @@ function Assert-HubWritable {
     param([string]$Key)
     if (-not $hubRoot) {
         Deny "'$Key' is the hub's, and no hub is configured." `
-            "Set promptsRoot first: Config -Set promptsRoot=<path to your hub>."
+            "Set promptsRoot first: $($cliPrefix)Config -Set promptsRoot=<path to your hub>."
     }
     if (-not (Test-P20HubRoot $hubRoot)) {
         Deny (Get-P20HubMissingMessage $hubRoot) `
@@ -741,7 +741,7 @@ foreach ($pair in (ConvertTo-SetPairs $Set)) {
 
     $resolvedKey = Resolve-P20SchemaKey -Key $key -Schema $configSchema
     if ($resolvedKey.Reason) {
-        Deny $resolvedKey.Reason 'Run Config -Schema for every setting this command knows, and which file each one is written to.'
+        Deny $resolvedKey.Reason "Run $($cliPrefix)Config -Schema for every setting this command knows, and which file each one is written to."
     }
     $row = $resolvedKey.Row
     if ($resolvedKey.Alias) {
@@ -798,7 +798,7 @@ foreach ($pair in (ConvertTo-SetPairs $Set)) {
     $checked = Test-P20ConfigValue -Row $row -Value $rawValue
     if (-not $checked.Ok) {
         # A setting with a short list of values names them in the hint too.
-        $valueHint = 'Run Config -Schema to see the values this setting takes.'
+        $valueHint = "Run $($cliPrefix)Config -Schema to see the values this setting takes."
         $rowAllowed = @($row.allowed | Where-Object { $null -ne $_ -and [string]$_ -ne '' } | ForEach-Object { [string]$_ })
         if ($row.type -eq 'int' -and $rowAllowed.Count -gt 0) {
             $valueHint = "It takes $($rowAllowed -join ', '): $($cliPrefix)Config -Set $key=$($rowAllowed[-1])"
@@ -894,7 +894,7 @@ foreach ($pair in (ConvertTo-SetPairs $Set)) {
     if ($key -eq 'activeSpace') {
         $slugs = @($resolvedOrgs | ForEach-Object { $_.slug })
         if ($slugs.Count -gt 0 -and -not ($slugs -contains [string]$value)) {
-            Deny "'$value' is not a Space this machine knows." "Available: $($slugs -join ', '). Add one with Config -Set spaces.<slug>.name=<name>."
+            Deny "'$value' is not a Space this machine knows." "Available: $($slugs -join ', '). Add one with $($cliPrefix)Config -Set spaces.<slug>.name=<name>."
         }
     }
     $old = (Get-ResolvedSetting $key)
@@ -1022,7 +1022,7 @@ foreach ($rawKey in (ConvertTo-UnsetKeys $Unset)) {
 
     $resolvedKey = Resolve-P20SchemaKey -Key $key -Schema $configSchema
     if ($resolvedKey.Reason) {
-        Deny $resolvedKey.Reason 'Run Config -Schema for every setting this command knows.'
+        Deny $resolvedKey.Reason "Run $($cliPrefix)Config -Schema for every setting this command knows."
     }
     $row = $resolvedKey.Row
     if ($resolvedKey.Alias) { $key = $row.key }
