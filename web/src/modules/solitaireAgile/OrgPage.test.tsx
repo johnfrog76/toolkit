@@ -1108,6 +1108,15 @@ describe("the seat dialog: Assign and Change on a saved org", () => {
     await waitFor(() => expect(screen.queryByTestId("org-portrait-dialog")).toBeNull());
   };
   const lastParams = () => runStaff.mock.calls[runStaff.mock.calls.length - 1][0].params;
+  /**
+   * The seat dialog is gone AND the page behind it is reachable again. The dialog's test id leaves
+   * the DOM before the modal has finished lifting aria-hidden off the page, and a role query in
+   * that gap finds no accessible roles, so a test that opens another seat waits on both.
+   */
+  const closedAndReachable = async () => {
+    await waitFor(() => expect(screen.queryByTestId("org-seat-dialog")).toBeNull());
+    await waitFor(() => expect(screen.queryAllByRole("button").length).toBeGreaterThan(0));
+  };
 
   /** The name each family's current model is served by (familyNames). */
   const named = (family: string) => FAMILY_NAMES[family];
@@ -1726,7 +1735,7 @@ describe("the seat dialog: Assign and Change on a saved org", () => {
       "-IfMatch",
       TEST_ETAG,
     ]);
-    await waitFor(() => expect(screen.queryByTestId("org-seat-dialog")).toBeNull());
+    await closedAndReachable();
     runStaff.mockClear();
     dialog = open("owner", "Change Owner, Sam");
     fireEvent.change(within(dialog).getByTestId("org-seat-person"), { target: { value: "Kim" } });
@@ -1869,7 +1878,7 @@ describe("the seat dialog: Assign and Change on a saved org", () => {
     fireEvent.click(within(picker).getByTestId("org-portrait-confirm"));
     await waitFor(() => expect(screen.queryByTestId("org-portrait-dialog")).toBeNull());
     fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
-    await waitFor(() => expect(screen.queryByTestId("org-seat-dialog")).toBeNull());
+    await closedAndReachable();
     expect(runStaff).not.toHaveBeenCalled();
     dialog = open("pm", `Change PM, ${modelNameOf("opus")}`);
     expect(within(dialog).getByTestId("org-seat-portrait-preview").getAttribute("data-face")).toBe(
