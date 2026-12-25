@@ -57,6 +57,8 @@ $logDir = Join-Path $scratch 'log'
 New-Item -ItemType Directory -Path $pkg, $logDir, (Join-Path $hub 'first/current'), (Join-Path $hub 'second/current') -Force | Out-Null
 foreach ($item in @('utilities.psm1', 'config.default.json', 'consts.json')) { Copy-Item (Join-Path $pkgRoot $item) $pkg -Force }
 foreach ($folder in @('Scripts', 'Config', 'Prompt20Toolkit', 'templates')) { Copy-Item (Join-Path $pkgRoot $folder) $pkg -Recurse -Force }
+New-Item -ItemType Directory -Path (Join-Path $pkg 'agent/ado') -Force | Out-Null
+Copy-Item (Join-Path $pkgRoot 'agent/ado/bridge.ps1') (Join-Path $pkg 'agent/ado') -Force
 $utf8 = New-Object System.Text.UTF8Encoding($false)
 [System.IO.File]::WriteAllText((Join-Path $hub 'hub.json'),
     '{ "orgs": [ { "slug": "first", "name": "First", "status": "local", "promptsFolder": "first" }, { "slug": "second", "name": "Second", "status": "local", "promptsFolder": "second" } ] }', $utf8)
@@ -212,6 +214,11 @@ try {
     Assert-True 'refused: NewWorkReview with an end date left out states it, with an example, exit 2' ($out -match '(?m)^Error: -StartDate and -EndDate are required\.' -and $out -match '(?m)^Hint:\s+For example: tkNewWorkReview -StartDate 2026-01-01 -EndDate 2026-04-18' -and $out -match 'X=2' -and (@([regex]::Matches($out, '(?m)^Error: ')).Count -eq 1) -and $out -notmatch 'exit code' -and $out -notmatch 'USAGE:') $out
     $usage = ((Get-ChildItem $logDir -File -ErrorAction SilentlyContinue | ForEach-Object { Get-Content -LiteralPath $_.FullName -Encoding UTF8 }) -join "`n")
     Assert-True 'and the log says ERR with the reason, not ok' ($usage -match "ERR\t[^\t]*\ttkNewWorkReview\t-StartDate and -EndDate are required" -and $usage -notmatch 'CMD\t[^\t]*\ttkNewWorkReview') $usage
+    # The generic bridge, the way POST /api/cmd/NewWorkReview runs it: non-zero, the stated sentence on stderr,
+    # which the route reports as status error carrying that sentence.
+    $bridge = Join-Path $pkg 'agent/ado/bridge.ps1'
+    $out = Invoke-Verbs "& '$($bridge -replace "'", "''")' New-P20WorkReview -StartDate 2026-05-11; 'B=' + `$LASTEXITCODE"
+    Assert-True 'through the bridge a missing date exits non-zero with the stated sentence' ($out -match '(?m)^-StartDate and -EndDate are required\.\s*$' -and $out -notmatch 'B=0') $out
 }
 catch {
     Assert-True 'the cases ran to the end without a terminating error' $false $_.Exception.Message
