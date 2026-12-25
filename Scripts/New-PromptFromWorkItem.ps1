@@ -584,7 +584,7 @@ function Get-FileName {
     param([string]$workItemType, [string]$id, [string]$title)
     $kebab = ConvertTo-KebabCase $title
     $shape = Get-WorkItemShape $workItemType
-    return "$($shape.FilePrefix)$id-$kebab.prompt.md"
+    return "$($shape.FilePrefix)$id-$kebab$(Get-P20PrimaryCardKind)"
 }
 
 # A card that comes back after archive links to its earlier round and says which

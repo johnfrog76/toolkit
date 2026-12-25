@@ -207,7 +207,7 @@ byte for byte as it was, and `Config -Set` exits 2 with `Could not write <path> 
 refusal adds `<path> was already written.` for the first. Where a failed replacement has taken the old file away and
 left the new bytes in the temp file, the writer moves them into place, so a file is never lost -- but only a temp file that holds exactly the bytes it meant to write, never one cut short; if even that
 fails it keeps the temp file, names it in the reason and says `there is still no file`. `*.p20tmp` is in the
-package's `.gitignore`. Nothing is half written; run the command again once whatever holds the file lets go.
+package's `.gitignore`. A writer killed between the write and the rename leaves its temp file where it was made, so one can appear beside `hub.json` or `org.json` in the hub, from a settings save or a `Staff` save; the hub's own `.gitignore` is the hub's, so `Sync` leaves every untracked `*.p20tmp` out of what it stages and commits instead, and does not delete it (a temp file git already tracks is committed like any tracked file). `Sync` relies on git's default pathspec handling, so a shell that sets `GIT_LITERAL_PATHSPECS` or `GIT_GLOB_PATHSPECS` changes what it leaves out. Nothing is half written; run the command again once whatever holds the file lets go.
 
 A file that **does** parse but holds a value that is not a date -- `menuResetTimestamp` (the menu's
 scores) or `errorsAckedAt` (the error indicator) -- is not called unparseable. The warning names the
@@ -284,7 +284,9 @@ config file, and a build that asked for the port would refuse.
   letter, then letters or digits (`tk`, `ab2`): it starts every verb, so it takes no `-` or `_`. An
   alias name is a letter, then letters, digits, `-` or `_`. `{prefix}Config -Set` refuses anything else,
   and names it. A file edited by hand is checked when it is read: a bad prefix falls back to the shipped
-  one and a bad alias is skipped, each with a warning.
+  one and a bad alias is skipped, each with a warning. An alias key written with the prefix (`tkHome`) is
+  read as the bare name; `-Set aliases.Home.path` renames it and `-Unset aliases.Home.path` removes the
+  field from whichever spelling holds it ([CLI](CLI.md), "Navigation shortcuts").
 - **`branchUser`** -- branch name prefix. Defaults to your OS username.
 - **`email`** -- who "me" is, for the ADO lookups that filter by a person:
   `MyPRs`, `Dashboard`, `MyWork`, and the agent's `/api/prs`, `/api/dashboard` and
@@ -757,7 +759,7 @@ and edited in place ([the card](hub/cards.md#milestone-and-sprint-two-lines)), t
 card's state, **the shape of a card's id** (`regex.cardId`: a work item number, or the
 four-character id of a card with no work item -- at least one letter and one digit, no look-alike
 characters, uppercase; see [The workflow](CLI.md#the-workflow) and [the card](hub/cards.md), "The filename"),
-**which files are never cards** (`cardFiles.backupSuffixes`: `~`, `.orig`, `.bak`, `.rej`, `.swp` and `.tmp`,
+**which files are cards** (`cardFiles.kinds`: `.prompt.md` and `.md`, so a `.txt` log or a PDF carrying an id is not one; `cardFiles.primaryKind`, `.prompt.md`, the kind a verb writes; `cardFiles.notSuffixes`, `.notes.md`, a note about a card, never one) and **which files are never cards** (`cardFiles.backupSuffixes`: `~`, `.orig`, `.bak`, `.rej`, `.swp` and `.tmp`,
 the endings of a backup copy a merge tool or an editor leaves beside a card, and a picture Cover can attach is never one either: `assets.coverExtensions` is the one list of image types, read for this too, so adding a type to it also stops a file of that type counting as a card -- [the card](hub/cards.md), "The filename"),
 and **which feature flags are the org's** (`features.spaceScoped`, today `["sprintAwareness", "trainingHoursPerQuarter", "suggestions", "teamSize"]`: the
 flags read from `spaces[].features` rather than the top-level block -- `SpaceScopedFeatures` in

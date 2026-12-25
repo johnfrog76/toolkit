@@ -224,6 +224,27 @@ class TheRoute(unittest.TestCase):
         files = [c["file"] for c in seen["plan_cards"] if c["file"].startswith("Task900")]
         self.assertEqual(files, ["Task9001-c.prompt.md", "Task9002-b.prompt.md", "Task9003-a.prompt.md"])
 
+    def test_a_note_and_a_log_carrying_an_id_are_not_cards_and_an_md_card_is(self):
+        for folder, name in (
+            ("backlog", "Task299-presenter-notes.notes.md"),
+            ("current", "Task9004-run1-009f8b85.txt"),
+            ("current", "Task9005-kept.md"),
+        ):
+            _write(self.space / folder / name, [f"# Task {name[4:8]}: x", "", "**Release:** v1.9.0"])
+        seen = {}
+        real = backlog.backlog_rows
+
+        def spy(*args, **kwargs):
+            seen["plan_cards"] = args[7] if len(args) > 7 else kwargs.get("plan_cards")
+            return real(*args, **kwargs)
+
+        with mock.patch.object(backlog, "backlog_rows", side_effect=spy):
+            self.assertEqual(self._get().status_code, 200)
+        files = {c["file"] for c in seen["plan_cards"]}
+        self.assertIn("Task9005-kept.md", files)
+        self.assertNotIn("Task299-presenter-notes.notes.md", files)
+        self.assertNotIn("Task9004-run1-009f8b85.txt", files)
+
     def test_a_space_with_no_tracker_serves_them_too(self):
         r = self._get(org="")
         self.assertEqual(r.status_code, 200)

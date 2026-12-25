@@ -494,6 +494,10 @@ EXPECTED = {
     ("usage", "readingsFolder"): "readings",
     # The endings of a backup copy of a card file, never a card: is_backup_file reads them.
     ("cardFiles", "backupSuffixes"): ["~", ".orig", ".bak", ".rej", ".swp", ".tmp"],
+    # The card kinds, the primary one and the note endings that are never a card: is_card_file reads them.
+    ("cardFiles", "kinds"): [".prompt.md", ".md"],
+    ("cardFiles", "primaryKind"): ".prompt.md",
+    ("cardFiles", "notSuffixes"): [".notes.md"],
     # The words a cost line puts before the models it leaves out: the CLI and the web read them.
     ("usage", "unpricedPhrase"): "not counting",
     # The org chart's hub file: the agent reads it through org_file().
@@ -802,6 +806,9 @@ class ThisHalfReadsIt(unittest.TestCase):
         self.assertEqual(C.usage_env_flag(), EXPECTED[("usage", "envFlag")])
         self.assertEqual(C.usage_burn_route(), EXPECTED[("usage", "burnRoute")])
         self.assertEqual(list(C.card_backup_suffixes()), EXPECTED[("cardFiles", "backupSuffixes")])
+        self.assertEqual(list(C.card_kinds()), EXPECTED[("cardFiles", "kinds")])
+        self.assertEqual(C.card_primary_kind(), EXPECTED[("cardFiles", "primaryKind")])
+        self.assertEqual(list(C.card_not_suffixes()), EXPECTED[("cardFiles", "notSuffixes")])
         self.assertEqual(C.usage_readings_folder(), EXPECTED[("usage", "readingsFolder")])
         self.assertEqual(C.org_file(), EXPECTED[("org", "file")])
         self.assertEqual(C.org_roles_folder(), EXPECTED[("org", "rolesFolder")])

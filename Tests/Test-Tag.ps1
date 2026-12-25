@@ -207,13 +207,13 @@ try {
     Assert-True 'the backlog card carries the tag' ((@(Get-P20CardTags ([System.IO.File]::ReadAllText($backlogCard[0].FullName)))) -join '|' -ceq 'sonnet')
 
     Write-Host ""
-    Write-Host "-- A card kept as .txt is tagged, and its backups are not cards -" -ForegroundColor Cyan
+    Write-Host "-- A card kept as .md is tagged, and its backups are not cards -" -ForegroundColor Cyan
 
-    $kept = Join-Path (Split-Path $spike[0].FullName -Parent) 'TaskT7QD-kept-as-text.txt'
+    $kept = Join-Path (Split-Path $spike[0].FullName -Parent) 'TaskT7QD-kept-as-text.md'
     $keptBody = "# Task T7QD: Kept as text`n`n---`n`n$tagsToken (None)`n"
     foreach ($suffix in '', '.orig', '~') { [System.IO.File]::WriteAllText($kept + $suffix, $keptBody, (New-Object System.Text.UTF8Encoding($false))) }
     $out = Invoke-Verbs ("${prefix}Tag T7QD docs; 'KEPT-EXIT=' + `$LASTEXITCODE")
-    Assert-True 'a .txt card is tagged, exit 0, with a .orig and a ~ copy beside it' ($out -match 'KEPT-EXIT=0' -and $out -notmatch '(?i)matches \d+ cards') $out
+    Assert-True 'a .md card is tagged, exit 0, with a .orig and a ~ copy beside it' ($out -match 'KEPT-EXIT=0' -and $out -notmatch '(?i)matches \d+ cards') $out
     $keptText = [System.IO.File]::ReadAllText($kept)
     Assert-True 'the card carries the tag' (@(Get-TagLines $keptText)[0] -ceq "$tagsToken docs") $keptText
     Assert-Equal 'the .orig copy is untouched' $keptBody ([System.IO.File]::ReadAllText($kept + '.orig'))
@@ -230,11 +230,11 @@ try {
     Assert-True 'and the card carries the tag' (@(Get-TagLines ([System.IO.File]::ReadAllText($imgCard)))[0] -ceq "$tagsToken t2") ([System.IO.File]::ReadAllText($imgCard))
     Remove-Item -LiteralPath $imgCard, (Join-Path $imgDir 'TaskP3QD-diagram.png'), (Join-Path $imgDir 'TaskP3QD-shot.JPG') -Force
 
-    $crlfCard = Join-Path (Split-Path $spike[0].FullName -Parent) 'TaskT9CD-crlf-kept.txt'
+    $crlfCard = Join-Path (Split-Path $spike[0].FullName -Parent) 'TaskT9CD-crlf-kept.md'
     [System.IO.File]::WriteAllText($crlfCard, "# Task T9CD: Crlf kept`r`n`r`n---`r`n`r`n$tagsToken (None)`r`n", (New-Object System.Text.UTF8Encoding($false)))
     $out = Invoke-Verbs ("${prefix}Tag T9CD docs; 'CRLF-EXIT=' + `$LASTEXITCODE")
     $crlfText = [System.IO.File]::ReadAllText($crlfCard)
-    Assert-True 'a CRLF .txt card is tagged, exit 0' ($out -match 'CRLF-EXIT=0' -and @(Get-TagLines $crlfText)[0].TrimEnd("`r") -ceq "$tagsToken docs") $out
+    Assert-True 'a CRLF .md card is tagged, exit 0' ($out -match 'CRLF-EXIT=0' -and @(Get-TagLines $crlfText)[0].TrimEnd("`r") -ceq "$tagsToken docs") $out
     Assert-True 'and it stays CRLF with no bare LF' ($crlfText.Contains("`r`n") -and -not ($crlfText -replace "`r`n", '').Contains("`n")) $crlfText
     Remove-Item -LiteralPath $crlfCard -Force
 

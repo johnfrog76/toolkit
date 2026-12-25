@@ -226,18 +226,21 @@ class TheRoute(unittest.TestCase):
 
 
 class TheKeptCard(unittest.TestCase):
-    """A card kept under another extension: the release in progress, as the Backlog reads it.
+    """A card kept as ``.md``: the release in progress, as the Backlog reads it.
 
-    Releases reads every card file whose name carries an id, whatever its extension
+    Releases reads a file as a card when it ends in ``.prompt.md`` or ``.md`` and carries an id
     (``Tests/fixtures/parsers/card-files.json``). The waiting card here names a shipped
-    release, and the only card naming the next one is a ``.txt`` in ``current/``."""
+    release, and the only card naming the next one is a ``.md`` in ``current/``; a ``.txt`` log
+    and a ``.notes.md`` note naming other releases are no cards."""
 
     def setUp(self):
         self.root = Path(tempfile.mkdtemp(prefix="p20-kept-card-"))
         self.addCleanup(shutil.rmtree, self.root, True)
         self.space = self.root / "home"
         _write(self.space / "backlog" / "141-first.prompt.md", ["# Bug 141: first", "", "**Release:** v1.1.0"])
-        _write(self.space / "current" / "142-kept.txt", ["# Bug 142: kept", "", "**Release:** v1.2.0"])
+        _write(self.space / "current" / "142-kept.md", ["# Bug 142: kept", "", "**Release:** v1.2.0"])
+        _write(self.space / "current" / "144-run1-009f8b85.txt", ["# Bug 144: log", "", "**Release:** v1.8.0"])
+        _write(self.space / "backlog" / "299-notes.notes.md", ["# Bug 299: note", "", "**Release:** v1.7.0"])
         _write(self.space / "current" / ".143-hidden.md", ["# Bug 143: hidden", "", "**Release:** v1.9.0"])
         app = FastAPI()
         app.include_router(backlog.api, prefix="/api")
@@ -256,13 +259,13 @@ class TheKeptCard(unittest.TestCase):
         ):
             return self.client.get("/api/backlog").json()
 
-    def test_a_txt_card_decides_the_release_in_progress(self):
+    def test_an_md_card_decides_the_release_in_progress(self):
         r = self._get()
-        # 142 names v1.2.0 whatever its extension, so v1.2.0 is in progress and the waiting card, named
+        # 142 names v1.2.0 as a .md card, so v1.2.0 is in progress and the waiting card, named
         # for the tagged v1.1.0, moves into it; the dot-file's v1.9.0 names no plan.
         self.assertEqual(r["releases"], {"v1.2.0": "inProgress"})
         by_id = {row["id"]: row for row in r["rows"]}
-        self.assertEqual(sorted(by_id), ["141", "142"])  # the dot-file is no row
+        self.assertEqual(sorted(by_id), ["141", "142"])  # the dot-file, the .txt log and the note are no rows
         self.assertEqual((by_id["141"]["release"], by_id["141"]["carried_from"]), ("v1.2.0", "v1.1.0"))
 
 

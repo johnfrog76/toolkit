@@ -28,7 +28,8 @@ if ($Help) {
   Clause 1  No real email addresses in source
   Clause 2  config.default.json ships a template org, not a real one
   Clause 3  Hardcoded command prefix in runtime strings (ratchet; docs/CLI.md, "The prefix")
-  Clause 10 No `$script: read inside a global function body (ratchet 0)
+  Clause 10 No `$script: read inside a global function body, nor inside any function of a file
+            utilities.psm1 dot-sources (ratchet 0; a short allow-list that only shrinks, with a reason each)
   Clause 4  No absolute machine paths in shipped scripts
   Clause 5  No credentials in committed files; .gitignore excludes .env
   Clause 6  Nothing vendor-shaped is committed; AGENTS.md is the source
@@ -634,11 +635,11 @@ $scopeBodies += $scopeAst.FindAll({ param($n) $n -is [System.Management.Automati
     ForEach-Object { @{ Name = $_.Name; Node = $_.Body } }
 $scopeBodies += $scopeAst.FindAll({ param($n) $n -is [System.Management.Automation.Language.CommandAst] -and $n.GetCommandName() -eq 'Set-Item' -and $n.CommandElements.Count -gt 1 -and $n.CommandElements[1].Extent.Text -like 'function:global:*' }, $true) |
     ForEach-Object { @{ Name = $_.CommandElements[1].Extent.Text; Node = $_ } }
+$scopeOkLines = @($scopeTokens | Where-Object { $_.Kind -eq [System.Management.Automation.Language.TokenKind]::Comment -and $_.Text -match 'scope-ok:' } | ForEach-Object { $_.Extent.StartLineNumber })
 $scopeHits = @()
 foreach ($b in $scopeBodies) {
     foreach ($v in $b.Node.FindAll($isScriptRead, $true)) {
-        $line = $moduleLines[$v.Extent.StartLineNumber - 1]
-        if ($line -match 'scope-ok:') { continue }
+        if ($scopeOkLines -contains $v.Extent.StartLineNumber) { continue }
         $scopeHits += "$($b.Name):$($v.Extent.StartLineNumber) $($v.Extent.Text)"
     }
 }
@@ -648,6 +649,133 @@ if ($scopeHits.Count -gt $ScopeReadBaseline) {
 }
 Assert-True "Clause 10: no `$script: read inside a global function body" ($scopeHits.Count -le $ScopeReadBaseline) $scopeDetail
 Assert-True "Clause 10: the scan saw the global functions it is guarding" ($scopeBodies.Count -ge 40) "saw $($scopeBodies.Count)"
+
+# ── Clause 10, widened: the same read in a function the module loads ───────────
+# A function a script file defines is reached the same way a global one is: from
+# a wrapper, so from a script the module launched, and there its `$script:` name
+# is that script's. The files are the ones the module actually loads, read at
+# run time: the package is copied to a scratch folder with every module flag on,
+# imported in a child, and every function's ScriptBlock.File is taken. A static
+# read of utilities.psm1's dot-sources would miss what a loaded script loads in
+# turn, and the module command files. Every function in those files is walked,
+# a nested one included. A read that only costs a re-read goes in the allow-list,
+# which only shrinks, with its reason; a line that is fine takes a `# scope-ok:`
+# comment, and those are counted against a ceiling.
+$scopeReadAllow = @{
+    'Get-Consts.ps1'           = @{ 'P20ConstsCache' = 'a cache of the parsed contract: an empty read costs one re-read of consts.json, and the answer is the same' }
+    'Get-SettingsWorkflows.ps1' = @{ 'P20SettingsWorkflowsCache' = 'a cache of the parsed settings table: an empty read costs one re-read of its file, and the answer is the same' }
+}
+$scopeReadAllowCeiling = 2
+$scopeOkCeiling = 0
+$rtDir = Join-Path ([System.IO.Path]::GetTempPath()) "p20-loaded-$([guid]::NewGuid().ToString('N').Substring(0, 8))"
+$loadedFiles = @()
+try {
+    New-Item -ItemType Directory -Path (Join-Path $rtDir 'hub') -Force | Out-Null
+    foreach ($item in @('Prompt20Toolkit', 'Scripts', 'Config', 'utilities.psm1', 'config.default.json', 'consts.json')) {
+        Copy-Item -LiteralPath (Join-Path $pkgRoot $item) -Destination $rtDir -Recurse
+    }
+    # Two imports, their files united. Team Agile loads only where the active Space
+    # answers `agents`, which a GitHub address allows, so the second pass has one such
+    # Space in the scratch hub, made the active one; the first has no Space at all.
+    $rtSpace = [ordered]@{ slug = 'loadcheck'; name = 'Load check'; status = 'local'; org = 'https://github.com/example/loadcheck'; promptsFolder = 'loadcheck'; howIWork = 'agents' }
+    New-Item -ItemType Directory -Path (Join-Path $rtDir 'hub/loadcheck') -Force | Out-Null
+    $rtOut = @()
+    foreach ($withSpace in @($false, $true)) {
+        $rtLocal = [ordered]@{ promptsRoot = (Join-Path $rtDir 'hub'); features = [ordered]@{ growth = $true; communication = $true; organize = $true; solitaireAgile = $true; deck = $true; lounge = $true } }
+        $hubJsonPath = Join-Path $rtDir 'hub/hub.json'
+        if ($withSpace) {
+            $rtLocal.activeSpace = 'loadcheck'
+            [System.IO.File]::WriteAllText($hubJsonPath, ([ordered]@{ hub = 1; spaces = @($rtSpace) } | ConvertTo-Json -Depth 5))
+        }
+        elseif (Test-Path -LiteralPath $hubJsonPath) { Remove-Item -LiteralPath $hubJsonPath -Force }
+        [System.IO.File]::WriteAllText((Join-Path $rtDir 'config.local.json'), ($rtLocal | ConvertTo-Json -Depth 5))
+        $rtCmd = "Remove-Item Env:PROMPTS_ROOT, Env:P20_ACTIVE_SPACE -ErrorAction SilentlyContinue; `$env:PSModulePath = '$rtDir'; Import-Module '$rtDir/Prompt20Toolkit/Prompt20Toolkit.psd1' -Force 3>`$null; `$m = Get-Module utilities; & `$m { Get-ChildItem Function:\ | ForEach-Object { `$_.ScriptBlock.File } | Where-Object { `$_ } | Sort-Object -Unique | ForEach-Object { 'LOADED ' + `$_ } }"
+        $rtOut += @(Invoke-P20TestHost -Command $rtCmd -NonInteractive | ForEach-Object { [string]$_ })
+    }
+    $rtRoot = (Resolve-Path -LiteralPath $rtDir).Path
+    foreach ($line in $rtOut) {
+        if ($line -notlike 'LOADED *') { continue }
+        $full = $line.Substring(7).Trim()
+        if (-not $full.StartsWith($rtRoot)) { continue }
+        $rel = $full.Substring($rtRoot.Length).TrimStart('/', '\') -replace '\\', '/'
+        # utilities.psm1's own functions are Clause 10's first walk, above
+        if ($rel -eq 'utilities.psm1') { continue }
+        if ($loadedFiles -notcontains $rel) { $loadedFiles += $rel }
+    }
+}
+catch { Assert-True 'Clause 10: the cases ran to the end without a terminating error' $false $_.Exception.Message }
+finally { Remove-Item -LiteralPath $rtDir -Recurse -Force -ErrorAction SilentlyContinue }
+
+# One file's walk: every function in it, each read of a script-scope name, minus
+# a `scope-ok:` comment on the line and an allow-listed name. Returns the hits, the
+# function count, the markers seen and the allow-list entries that matched.
+$scanScriptReads = {
+    param([string]$File, [string]$Shown)
+    $ft = $null; $fe = $null
+    $fa = [System.Management.Automation.Language.Parser]::ParseFile($File, [ref]$ft, [ref]$fe)
+    $fnodes = @($fa.FindAll({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] }, $true))
+    $okLines = @($ft | Where-Object { $_.Kind -eq [System.Management.Automation.Language.TokenKind]::Comment -and $_.Text -match 'scope-ok:' } | ForEach-Object { $_.Extent.StartLineNumber })
+    $found = @(); $allowed = @(); $marked = 0
+    foreach ($fn in $fnodes) {
+        foreach ($v in $fn.Body.FindAll($isScriptRead, $true)) {
+            if ($okLines -contains $v.Extent.StartLineNumber) { $marked++; continue }
+            $leaf = Split-Path $File -Leaf
+            $vn = $v.VariablePath.UserPath -replace '^(?i)script:', ''
+            if ($scopeReadAllow.ContainsKey($leaf) -and $scopeReadAllow[$leaf].ContainsKey($vn)) { $allowed += "$leaf/$vn"; continue }
+            $found += "${Shown}:$($v.Extent.StartLineNumber) $($v.Extent.Text) in $($fn.Name)"
+        }
+    }
+    return @{ Hits = $found; Functions = $fnodes.Count; Marked = $marked; Allowed = $allowed }
+}
+$dotHits = @(); $dotFns = 0; $dotMarked = 0; $dotAllowed = @()
+foreach ($rel in $loadedFiles) {
+    $r = & $scanScriptReads (Join-Path $pkgRoot $rel) $rel
+    $dotHits += $r.Hits; $dotFns += $r.Functions; $dotMarked += $r.Marked; $dotAllowed += $r.Allowed
+}
+# The shape that is the trap: a constant assigned at a script's top level and read
+# by a function of it. Run over a synthetic file, the walk must name file and line.
+$fixDir = Join-Path ([System.IO.Path]::GetTempPath()) "p20-scoperead-$([guid]::NewGuid().ToString('N').Substring(0, 8))"
+New-Item -ItemType Directory -Path $fixDir -Force | Out-Null
+try {
+    $fixFile = Join-Path $fixDir 'Write-Fixture.ps1'
+    [System.IO.File]::WriteAllText($fixFile, (@(
+        '$script:FixtureAttempts = 3',
+        '$script:FixtureWaitMs = 50',
+        'function Write-Fixture {',
+        '    for ($i = 0; $i -lt $script:FixtureAttempts; $i++) {',
+        '        Start-Sleep -Milliseconds $script:FixtureWaitMs',
+        '    }',
+        '}',
+        'function Write-FixtureOk {',
+        '    return $script:FixtureAttempts  # scope-ok: fixture',
+        '}',
+        'function Write-FixtureText {',
+        '    return "$script:FixtureWaitMs scope-ok: in a string is not a marker"',
+        '}') -join "`n"))
+    $fix = & $scanScriptReads $fixFile 'Write-Fixture.ps1'
+    Assert-True "Clause 10: the walk flags a constant read inside a function of a loaded script, naming file and line" (($fix.Hits.Count -eq 3) -and ($fix.Hits[0] -like 'Write-Fixture.ps1:4 *FixtureAttempts*') -and ($fix.Hits[1] -like 'Write-Fixture.ps1:5 *FixtureWaitMs*')) ($fix.Hits -join '; ')
+    Assert-True "Clause 10: scope-ok: suppresses a read only as a comment, not as text inside a string" (($fix.Marked -eq 1) -and ($fix.Hits[2] -like 'Write-Fixture.ps1:12 *')) ($fix.Hits -join '; ')
+}
+catch { Assert-True 'Clause 10: the cases ran to the end without a terminating error' $false $_.Exception.Message }
+finally { Remove-Item -LiteralPath $fixDir -Recurse -Force -ErrorAction SilentlyContinue }
+# The stronger rule, reported and not asserted: every function of every Scripts/*.ps1.
+$allHits = @(); $allFns = 0
+foreach ($f in (Get-ChildItem -LiteralPath (Join-Path $pkgRoot 'Scripts') -Filter '*.ps1' -File)) {
+    $r = & $scanScriptReads $f.FullName "Scripts/$($f.Name)"
+    $allHits += $r.Hits; $allFns += $r.Functions
+}
+Write-Host "  (info) every Scripts/*.ps1 function: $($allHits.Count) script-scope reads in $allFns functions of the folder; the loaded files: $($loadedFiles.Count) files, $dotFns functions, $($dotHits.Count) reads" -ForegroundColor DarkGray
+$dotDetail = "found $($dotHits.Count) in $dotFns functions of $($loadedFiles.Count) loaded files"
+if ($dotHits.Count -gt 0) {
+    $dotDetail = "$dotDetail -- a function reached from a launched script reads a `$script: name in that script's scope, which is `$null. Return a literal from the function body, or close over a container (AGENTS.md): " + (($dotHits | Select-Object -First 8) -join '; ')
+}
+Assert-True "Clause 10: no `$script: read inside a function of a file the module loads" ($dotHits.Count -eq 0) $dotDetail
+Assert-True "Clause 10: the walk saw every Scripts file that defines a module function, and the module command files" (($loadedFiles.Count -ge 24) -and (@($loadedFiles | Where-Object { $_ -like 'Config/*.commands.ps1' }).Count -ge @(Get-ChildItem -LiteralPath (Join-Path $pkgRoot 'Config') -Filter '*.commands.ps1' -File).Count) -and ($dotFns -ge 100)) "saw $dotFns functions in $($loadedFiles.Count) files"
+$staleAllow = @()
+foreach ($leaf in $scopeReadAllow.Keys) { foreach ($vn in $scopeReadAllow[$leaf].Keys) { if ($dotAllowed -notcontains "$leaf/$vn") { $staleAllow += "$leaf/$vn" } } }
+$allowCount = ($scopeReadAllow.Values | ForEach-Object { $_.Count } | Measure-Object -Sum).Sum
+Assert-True "Clause 10: the allow-list only shrinks (ceiling $scopeReadAllowCeiling) and has no stale entry" (($allowCount -le $scopeReadAllowCeiling) -and ($staleAllow.Count -eq 0)) ("entries $allowCount, stale: " + ($staleAllow -join ', '))
+Assert-True "Clause 10: the scope-ok: comments in the loaded files stay at or under the ceiling ($scopeOkCeiling)" ($dotMarked -le $scopeOkCeiling) "found $dotMarked"
 
 # -- Clauses 11 and 12: a suite cannot under-count in silence -----------
 Write-ClauseProgress 'Clauses 11 and 12'
