@@ -389,7 +389,8 @@ foreach ($suiteName in $selectedSuites) {
 
     # Run in a subprocess to get isolated exit code, in the host this runner is
     # running in (Tests/Get-TestHost.ps1): a runner started under 5.1 runs its suites on 5.1.
-    $result = Invoke-P20TestHost -File $file
+    # Streamed as it is written, so a run that stalls shows the row it stalled on; the lines are kept for the verdict.
+    $result = @(Invoke-P20TestHost -File $file | ForEach-Object { Write-Host ([string]$_); $_ })
     $exitCode = $LASTEXITCODE
 
     $suiteTime = ((Get-Date) - $suiteStart).TotalSeconds
@@ -402,8 +403,7 @@ foreach ($suiteName in $selectedSuites) {
     $suitePassed = $verdict.Passed
     $suiteFailed = $verdict.Failed
 
-    # Display the suite output, and the time it took, as it finishes.
-    Write-Host $output
+    # The suite's output was written as it ran; the time it took is written as it finishes.
     Write-Host ("  {0} finished in {1:N1}s" -f $suiteName, $suiteTime) -ForegroundColor DarkGray
 
     $totalPassed += $suitePassed
