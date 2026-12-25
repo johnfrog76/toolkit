@@ -748,7 +748,10 @@ describe("consts.json", () => {
     const found: [string, string][] = [];
     const walk = (node: unknown, trail: string[]): void => {
       if (typeof node === "string") {
-        if (trail.length > 0 && (trail[0] === "regex" || trail[trail.length - 1].endsWith("Regex"))) {
+        if (
+          trail.length > 0 &&
+          (trail[0] === "regex" || trail[trail.length - 1].endsWith("Regex"))
+        ) {
           found.push([trail.join("."), node]);
         }
       } else if (Array.isArray(node)) {
