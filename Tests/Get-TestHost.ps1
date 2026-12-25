@@ -112,7 +112,8 @@ function Invoke-P20TestHost {
         [string]$Command,
         [string]$File,
         [string[]]$Arguments = @(),
-        [switch]$NonInteractive
+        [switch]$NonInteractive,
+        [switch]$TextOutput
     )
     # Continue for the one native call: under 5.1, a redirected stderr line with
     # 'Stop' in force throws before the exit code can be read.
@@ -120,6 +121,9 @@ function Invoke-P20TestHost {
     $exe = Get-P20TestHost
     $hostArgs = @('-NoProfile')
     if ($NonInteractive) { $hostArgs += '-NonInteractive' }
+    # With -EncodedCommand the child's warning stream can bypass a redirected stdout;
+    # a text output format keeps it in the output the caller reads.
+    if ($TextOutput) { $hostArgs += @('-OutputFormat', 'Text') }
     if ($File) {
         $hostArgs += @('-File', $File) + @($Arguments)
     }
@@ -151,7 +155,7 @@ function Invoke-P20TestChild {
         [string[]]$Arguments = @(),
         [switch]$NonInteractive
     )
-    $lines = @(Invoke-P20TestHost @PSBoundParameters)
+    $lines = @(Invoke-P20TestHost @PSBoundParameters -TextOutput)
     $code = $LASTEXITCODE
     $message = Get-P20RuntimeCrashMessage -ExitCode $code
     return [PSCustomObject]@{
