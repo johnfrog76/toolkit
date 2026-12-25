@@ -47,6 +47,8 @@ $cfgPrefix = Resolve-P20ConfigPrefix -PackageRoot $pkgRoot
 # the one this folder is, never whatever the runner or the machine's config names.
 $script:scratchHub = Join-Path ([System.IO.Path]::GetTempPath()) "exitcode-scratchhub-$([guid]::NewGuid())"
 New-Item -ItemType Directory -Path $script:scratchHub -Force | Out-Null
+# The long form of the path, as the product resolves a hub, so a child's answer compares equal on a short temp path.
+$script:scratchHub = [string](Get-Item -LiteralPath $script:scratchHub -Force).FullName
 $script:scratchHubLine = "`$env:PROMPTS_ROOT = '$($script:scratchHub -replace "'", "''")'"
 
 try {
@@ -138,7 +140,7 @@ function Invoke-ChildRun {
     $envMap = @{ $spaceVar = 'azure-demo'; PROMPTS_ROOT = $script:scratchHub }
     foreach ($k in $Environment.Keys) { $envMap[$k] = $Environment[$k] }
     $envLines = ''
-    foreach ($k in $envMap.Keys) { $envLines += "`$env:$k = '$($envMap[$k])'`n" }
+    foreach ($k in $envMap.Keys) { $envLines += "`$env:$k = '$(([string]$envMap[$k]) -replace "'", "''")'`n" }
     $body = @"
 $envLines
 $(Get-IsolationLine)
@@ -217,9 +219,10 @@ Assert-True "no module outside the package is loadable in the child" `
 
 # A child the suite starts resolves the scratch hub, not the checkout's configured promptsRoot.
 # The probe prints a verdict and never the path it compared against.
-$hubProbe = Invoke-ChildRun "Write-Host ('HUBISSCRATCH=' + ([string]`$global:P20Config.PromptsRoot -eq '$($script:scratchHub -replace "'", "''")'))"
+$hubSnippet = "Write-Host ('HUBISSCRATCH=' + ([string]`$global:P20Config.PromptsRoot -eq '$($script:scratchHub -replace "'", "''")'))"
+$hubProbe = Invoke-ChildRun $hubSnippet
 Assert-True "a child resolves the suite's scratch hub, not the configured promptsRoot" ($hubProbe.Output -match '(?m)^HUBISSCRATCH=True\s*$') $hubProbe.Output
-$hubPlain = Invoke-ChildRun "Write-Host ('HUBISSCRATCH=' + ([string]`$global:P20Config.PromptsRoot -eq '$($script:scratchHub -replace "'", "''")'))" -Environment @{ TOOLKIT_QUIET_STARTUP = '1' }
+$hubPlain = Invoke-ChildRun $hubSnippet -Environment @{ TOOLKIT_QUIET_STARTUP = '1' }
 Assert-True "...also when the case passes its own environment" ($hubPlain.Output -match '(?m)^HUBISSCRATCH=True\s*$') $hubPlain.Output
 
 Write-Host ""
@@ -1423,14 +1426,14 @@ foreach ($sh in $numShells) {
 
 Write-Host ""
 
-Remove-Item $script:probeDir -Recurse -Force -ErrorAction SilentlyContinue
-
 Write-Host ""
 }
 catch {
-    Assert-True "the suite ran to the end without a terminating error -- $($_.Exception.Message)" $false
+    Assert-True "the suite ran to the end without a terminating error -- $($_.Exception.Message) $($_.InvocationInfo.PositionMessage)" $false
 }
-finally { Remove-Item -LiteralPath $script:scratchHub -Recurse -Force -ErrorAction SilentlyContinue }
+finally {
+    Remove-Item $script:probeDir -Recurse -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $script:scratchHub -Recurse -Force -ErrorAction SilentlyContinue }
 
 # ── Summary ──────────────────────────────────────────────────────────────────
 
