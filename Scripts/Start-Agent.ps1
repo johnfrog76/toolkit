@@ -63,7 +63,17 @@ function Write-AgentLog {
 # Start-Web.ps1, which exports the same answer to the two proxies -- see
 # Scripts/Get-AgentPort.ps1.
 . (Join-Path $PSScriptRoot 'Get-AgentPort.ps1')
-function Get-ConfiguredPort { return (Get-P20AgentPort -RepoRoot $repoRoot) }
+function Get-ConfiguredPort {
+    try { return (Get-P20AgentPort -RepoRoot $repoRoot) }
+    catch {
+        # A configured port that is not one is a stated refusal; "not set" is not.
+        if (Write-P20AgentPortRefusal -ErrorRecord $_ -Prefix (Get-CliPrefix)) {
+            Write-AgentLog 'ERR' $_.Exception.Message
+            exit 2
+        }
+        throw
+    }
+}
 
 function Show-ConfigHelp {
     # One renderer, shared with the other launcher: the same config entry, the

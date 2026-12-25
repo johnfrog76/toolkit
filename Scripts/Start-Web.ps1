@@ -236,7 +236,14 @@ function Get-DevServerPorts {
 # launcher: Scripts/Get-AgentPort.ps1.
 . (Join-Path $PSScriptRoot 'Get-AgentPort.ps1')
 function Export-AgentPortForProxies {
-    $port = Get-P20AgentPort -RepoRoot $repoRoot
+    try { $port = Get-P20AgentPort -RepoRoot $repoRoot }
+    catch {
+        if (Write-P20AgentPortRefusal -ErrorRecord $_ -Prefix (Get-CliPrefix)) {
+            Write-WebLog 'ERR' $_.Exception.Message
+            exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
+        }
+        throw
+    }
     Set-Item -Path "env:$(Get-P20AgentPortEnvName)" -Value ([string]$port)
     return $port
 }

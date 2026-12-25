@@ -1263,6 +1263,62 @@ catch {
 }
 finally { Remove-Item $box.Root -Recurse -Force -ErrorAction SilentlyContinue }
 
+# web.agentPort is a port: -Set refuses a number outside 1 to 65535, and a file that already holds
+# one still loads, with Agent (typed as a verb, in a fresh shell over a scratch package) refusing
+# in a sentence that names the key, the value and the range. "Not set" stays its own answer.
+$box = New-ConfigSandbox
+try {
+    foreach ($row in @(@{ V = '0'; Ok = $false }, @{ V = '-1'; Ok = $false }, @{ V = '70000'; Ok = $false }, @{ V = '65536'; Ok = $false },
+            @{ V = '1'; Ok = $true }, @{ V = '65535'; Ok = $true })) {
+        $res = Invoke-Config $box @('-Set', "web.agentPort=$($row.V)")
+        if ($row.Ok) {
+            Assert-True "Config -Set web.agentPort=$($row.V): accepted, exit 0, written" ($res.ExitCode -eq 0 -and (Get-LocalConfigText $box) -match ('"agentPort":\s*' + $row.V + '\b')) $res.Output
+        }
+        else {
+            $held = Get-LocalConfigText $box
+            Assert-True "Config -Set web.agentPort=$($row.V): one stated refusal naming the range, exit 2, nothing written" (
+                $res.ExitCode -eq 2 -and $res.Output.Contains("web.agentPort is a whole number from 1 to 65535 -- got '$($row.V)'.") -and
+                (@([regex]::Matches($res.Output, '(?m)^Error: ')).Count -eq 1) -and ((Get-LocalConfigText $box) -eq $held)) $res.Output
+        }
+    }
+}
+catch { Assert-True 'the web.agentPort -Set rows ran to the end' $false $_.Exception.Message }
+finally { Remove-Item $box.Root -Recurse -Force -ErrorAction SilentlyContinue }
+
+$portPkg = Join-Path ([System.IO.Path]::GetTempPath()) ("p20-config-port-" + [guid]::NewGuid().ToString('N').Substring(0, 8))
+$portHub = Join-Path $portPkg 'hub'
+New-Item -ItemType Directory -Path $portPkg, $portHub -Force | Out-Null
+try {
+    foreach ($file in @('utilities.psm1', 'config.default.json', 'consts.json')) { Invoke-LockRetry "scratch copy of $file" { Copy-Item (Join-Path $pkgRoot $file) $portPkg -Force } }
+    Invoke-LockRetry 'scratch copy' { Copy-Item (Join-Path $pkgRoot 'Scripts') $portPkg -Recurse -Force }
+    Invoke-LockRetry 'scratch copy' { Copy-Item (Join-Path $pkgRoot 'Config')  $portPkg -Recurse -Force }
+    $portDefault = Join-Path $portPkg 'config.default.json'
+    $portLocal = Join-Path $portPkg 'config.local.json'
+    $portPrefix = ((Invoke-LockRetry 'read of a scratch file' { Get-Content $portDefault -Raw }) | ConvertFrom-Json).commandPrefix
+    $portHubPath = $portHub -replace '\\', '/'
+    $portTyped = "`$env:PSModulePath = '$($portPkg -replace "'", "''")'; `$env:PROMPTS_ROOT = '$portHubPath'; " +
+        "Import-Module '$((Join-Path $portPkg 'utilities.psm1') -replace "'", "''")' -Force -DisableNameChecking 3>`$null 6>`$null; " +
+        "'IMPORTED'; ${portPrefix}Agent -Status; 'CODE=' + `$LASTEXITCODE"
+    foreach ($v in @('0', '-5', '70000')) {
+        Invoke-LockRetry 'write of a scratch file' { Set-Content -Path $portLocal -Value "{ `"promptsRoot`": `"$portHubPath`", `"quietStart`": true, `"web`": { `"agentPort`": $v } }" -Encoding UTF8 }
+        $out = & pwsh -NoProfile -Command $portTyped 2>&1 | Out-String
+        Assert-True "a configured web.agentPort of $v : the module still imports, Agent refuses once with the key, the value and the range, exit 2" (
+            $out.Contains('IMPORTED') -and $out.Contains("Error: web.agentPort is $v, which is not a port.") -and
+            $out.Contains("Hint:  Set a whole number from 1 to 65535 -- for example ${portPrefix}Config -Set web.agentPort=4100.") -and
+            $out -notmatch 'is not set' -and $out.Contains('CODE=2') -and (@([regex]::Matches($out, '(?m)^Error: ')).Count -eq 1)) $out
+    }
+    # Truly absent: the shipped default has no web.agentPort, and nothing in config.local.json either.
+    $stripped = (Invoke-LockRetry 'read of a scratch file' { Get-Content $portDefault -Raw }) | ConvertFrom-Json
+    $stripped.web.PSObject.Properties.Remove('agentPort')
+    Invoke-LockRetry 'write of a scratch file' { Set-Content -Path $portDefault -Value ($stripped | ConvertTo-Json -Depth 20) -Encoding utf8 }
+    Invoke-LockRetry 'write of a scratch file' { Set-Content -Path $portLocal -Value "{ `"promptsRoot`": `"$portHubPath`", `"quietStart`": true }" -Encoding UTF8 }
+    $out = & pwsh -NoProfile -Command $portTyped 2>&1 | Out-String
+    Assert-True 'a web.agentPort that is truly absent is still "not set", not a port refusal' (
+        $out.Contains('web.agentPort is not set in config.default.json or config.local.json') -and -not $out.Contains('which is not a port')) $out
+}
+catch { Assert-True 'the Agent configured-port rows ran to the end' $false $_.Exception.Message }
+finally { Remove-Item $portPkg -Recurse -Force -ErrorAction SilentlyContinue }
+
 # SwitchSpace <slug> typed as a verb lands in the file. From 40e3112 (stage 2)
 # the switch set the OLD name, activeOrg, and ConvertTo-P20SpaceSpelling let the activeSpace
 # the file already had win -- so on every machine whose file said activeSpace the verb printed

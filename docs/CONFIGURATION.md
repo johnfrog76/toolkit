@@ -241,6 +241,11 @@ dress's decline is the same sentence, written to the usage log (`INFO`), its `sp
 prose stands. With a key set, every new standup (a new set of groups) asks the model once; there is
 no separate switch.
 
+**`web.agentPort` is a port, 1 to 65535.** `tkConfig -Set web.agentPort=<n>` refuses anything else and writes
+nothing. A file that already holds such a value still loads; `tkAgent` and `tkWeb` then refuse, saying
+`web.agentPort is <n>, which is not a port.` with the range in the hint, where a port nowhere in configuration is
+`web.agentPort is not set`.
+
 **`web.agentPort` reaches the whole product.** One resolver, `Scripts/Get-AgentPort.ps1`
 -- `config.default.json` patched by `config.local.json`, last read wins -- is what `tkAgent` listens
 on and what `tkWeb` hands to the two proxies that point at the agent and cannot read config: before
