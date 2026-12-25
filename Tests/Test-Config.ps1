@@ -1335,10 +1335,12 @@ try {
     $portTyped = "`$env:PSModulePath = '$($portPkg -replace "'", "''")'; `$env:PROMPTS_ROOT = '$portHubPath'; " +
         "Import-Module '$((Join-Path $portPkg 'utilities.psm1') -replace "'", "''")' -Force -DisableNameChecking 3>`$null 6>`$null; " +
         "'IMPORTED'; ${portPrefix}Agent -Status; 'CODE=' + `$LASTEXITCODE"
+    # A value the import cannot cast writes an error to stderr; Continue keeps it as text on Windows PowerShell 5.1,
+    # where a redirected stderr line under Stop would throw in this process instead of reaching the assertion.
     foreach ($row in @(@{ J = '-5'; Shown = '-5' }, @{ J = '70000'; Shown = '70000' }, @{ J = '"abc"'; Shown = 'abc' }, @{ J = '4100.5'; Shown = '4100.5' }, @{ J = 'true'; Shown = 'True' })) {
         $v = $row.Shown
         Invoke-LockRetry 'write of a scratch file' { Set-Content -Path $portLocal -Value "{ `"promptsRoot`": `"$portHubPath`", `"quietStart`": true, `"web`": { `"agentPort`": $($row.J) } }" -Encoding UTF8 }
-        $out = & pwsh -NoProfile -Command $portTyped 2>&1 | Out-String
+        $out = & { $ErrorActionPreference = 'Continue'; & pwsh -NoProfile -Command $portTyped 2>&1 } | Out-String
         Assert-True "a configured web.agentPort of $($row.J) : the module still imports, Agent refuses once with the key, the value and the range, exit 2" (
             $out.Contains('IMPORTED') -and $out.Contains("Error: web.agentPort is $v, which is not a port.") -and
             $out.Contains("Hint:  Set a whole number from 1 to 65535 -- for example ${portPrefix}Config -Set web.agentPort=4100.") -and
@@ -1346,7 +1348,7 @@ try {
     }
     # A 0 has always meant unset when READ: the default's value stands, nothing is refused.
     Invoke-LockRetry 'write of a scratch file' { Set-Content -Path $portLocal -Value "{ `"promptsRoot`": `"$portHubPath`", `"quietStart`": true, `"web`": { `"agentPort`": 0 } }" -Encoding UTF8 }
-    $out = & pwsh -NoProfile -Command $portTyped 2>&1 | Out-String
+    $out = & { $ErrorActionPreference = 'Continue'; & pwsh -NoProfile -Command $portTyped 2>&1 } | Out-String
     Assert-True 'a configured web.agentPort of 0 is read as unset: Agent -Status uses the default port and exits 0' (
         $out.Contains('IMPORTED') -and $out -match 'configured port 4100' -and $out.Contains('CODE=0') -and $out -notmatch 'not a port') $out
     # Truly absent: the shipped default has no web.agentPort, and nothing in config.local.json either.
@@ -1354,7 +1356,7 @@ try {
     $stripped.web.PSObject.Properties.Remove('agentPort')
     Invoke-LockRetry 'write of a scratch file' { Set-Content -Path $portDefault -Value ($stripped | ConvertTo-Json -Depth 20) -Encoding utf8 }
     Invoke-LockRetry 'write of a scratch file' { Set-Content -Path $portLocal -Value "{ `"promptsRoot`": `"$portHubPath`", `"quietStart`": true }" -Encoding UTF8 }
-    $out = & pwsh -NoProfile -Command $portTyped 2>&1 | Out-String
+    $out = & { $ErrorActionPreference = 'Continue'; & pwsh -NoProfile -Command $portTyped 2>&1 } | Out-String
     Assert-True 'a web.agentPort that is truly absent is still "not set", not a port refusal' (
         $out.Contains('web.agentPort is not set in config.default.json or config.local.json') -and -not $out.Contains('which is not a port')) $out
 }
