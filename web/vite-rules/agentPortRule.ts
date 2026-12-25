@@ -8,7 +8,11 @@
 export const MIN_PORT = 1;
 export const MAX_PORT = 65535;
 
-const WHOLE_NUMBER = /^\s*[+-]?[0-9]+\s*$/;
+// What .NET's String.Trim() removes, written out: JavaScript's `\s` also takes U+FEFF,
+// which the CLI does not, and leaves out U+0085 and U+001C to U+001F, which it does.
+const WHITE = "\\t\\n\\v\\f\\r \\u001c-\\u001f\\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000";
+const TRIM = new RegExp(`^[${WHITE}]+|[${WHITE}]+$`, "g");
+const WHOLE_NUMBER = /^[+-]?[0-9]+$/;
 const ASCII_DIGITS = /^[0-9]+$/;
 
 /** A port a listener can take: a whole number from 1 to 65535. */
@@ -19,31 +23,46 @@ export const notAPortMessage = (shown: string): string =>
   `web.agentPort is ${shown}, which is not a port. Set a whole number from ${MIN_PORT} to ${MAX_PORT}.`;
 
 /**
- * One configured value: the port, `null` when it is unset (absent, null, an
- * empty string, or 0), and a throw of the CLI's sentence for anything else.
+ * One configured value, read the way the CLI reads it (Get-P20AgentPort): the text of
+ * the value, trimmed, parsed as a whole number. `refused` carries the text the
+ * sentence names; `null` is unset (absent, null, an empty text, a number that is 0).
  */
+type Reading = { unset: true } | { unset: false; n: number; shown: string };
+
+function read(value: unknown): Reading {
+  if (value === undefined || value === null) return { unset: true };
+  // PowerShell's [string] of a boolean, and of a one-element list (its text).
+  let shown: string;
+  if (typeof value === "boolean") shown = value ? "True" : "False";
+  else if (typeof value === "number" || typeof value === "string" || Array.isArray(value)) shown = String(value);
+  else shown = "[object]";
+  if (shown === "") return { unset: true };
+  const text = shown.replace(TRIM, "");
+  if (typeof value === "boolean" || !WHOLE_NUMBER.test(text)) return { unset: false, n: Number.NaN, shown };
+  const n = Number(text);
+  if (n === 0) return { unset: true };
+  return { unset: false, n, shown };
+}
+
+/** One configured value: the port, `null` when unset or 0, a throw of the CLI's sentence otherwise. */
 export function configuredPort(value: unknown): number | null {
-  if (value === undefined || value === null || value === "") return null;
-  let n: number;
-  if (typeof value === "number") n = value;
-  else if (typeof value === "string" && WHOLE_NUMBER.test(value)) n = Number(value.trim());
-  else throw new Error(notAPortMessage(String(value)));
-  if (n === 0) return null;
-  if (!isPort(n)) throw new Error(notAPortMessage(String(value)));
-  return n;
+  const r = read(value);
+  if (r.unset) return null;
+  if (!isPort(r.n)) throw new Error(notAPortMessage(r.shown));
+  return r.n;
 }
 
 /**
  * The port the dev proxy aims at: the environment variable when it holds a port
- * (anything else is ignored), else the configured values in order, last set one
- * winning. 0 when none is set; a set value that is not a port throws.
+ * (anything else is ignored), else the configured values in order -- the last one
+ * that is set and not 0 wins, and only that one is checked, as the CLI does. 0 when
+ * none is set; the winning value, if it is not a port, throws.
  */
 export function resolveAgentPort(fromEnv: string | undefined, configured: unknown[]): number {
   if (fromEnv && ASCII_DIGITS.test(fromEnv) && isPort(Number(fromEnv))) return Number(fromEnv);
-  let port = 0;
+  let winner: unknown = undefined;
   for (const value of configured) {
-    const n = configuredPort(value);
-    if (n !== null) port = n;
+    if (!read(value).unset) winner = value;
   }
-  return port;
+  return configuredPort(winner) ?? 0;
 }

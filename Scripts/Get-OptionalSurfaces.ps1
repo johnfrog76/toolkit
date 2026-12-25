@@ -586,7 +586,6 @@ function Get-P20OptionalSurfaces {
             if ($_.Exception.Data -and $_.Exception.Data['P20AgentPortRefusal']) { $portRefusal = $_.Exception.Message }
         }
     }
-    elseif ($Config -and $Config.AgentPort) { $port = [int]$Config.AgentPort }
     $webNote = 'start it with ' + $Prefix + 'Web -Dev'
     $webState = $states.On
     if ($port -le 0) { $webState = $states.Unset }

@@ -115,7 +115,7 @@ for (const [value, want] of [
   ["0x10", "throws"], ["1e3", "throws"], [" ", "throws"], ["abc", "throws"],
 ]) {
   const r = outcome(() => configuredPort(value));
-  const ok = want === "throws" ? r.error === sentence(String(value)) : r.value === want;
+  const ok = want === "throws" ? r.error === sentence(value === true ? "True" : String(value)) : r.value === want;
   check(`a configured web.agentPort of ${JSON.stringify(value)} is ${want === "throws" ? "refused in the CLI's words" : String(want)}`, ok, JSON.stringify(r));
 }
 for (const env of ["70000", "0", "-5", "abc", " 4321", ""]) {
@@ -125,6 +125,20 @@ check(`${envName} holding a port wins over the files`, resolveAgentPort("4321", 
 check("a 0 in the later file leaves the earlier file's port", resolveAgentPort(undefined, [4100, 0]) === 4100);
 check("nothing set anywhere resolves to 0 for the caller to refuse", resolveAgentPort(undefined, [undefined, undefined]) === 0);
 check("a good environment value is answered before a bad configured one is read", outcome(() => resolveAgentPort("4321", [4100, 70000])).value === 4321);
+
+// The table both halves read (Tests/fixtures/agent-port/table.json): the same rows the CLI
+// suite drives through Get-P20AgentPort, here through resolveAgentPort. Read only.
+const portTable = JSON.parse(
+  fs.readFileSync(path.join(WEB_ROOT, "..", "Tests", "fixtures", "agent-port", "table.json"), "utf8"),
+);
+for (const row of portTable.rows) {
+  const r = outcome(() => resolveAgentPort(undefined, [row.default, row.local]));
+  let ok;
+  if (row.expect.port !== undefined) ok = r.value === row.expect.port;
+  else if (row.expect.unset) ok = r.value === 0;
+  else ok = r.error === sentence(row.expect.refused);
+  check(`shared table, ${row.id}`, ok, JSON.stringify(r));
+}
 
 console.log(
   failures === 0

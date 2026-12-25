@@ -1344,6 +1344,40 @@ try {
 catch { Assert-True 'the help port rows ran to the end' $false $_.Exception.Message }
 finally { Remove-Item $helpPortDir -Recurse -Force -ErrorAction SilentlyContinue }
 
+# The table both halves read: the same rows web/tests/viteconfig.mjs drives through resolveAgentPort,
+# here through Get-P20AgentPort over scratch default and local files.
+$portTable = (Get-Content -LiteralPath (Join-Path $pkgRoot 'Tests/fixtures/agent-port/table.json') -Raw -Encoding UTF8) | ConvertFrom-Json
+$tableDir = Join-Path ([System.IO.Path]::GetTempPath()) ("p20-config-porttable-" + [guid]::NewGuid().ToString('N').Substring(0, 8))
+New-Item -ItemType Directory -Path $tableDir -Force | Out-Null
+try {
+    $tableScript = Join-Path $pkgRoot 'Scripts/Get-AgentPort.ps1'
+    $noBom = New-Object System.Text.UTF8Encoding($false)
+    foreach ($row in @($portTable.rows)) {
+        if ($row.PSObject.Properties['decimalPoint'] -and $PSVersionTable.PSVersion.Major -lt 6) { continue }
+        foreach ($pair in @(@{ Key = 'default'; File = 'config.default.json' }, @{ Key = 'local'; File = 'config.local.json' })) {
+            $file = Join-Path $tableDir $pair.File
+            Remove-Item $file -ErrorAction SilentlyContinue
+            if ($row.PSObject.Properties[$pair.Key]) {
+                $valueJson = ConvertTo-Json -InputObject $row.($pair.Key) -Compress
+                [System.IO.File]::WriteAllText($file, "{ `"web`": { `"agentPort`": $valueJson } }", $noBom)
+            }
+            elseif ($pair.Key -eq 'default') { [System.IO.File]::WriteAllText($file, '{ }', $noBom) }
+        }
+        $got = ''
+        try { $got = & { . $tableScript; "port=$(Get-P20AgentPort -RepoRoot $tableDir)" } }
+        catch {
+            if ($_.Exception.Data -and $_.Exception.Data['P20AgentPortRefusal']) { $got = $_.Exception.Message }
+            else { $got = 'unset' }
+        }
+        $want = 'unset'
+        if ($row.expect.PSObject.Properties['port']) { $want = "port=$($row.expect.port)" }
+        elseif ($row.expect.PSObject.Properties['refused']) { $want = "web.agentPort is $($row.expect.refused), which is not a port." }
+        Assert-True "shared port table, $($row.id): $want" ($got -ceq $want) "got '$got'"
+    }
+}
+catch { Assert-True 'the shared port table rows ran to the end' $false $_.Exception.Message }
+finally { Remove-Item $tableDir -Recurse -Force -ErrorAction SilentlyContinue }
+
 $portPkg = Join-Path ([System.IO.Path]::GetTempPath()) ("p20-config-port-" + [guid]::NewGuid().ToString('N').Substring(0, 8))
 $portHub = Join-Path $portPkg 'hub'
 New-Item -ItemType Directory -Path $portPkg, $portHub -Force | Out-Null
