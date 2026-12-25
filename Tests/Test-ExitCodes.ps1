@@ -648,7 +648,23 @@ try {
 catch {
     Assert-True "the NewPR -AutoComplete cases ran to the end without a terminating error -- $($_.Exception.Message)" $false
 }
-finally { Remove-Item $amHub -Recurse -Force -ErrorAction SilentlyContinue }
+finally { }
+
+# The same stand-in for a card linked to an issue: the pull request is made and the comment on the issue is refused.
+$amIssueCard = $ghCard -replace '\*\*ADO Link:\*\* \(not linked\)', '**ADO Link:** https://github.com/acme/widgets/issues/7' -replace 'Task K7M2', 'Task 7'
+$amIssueSnippet = "$ghTier`n$amPath`nSet-Location '$outside'`n${cfgPrefix}NewPR 7`n'LASTEXITCODE=' + `$LASTEXITCODE`nexit `$LASTEXITCODE"
+try {
+    foreach ($sh in $shells) {
+        Remove-Item (Join-Path $amHub 'widgets/current/*') -Force -ErrorAction SilentlyContinue
+        [System.IO.File]::WriteAllText((Join-Path $amHub 'widgets/current/Task7-a-widget.prompt.md'), $amIssueCard)
+        $ic = Invoke-ChildRun $amIssueSnippet -Environment $amEnv -Shell $sh
+        Assert-True "[$sh] NewPR on a card linked to an issue, the comment on the issue refused: the warning, the PR is live, exit 0 (got $($ic.ExitCode))" ($ic.ExitCode -eq 0 -and $ic.Output -match 'Failed to comment on issue #7' -and $ic.Output -match 'PR #55 is live' -and $ic.Output -match 'LASTEXITCODE=0' -and $ic.Output -notmatch '(?m)^Error: ' -and $ic.Output -notmatch 'exit code') $ic.Output
+    }
+}
+catch {
+    Assert-True "the NewPR issue-comment case ran to the end without a terminating error -- $($_.Exception.Message)" $false
+}
+Remove-Item $amHub -Recurse -Force -ErrorAction SilentlyContinue
 
 Write-Host ""
 
