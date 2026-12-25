@@ -63,7 +63,21 @@ function Write-AgentLog {
 # Start-Web.ps1, which exports the same answer to the two proxies -- see
 # Scripts/Get-AgentPort.ps1.
 . (Join-Path $PSScriptRoot 'Get-AgentPort.ps1')
-function Get-ConfiguredPort { return (Get-P20AgentPort -RepoRoot $repoRoot) }
+function Get-ConfiguredPort {
+    # -Quiet answers 0 for a configured port that is not one, and says nothing: -Stop
+    # works from the PID file and must not need a valid port to end an agent.
+    param([switch]$Quiet)
+    try { return (Get-P20AgentPort -RepoRoot $repoRoot) }
+    catch {
+        if ($Quiet -and $_.Exception.Data -and $_.Exception.Data['P20AgentPortRefusal']) { return 0 }
+        # A configured port that is not one is a stated refusal; "not set" is not.
+        if (Write-P20AgentPortRefusal -ErrorRecord $_ -Prefix (Get-CliPrefix)) {
+            Write-AgentLog 'ERR' $_.Exception.Message
+            exit 2
+        }
+        throw
+    }
+}
 
 function Show-ConfigHelp {
     # One renderer, shared with the other launcher: the same config entry, the
@@ -272,7 +286,7 @@ if ($PSBoundParameters.ContainsKey('Port') -and ($Port -lt 1 -or $Port -gt 65535
     Write-AgentLog 'ERR' "'$Port' is not a port."
     exit 2
 }
-if (-not $Port -or $Port -le 0) { $Port = Get-ConfiguredPort }
+if (-not $Port -or $Port -le 0) { $Port = Get-ConfiguredPort -Quiet:$Stop }
 
 # -- Status --------------------------------------------------------------------
 
@@ -333,7 +347,7 @@ if ($Stop) {
         }
         Remove-Item -LiteralPath $pidFile -Force -ErrorAction SilentlyContinue
         $stopped += $running
-        Wait-PortReleased -Port $Port -Ids @($running)
+        if ($Port -gt 0) { Wait-PortReleased -Port $Port -Ids @($running) }
     }
 
     # The PID file is a cache of what is on the port, not the truth of it. An
@@ -342,7 +356,9 @@ if ($Stop) {
     # `Web -Dev` then reused. This checkout's agent is stopped
     # wherever it was started; anything else is named and left alone, because
     # stopping another package's server is still not a launcher's decision.
-    $occupant = Get-PortOccupant -Port $Port -OurPid $running
+    # With a configured port that is not one there is no port to sweep: the PID file is all there is.
+    $occupant = $null
+    if ($Port -gt 0) { $occupant = Get-PortOccupant -Port $Port -OurPid $running }
     $named = $false
     while ($occupant -and $occupant.OurPackage -and ($stopped -notcontains $occupant.ProcessId)) {
         try {
