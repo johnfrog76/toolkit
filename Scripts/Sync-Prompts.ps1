@@ -104,6 +104,22 @@ if (-not (Test-P20HubRoot $promptsRoot)) {
 # guards: saying "my hub is a git repo" must not be taken as permission to
 # write to whatever repository happens to enclose the folder.
 . (Join-Path $PSScriptRoot 'Test-GitRoot.ps1')
+
+# A test run never syncs the package's own checkout. The runner gives every
+# suite a scratch hub, and this is the net under that: a suite that reached Sync
+# with the checkout as its hub would commit a developer's pending work and
+# push it. Asked of git, before any write, and only while the run marker is set.
+if (-not (Test-Path Function:\Get-P20Consts)) { . (Join-Path $PSScriptRoot 'Get-Consts.ps1') }
+if ([System.Environment]::GetEnvironmentVariable([string](Get-P20Consts).env.testRunMarker)) {
+    $packageTop = Get-P20GitToplevel -Path (Split-Path -Parent $PSScriptRoot)
+    $hubTop = Get-P20GitToplevel -Path $promptsRoot
+    if ($packageTop -and $hubTop -and ($packageTop -eq $hubTop)) {
+        Write-CliError -Message "Sync will not run on the Toolkit's own checkout during a test run: $promptsRoot." `
+            -Hint "Set PROMPTS_ROOT to a scratch hub before importing the module."
+        exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
+    }
+}
+
 if (-not (Test-P20GitRoot -Path $promptsRoot)) {
     $enclosing = Get-P20EnclosingRepoHint -Path $promptsRoot -Subject 'hub'
     Write-CliError -Message "The hub at '$promptsRoot' is not the root of a git repository, so nothing was synced." `
