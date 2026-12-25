@@ -66,7 +66,9 @@ $inv = [System.Globalization.CultureInfo]::InvariantCulture
 function ConvertTo-TestTime { param([string]$Text) return [datetime]::ParseExact($Text, $fmt, $inv) }
 
 # -- 1. The table ------------------------------------------------------------------
-$table = [System.IO.File]::ReadAllText((Join-Path $scriptDir 'fixtures/rituals/remind.json')) | ConvertFrom-Json
+# -DateKind String where it exists: PowerShell 7 would turn an ISO due with an offset into a [datetime].
+$tableJson = [System.IO.File]::ReadAllText((Join-Path $scriptDir 'fixtures/rituals/remind.json'))
+if ((Get-Command ConvertFrom-Json).Parameters.ContainsKey('DateKind')) { $table = $tableJson | ConvertFrom-Json -DateKind String } else { $table = $tableJson | ConvertFrom-Json }
 Write-Host "-- The shared table -------------------------------------" -ForegroundColor Cyan
 foreach ($row in @($table.days)) {
     $d = ConvertTo-P20StandupDays -Text ([string]$row.input)
@@ -85,7 +87,15 @@ foreach ($row in @($table.first)) {
     Assert-True "first due: $($row.name)" ($got -ceq [string]$row.due) "got '$got', want '$($row.due)'"
 }
 foreach ($row in @($table.attend)) {
-    $plan = Get-P20StandupAttendPlan -Now (ConvertTo-TestTime $row.now) -Open @(@{ Id = 'K7M2'; Due = [string]$row.due; Ref = [string]$row.ref })
+    # A now carrying an offset states the reader's zone: its wall clock, and the offset as the reader.
+    $readerOffset = $null
+    if (([string]$row.now) -match '[+-]\d{2}:\d{2}$') {
+        $nowAt = [datetimeoffset]::ParseExact([string]$row.now, 'yyyy-MM-ddTHH:mmzzz', $inv)
+        $rowNow = $nowAt.DateTime
+        $readerOffset = $nowAt.Offset
+    }
+    else { $rowNow = ConvertTo-TestTime $row.now }
+    $plan = Get-P20StandupAttendPlan -Now $rowNow -ReaderOffset $readerOffset -Open @(@{ Id = 'K7M2'; Due = [string]$row.due; Ref = [string]$row.ref })
     Assert-True "attend: $($row.name)" ($plan.Action -ceq [string]$row.action -and [string]$plan.Next -ceq [string]$row.next) "got $($plan.Action) '$($plan.Next)', want $($row.action) '$($row.next)'"
     if ($row.action -eq 'rearm') {
         Assert-True "attend: $($row.name) -- archives the one it found" ((@($plan.Archive) -join ',') -eq 'K7M2')
@@ -158,6 +168,13 @@ function Get-HubSnapshot {
     return ((@(Get-ChildItem -LiteralPath $hub -Recurse -Force -File | ForEach-Object { $_.FullName + '|' + $_.Length + '|' + $_.LastWriteTimeUtc.Ticks })) -join "`n")
 }
 
+function Get-DueWall {
+    # A stored due on this machine's clock, 'yyyy-MM-ddTHH:mm': the real conversion, so a reminder written
+    # with this machine's offset reads back as the wall time the verb was given.
+    param([string]$Due)
+    return (ConvertTo-P20LocalDue -Due $Due)
+}
+
 function Write-StandupReminder {
     # Test setup only: a reminder as NewReminder writes one.
     param([string]$Id, [string]$Due, [string]$Ref)
@@ -201,7 +218,7 @@ try {
     if ($open.Count -eq 1) {
         Assert-True 'titled Standup, source standup' ($open[0].Title -ceq $consts.rituals.remindTitle -and $open[0].Source -ceq $consts.rituals.remindSource) "$($open[0].Title) / $($open[0].Source)"
         Assert-True 'its cadence on the Ref line: 09:00 Mon-Fri' ($open[0].Ref -ceq '09:00 Mon-Fri') $open[0].Ref
-        Assert-True 'due the next 09:00 on a working day' ($open[0].Due -eq $before -or $open[0].Due -eq $after) "got $($open[0].Due), want $before"
+        Assert-True 'due the next 09:00 on a working day' ($open[0].Due -match '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:00[+-]\d{2}:\d{2}$' -and ((Get-DueWall $open[0].Due) -eq $before -or (Get-DueWall $open[0].Due) -eq $after)) "got $($open[0].Due), want $before"
     }
     Assert-True 'and says so in one line, not the standup' ($r.Inner -match 'reminds you at 09:00 Mon-Fri' -and $r.Inner -notmatch '(?m)^Standup -- ') $r.Inner
 
@@ -211,7 +228,7 @@ try {
     Assert-True 'a second -Remind exits 0' ($r.Exit -eq '0') $r.All
     Assert-True 'and REWRITES the one there, not a second' ($open2.Count -eq 1 -and $open.Count -eq 1 -and $open2[0].Name -eq $open[0].Name) (($open2 | ForEach-Object Name) -join ', ')
     if ($open2.Count -eq 1) {
-        Assert-True 'its Ref is the new cadence, its Due the new first time' ($open2[0].Ref -ceq '17:30 Mon,Wed,Fri' -and $open2[0].Due -eq $want) "$($open2[0].Ref) / $($open2[0].Due)"
+        Assert-True 'its Ref is the new cadence, its Due the new first time' ($open2[0].Ref -ceq '17:30 Mon,Wed,Fri' -and (Get-DueWall $open2[0].Due) -eq $want) "$($open2[0].Ref) / $($open2[0].Due)"
     }
     Assert-True 'nothing was archived by it' (@(Get-Reminders $archive).Count -eq 0)
 
@@ -235,7 +252,7 @@ try {
     $done = @(Get-Reminders $archive)
     Assert-True 'Friday 10:00: attending says nothing went wrong' ($a.Inner -match 'WHY=\[\]') $a.All
     Assert-True 'Friday''s is archived, through Reminders -Archive (stamped Closed)' ($done.Count -eq 1 -and $done[0].Name -eq 'K7M2-standup.md' -and $done[0].Closed) (($done | ForEach-Object Name) -join ', ')
-    Assert-True 'and Monday''s written, through NewReminder: one open, due Monday 09:00' ($open.Count -eq 1 -and $open[0].Due -eq '2026-10-05T09:00') (($open | ForEach-Object { "$($_.Name) $($_.Due)" }) -join ', ')
+    Assert-True 'and Monday''s written, through NewReminder: one open, due Monday 09:00' ($open.Count -eq 1 -and (Get-DueWall $open[0].Due) -eq '2026-10-05T09:00') (($open | ForEach-Object { "$($_.Name) $($_.Due)" }) -join ', ')
     if ($open.Count -eq 1) {
         Assert-True 'the new one carries the title, the source and the same cadence' ($open[0].Title -ceq 'Standup' -and $open[0].Source -ceq 'standup' -and $open[0].Ref -ceq '09:00 Mon-Fri') "$($open[0].Title) / $($open[0].Source) / $($open[0].Ref)"
         Assert-True 'with a fresh id of its own' ($open[0].Name -cmatch '^[A-Z0-9]{4}-standup\.md$' -and $open[0].Name -ne 'K7M2-standup.md') $open[0].Name
@@ -252,7 +269,7 @@ try {
     $want = Get-P20StandupNextDue -Now (Get-Date) -Time '09:00' -Days @(0, 1, 2, 3, 4, 5, 6)
     Assert-True 'Standup, typed: the standup still prints, exit 0' ($s.Exit -eq '0' -and $s.Inner -match '(?m)^Standup -- ') $s.All
     Assert-True 'and the overdue reminder is archived' (@(Get-Reminders $archive).Count -eq 1)
-    Assert-True 'and the next is written, due tomorrow at 09:00' ($open.Count -eq 1 -and $open[0].Due -eq $want) (($open | ForEach-Object { "$($_.Name) $($_.Due)" }) -join ', ')
+    Assert-True 'and the next is written, due tomorrow at 09:00' ($open.Count -eq 1 -and (Get-DueWall $open[0].Due) -eq $want) (($open | ForEach-Object { "$($_.Name) $($_.Due)" }) -join ', ')
     Assert-True 'silently' ($s.Inner -notmatch 'not re-armed|Created reminder|Archived:') $s.Inner
     $snap = Get-HubSnapshot
     $s = Invoke-Verbs 'tkStandup'

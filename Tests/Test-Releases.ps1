@@ -1114,6 +1114,10 @@ try {
     New-Card 'split' 'archive' 'Task81-fix-and-backport.prompt.md' 'Task 81: Fix and backport' @("- $sm the fix", "- $sf the backport")
     New-Card 'split' 'archive' 'Task82-backport-only.prompt.md' 'Task 82: Backport only' @("- $sf the backport")
     New-Card 'split' 'archive' 'Task83-main-only.prompt.md' 'Task 83: Main only' @("- $sm the fix")
+    # Files that carry a card's id and are no card: a saved log and a note. Read as cards they would
+    # give 83 a second release and 82 the main one; the rows below say they do not.
+    New-Card 'split' 'archive' 'Task83-run1-009f8b85.txt' 'Task 83: A saved log' @("- $sf the backport")
+    New-Card 'split' 'archive' 'Task82-backport-only.notes.md' 'Task 82: A note' @("- $sm the fix")
     # A plan named only by its file, in a clone with no tag: it is next, and no card names it.
     New-OrderFile 'plain' 'releases' 'v0-1-0.md' "# v0.1.0`n`n**Theme:** (not set)`n**Created:** 2026-10-01`n`n## Order`n`n- 999`n"
     New-PlanCard 'plain' 'backlog' 'Task202-later.prompt.md' 'Task 202: Two plans out' 'v0.2.0'
@@ -1475,7 +1479,7 @@ try {
     $rs = Invoke-Verb 'tkReleases -Space split -AsJson'
     $js = ConvertFrom-RunJson $rs
     $splitRows = @(if ($js) { $js.cards | ForEach-Object { "$($_.id)=$($_.shippedIn)|$(@($_.alsoIn) -join '+')|$($_.line)" } })
-    Assert-True 'the verb: a card of a fix and its backport reads Shipped in v2.0.0, also v1.9.1; the backport alone and the fix alone read as before' ($rs.Exit -eq '0' -and ($splitRows -join ' ; ') -ceq '81=v2.0.0|v1.9.1|Shipped in v2.0.0, also v1.9.1 ; 82=v1.9.1||Shipped in v1.9.1 ; 83=v2.0.0||Shipped in v2.0.0') ($splitRows -join ' ; ')
+    Assert-True 'the verb: a card of a fix and its backport reads Shipped in v2.0.0, also v1.9.1; the backport alone and the fix alone read as before, a .txt log and a .notes.md note carrying their ids changing neither' ($rs.Exit -eq '0' -and ($splitRows -join ' ; ') -ceq '81=v2.0.0|v1.9.1|Shipped in v2.0.0, also v1.9.1 ; 82=v1.9.1||Shipped in v1.9.1 ; 83=v2.0.0||Shipped in v2.0.0') ($splitRows -join ' ; ')
     Assert-True 'the verb: v2.0.0 still lists the card once, and v1.9.1 only the backport alone' (((@($js.tags | ForEach-Object { "$($_.tag):" + (@($_.cards | ForEach-Object { $_.id }) -join '+') })) -join ' ') -ceq 'v2.0.0:81+83 v1.9.1:82 v1.9.0:') ((@($js.tags | ForEach-Object { "$($_.tag):" + (@($_.cards | ForEach-Object { $_.id }) -join '+') })) -join ' ')
     $rc = Invoke-Verb 'tkReleases -Space split -Card 81 -AsJson'
     $jc = ConvertFrom-RunJson $rc

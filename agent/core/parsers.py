@@ -18,6 +18,8 @@ from .config import tracker
 from .consts import (
     card_backup_suffixes,
     card_id_shape,
+    card_kinds,
+    card_not_suffixes,
     cover_extensions,
     folder_archive,
     folder_backlog,
@@ -120,17 +122,24 @@ def is_image_file(name: str) -> bool:
 
 
 def is_non_card_file(name: str) -> bool:
-    """A file that carries a card's id and is still not a card: a backup copy or a picture.
+    """A file that is not a card whatever id its name carries: a backup copy, a picture, a
+    note about a card (it ends in one of ``cardFiles.notSuffixes``), or a file whose name
+    ends in none of the card kinds (``cardFiles.kinds``) -- a saved log, a PDF, a script.
     The mirror of ``Test-P20NotCardFileName``."""
-    return is_backup_file(name) or is_image_file(name)
+    if is_backup_file(name) or is_image_file(name):
+        return True
+    lowered = name.lower()
+    if any(lowered.endswith(suffix) for suffix in card_not_suffixes()):
+        return True
+    return not any(lowered.endswith(kind) for kind in card_kinds())
 
 
 def is_card_file(name: str, prefixes: list[str] | tuple[str, ...] = ()) -> bool:
-    """Is this file name a card? Any name that does not start with a dot and carries a
-    card id (``card_id``) and is neither a backup copy nor a picture (``is_non_card_file``); the extension
-    does not decide. The one rule behind what
-    Releases, the Backlog and the standup list, held to ``Test-P20CardFileName`` in
-    ``Scripts/Resolve-CardName.ps1`` by ``Tests/fixtures/parsers/card-files.json``."""
+    """Is this file name a card? A name that does not start with a dot, is not a non-card
+    (``is_non_card_file``: it ends in a card kind and is no backup, picture or note) and carries
+    a card id (``card_id``). The one rule behind what Releases, the Backlog and the standup
+    list, held to ``Test-P20CardFileName`` in ``Scripts/Resolve-CardName.ps1`` by
+    ``Tests/fixtures/parsers/card-files.json``."""
     return not name.startswith(".") and not is_non_card_file(name) and card_id(name, prefixes) is not None
 
 
@@ -719,8 +728,8 @@ def release_order_file(files: dict[str, str], title: str) -> dict:
     exactly: a title with a file in both reads the one in ``releases/``. Returns
     ``{key, text, exists, other, other_key}``: with no file naming the title, ``key``
     is where a new one goes -- ``releases/<slug>.md`` -- and ``other`` the heading of
-    the first file at the slug that names another title (``other_key`` its key),
-    which Plan refuses to write beside. A title with no slug has no key.
+    the first file at the slug that names another title (``other_key`` its key; ``other`` is empty when that file
+    has no ``# `` heading at all), which Plan refuses to write beside. A title with no slug has no key.
     Mirror: ``Select-P20ReleaseOrderFile``; ``Tests/fixtures/parsers/card-release.json``."""
     slug = milestone_slug(title)
     if not slug:

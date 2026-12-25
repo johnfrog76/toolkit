@@ -13,8 +13,9 @@
  * optional `now` so a test can pin the clock -- and the zone -- instead of
  * reading the machine's.
  *
- * Stored values are the hub's shape: "YYYY-MM-DD" (a day) or "YYYY-MM-DDTHH:MM"
- * (a moment), local, no offset. This file formats them; it never decides a
+ * Values here are the shape the agent serves: "YYYY-MM-DD" (a day) or
+ * "YYYY-MM-DDTHH:MM" (a moment), on the reader's clock -- the agent has already
+ * converted a stored offset. This file formats them; it never decides a
  * reminder's bucket -- the agent does, against the same local clock.
  */
 import { DateTime } from "luxon";

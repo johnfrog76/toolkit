@@ -1657,6 +1657,17 @@ above on CI, or still open above where only Windows can prove it.
   names the boards-only project. Closes [#742](https://github.com/johnfrog76/toolkit/issues/742); the macOS host proved
   the rule with the REST call stubbed and the web's argv in its unit tests, on PowerShell 7.
 
+- [ ] **A reminder's due is written with its offset, and read back on the reader's clock, on Windows PowerShell 5.1.**
+  In `powershell.exe` with `features.organize` on and a scratch hub (`PROMPTS_ROOT` pointing at it),
+  `tkNewReminder -Title "Offset check" -Due 2026-12-24T09:00` then `tkReminders`. The card's `**Due:**` line reads
+  `2026-12-24T09:00:00` followed by this machine's offset for that date (`-08:00` on US Pacific, `-05:00` on US
+  Eastern, `+00:00` on UTC; Windows has no TZ variable, so read it against Settings), never `Z`, and `tkReminders`
+  prints `2026-12-24 09:00` for it, not the stored text. Then edit the file by hand to
+  `**Due:** 2026-12-24T09:00:00-8:00` (a malformed offset): `tkReminders` still lists it at `2026-12-24 09:00`. Then
+  `tkReminders <id> -Snooze tomorrow`: the line is 09:00 tomorrow with tomorrow's offset. `tkTestToolkit -Reminders`
+  passes whole, including its "offset" and "write offset" rows (a zone built from fixed rules, no IANA name). Closes
+  #374; the macOS host proved the rule on PowerShell 7 with the zone pinned through `TZ`.
+
 ## Recording a run
 
 Date it, name the machine, and note anything that needed a workaround. A gate passed on a

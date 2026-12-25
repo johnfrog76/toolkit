@@ -918,6 +918,89 @@ finally {
     Remove-SyncSandbox $rs11.Base
 }
 
+# A writer killed between its write and its rename leaves a temp file beside its
+# target. Sync commits the real change and leaves the temps out of the commit.
+Write-Host "── A leftover writer temp file is not committed ───────" -ForegroundColor Cyan
+$hubJson13 = '{ "hub": 1, "storeSync": "git", "spaces": [ { "slug": "test", "name": "Test", "status": "local", "promptsFolder": "test" } ] }'
+$rs13 = New-RemoteSandbox -HubJson $hubJson13
+try {
+    $tempTop = Join-Path $rs13.Hub 'hub.json.1234.abcd.p20tmp'
+    $tempNested = Join-Path $rs13.Hub 'test/x.p20tmp'
+    $normal = Join-Path $rs13.Hub 'test/notes-p20tmp-draft.md'
+    [System.IO.File]::WriteAllText($tempTop, "{}`n")
+    [System.IO.File]::WriteAllText($tempNested, "x`n")
+    [System.IO.File]::WriteAllText($normal, "kept`n")
+    [System.IO.File]::WriteAllText((Join-Path $rs13.Hub 'test/current/Task4TMP-a-change.prompt.md'), "# Task 4TMP: A change`n")
+    $output = Invoke-SyncWrapperInModule -Sandbox $rs13 -LocalJson "{ `"promptsRoot`": `"$($rs13.Hub -replace '\\', '/')`" }"
+    Assert-Contains "Sync exits 0" $output 'SYNC-EXITCODE=0'
+    $tracked13 = @((Invoke-P20TestGit -C $rs13.Hub ls-files).Out)
+    $inCommit13 = @((Invoke-P20TestGit -C $rs13.Hub show --name-only --format= HEAD).Out)
+    Assert-True "the change was committed" (@($tracked13 | Where-Object { $_ -like '*Task4TMP-a-change*' }).Count -eq 1)
+    Assert-True "a file whose name only contains p20tmp is committed" (@($tracked13 | Where-Object { $_ -eq 'test/notes-p20tmp-draft.md' }).Count -eq 1)
+    Assert-True "no temp file is tracked" (@($tracked13 | Where-Object { $_ -like '*.p20tmp' }).Count -eq 0)
+    Assert-True "no temp file is in the commit" (@($inCommit13 | Where-Object { $_ -like '*.p20tmp' }).Count -eq 0)
+    Assert-Equal "nothing is left staged" 0 @((Invoke-P20TestGit -C $rs13.Hub diff --cached --name-only).Out).Count
+    Assert-True "the top-level temp is still on disk" (Test-Path -LiteralPath $tempTop)
+    Assert-True "the nested temp is still on disk" (Test-Path -LiteralPath $tempNested)
+
+    # Only temp files in the tree: nothing to commit, and not a failure.
+    $head13 = "$((Invoke-P20TestGit -C $rs13.Hub rev-parse HEAD).Out)".Trim()
+    $output = Invoke-SyncWrapperInModule -Sandbox $rs13 -LocalJson "{ `"promptsRoot`": `"$($rs13.Hub -replace '\\', '/')`" }"
+    Assert-Contains "a hub with only temp files left syncs, exit 0" $output 'SYNC-EXITCODE=0'
+    Assert-Equal "and makes no commit" $head13 "$((Invoke-P20TestGit -C $rs13.Hub rev-parse HEAD).Out)".Trim()
+}
+catch {
+    Assert-True "the cases ran to the end without a terminating error -- $($_.Exception.Message)" $false
+}
+finally { Remove-SyncSandbox $rs13.Base }
+
+# A temp file git already TRACKS behaves like any tracked file: a deletion or an
+# edit is committed, so the pull is never left facing unstaged changes.
+foreach ($mode in @('deleted', 'modified')) {
+    $rs14 = New-RemoteSandbox -HubJson $hubJson13
+    try {
+        $trackedTemp = Join-Path $rs14.Hub 'org.json.p20tmp'
+        [System.IO.File]::WriteAllText($trackedTemp, "{}`n")
+        $null = Invoke-P20TestGit -C $rs14.Hub add 'org.json.p20tmp'
+        $null = Invoke-P20TestGit -C $rs14.Hub commit -m 'an old sync committed a temp' --quiet
+        $null = Invoke-P20TestGit -C $rs14.Hub push --quiet
+        if ($mode -eq 'deleted') { Remove-Item -LiteralPath $trackedTemp -Force }
+        else { [System.IO.File]::WriteAllText($trackedTemp, "{ `"changed`": 1 }`n") }
+        $output = Invoke-SyncWrapperInModule -Sandbox $rs14 -LocalJson "{ `"promptsRoot`": `"$($rs14.Hub -replace '\\', '/')`" }"
+        Assert-Contains "tracked temp $mode`: Sync exits 0" $output 'SYNC-EXITCODE=0'
+        Assert-True "tracked temp $mode`: the change was committed" (@((Invoke-P20TestGit -C $rs14.Hub show --name-only --format= HEAD).Out | Where-Object { $_ -eq 'org.json.p20tmp' }).Count -eq 1)
+        Assert-Equal "tracked temp $mode`: the tree is clean" 0 @((Invoke-P20TestGit -C $rs14.Hub status --porcelain).Out).Count
+    }
+    catch {
+        Assert-True "the cases ran to the end without a terminating error -- $($_.Exception.Message)" $false
+    }
+    finally { Remove-SyncSandbox $rs14.Base }
+}
+
+# The package-links refresh commits through the same staging: a card whose
+# template link is stale is rewritten and that rewrite is committed.
+$rs15 = New-RemoteSandbox -HubJson $hubJson13
+try {
+    Copy-Item (Join-Path $pkgRoot 'templates') (Join-Path $rs15.Pkg 'templates') -Recurse
+    $cardPath = Join-Path $rs15.Hub 'test/current/Task-K7M2-fix-login.prompt.md'
+    $stale = (New-TemplateCard 'K7M2' 'Fix login' 'fix-login') -replace '(?m)^> Template:.*$', '> Template: [Task.template.md](../../../nowhere/templates/Task.template.md)'
+    if ($stale -notmatch '> Template: \[Task') { $stale = "> Template: [Task.template.md](../../../nowhere/templates/Task.template.md)`n" + $stale }
+    Write-FixtureText $cardPath $stale
+    $null = Invoke-P20TestGit -C $rs15.Hub add 'test/current/Task-K7M2-fix-login.prompt.md'
+    $null = Invoke-P20TestGit -C $rs15.Hub commit -m 'card with a stale link' --quiet
+    $null = Invoke-P20TestGit -C $rs15.Hub push --quiet
+    $output = Invoke-SyncWrapperInModule -Sandbox $rs15 -LocalJson "{ `"promptsRoot`": `"$($rs15.Hub -replace '\\', '/')`" }"
+    Assert-Contains "relink: Sync exits 0" $output 'SYNC-EXITCODE=0'
+    Assert-Contains "relink: Sync says it refreshed the card" $output 'Refreshed package links in 1 card'
+    $subjects15 = @((Invoke-P20TestGit -C $rs15.Hub log --format=%s).Out)
+    Assert-True "relink: the refreshed links were committed" (@($subjects15 | Where-Object { $_ -like 'sync: refresh package links*' }).Count -eq 1)
+    Assert-Equal "relink: the tree is clean" 0 @((Invoke-P20TestGit -C $rs15.Hub status --porcelain).Out).Count
+}
+catch {
+    Assert-True "the cases ran to the end without a terminating error -- $($_.Exception.Message)" $false
+}
+finally { Remove-SyncSandbox $rs15.Base }
+
 Write-Host ""
 
 # ── Summary ──────────────────────────────────────────────────────────────────

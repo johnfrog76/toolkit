@@ -46,7 +46,7 @@ if ($Help) {
     Write-Host "  Usage:" -ForegroundColor Yellow
     Write-Host "    ${p}NewReminder -Title <text> [-Due <when>] [-Source <where>] [-Ref <ref>]"
     Write-Host ""
-    Write-Host "  -Due takes YYYY-MM-DD, YYYY-MM-DDTHH:MM, or 1h / tomorrow / nextweek."
+    Write-Host "  -Due takes YYYY-MM-DD, YYYY-MM-DDTHH:MM (your clock, stored with its offset), or 1h / tomorrow / nextweek."
     Write-Host "  -Source is where it came from (a tag; default manual); -Ref a pointer in it."
     Write-Host "  Writes reminders/current/<ID>-<slug>.md in the hub. Never overwrites."
     Write-Host ""
@@ -71,7 +71,7 @@ if ($Due) {
     $dueValue = ConvertTo-P20DueValue -Text $Due -Now $now
     if (-not $dueValue) {
         Write-CliError -Message "'$Due' is not a due date." `
-            -Hint "-Due takes YYYY-MM-DD, YYYY-MM-DDTHH:MM, or one of: $(@($consts.reminders.snooze) -join ', ')."
+            -Hint "-Due takes YYYY-MM-DD, YYYY-MM-DDTHH:MM (your clock; stored with its offset), or one of: $(@($consts.reminders.snooze) -join ', ')."
         exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
     }
 }
@@ -109,6 +109,6 @@ Write-CardText -Path $filePath -Content (($lines -join "`n") + "`n") -New
 
 $bucket = Get-P20ReminderBucket -Due $dueValue -Now $now
 $when = 'no due date'
-if ($dueValue) { $when = "due $dueValue" }
+if ($dueValue) { $when = "due $(ConvertTo-P20LocalDue -Due $dueValue)" }
 Write-Host "Created reminder $id ($bucket, $when): $([System.IO.Path]::GetFileName($remindersDir))/$($consts.folders.current)/$fileName" -ForegroundColor Green
 exit 0

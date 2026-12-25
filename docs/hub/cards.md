@@ -84,8 +84,12 @@ GitHub Space: on Azure DevOps and on a local Space `x#12` is not an id and reads
 A Space with one repository behaves as before, and `<repo>#<n>` there has to name that repository.
 
 **A card file is one rule too.** For the Backlog, Releases and the standup alike (the CLI and the agent), a card file is
-any file in a Space's folder whose name does not start with `.`, is neither a backup copy nor a picture, and carries an id by the
-rule above: the extension does not decide, so a card kept as `.txt`, or with none, is read like an `.md` one.
+a file in a Space's folder whose name does not start with `.`, ends, ignoring case, in a **card kind**
+(`consts.json` `cardFiles.kinds`: `.prompt.md`, the primary kind -- the kind a verb writes -- and `.md`),
+is no backup copy, picture or note, and carries an id by the rule above. **A file of any other kind is not a card:** a `.txt`
+file or one with no extension, a PDF, a script, a saved test log named for the card (`TaskCG9H-run1-009f8b85.txt`) all carry
+the id and none is read. **A note is never a card:** a name that ends, ignoring case, in one of `cardFiles.notSuffixes` (`.notes.md`)
+is a note about a card -- `Task299-presenter-notes-content-review.notes.md` is not card 299, though it ends in `.md`.
 **A backup copy is never a card.** A name that ends, ignoring case, in one of `consts.json` `cardFiles.backupSuffixes`
 (`~`, `.orig`, `.bak`, `.rej`, `.swp`, `.tmp`) is what a merge tool or an editor leaves beside the original --
 `141-x.md.orig` carries the card's id and is not the card -- so Status, Dashboard's current list, the standup
@@ -94,15 +98,14 @@ resolver (`Archive 141` and every verb that takes an id) skip it. **A picture Co
 (`png`, `jpg`, `jpeg`, `webp`, `gif` -- Cover's own list, not typed a second time) carries a card's id and is not the card,
 so `Task139-diagram.png` beside `Task139-x.prompt.md` never makes `139` ambiguous. The tests are
 `Test-P20BackupFileName` and `Test-P20ImageFileName`, joined by `Test-P20NotCardFileName`, and `is_backup_file()`,
-`is_image_file()` and `is_non_card_file()`. Adding a type to Cover's list therefore also stops a file of that type counting
+`is_image_file()` and `is_non_card_file()` (which also refuses a note and a name in no card kind). Adding a type to Cover's list therefore also stops a file of that type counting
 as a card. A picture named for a card stays where it is when the card is archived. The rule is `Test-P20CardFileName` (`Scripts/Resolve-CardName.ps1`), mirrored by `is_card_file()` in
 `agent/core/parsers.py` and held to it by one shared table, `Tests/fixtures/parsers/card-files.json`. The
 order files in `releases/` and `milestones/` are not cards and stay `.md`.
 
 The verbs that act on a card you name read every card file by the same rule: `Plan`, `Route`, `StartWork`, `Tag`,
-`Move`, `ThreadHash` (given the card) and the card-image verb's round check find a card kept as `.txt`, or with no
-extension, as the Backlog does (`Move -To Done` still refuses such a card, because `Archive` moves only `.prompt.md`), and `Plan`'s order reads (ranked, unranked, stale) list it. A verb that writes a new card still writes
-`.md`. The pull-request and closing verbs (`NewPR`, `PublishPR`, `GetPRComments`, `ReplyPR`, `CloseItem`, `Land`,
+`Move`, `ThreadHash` (given the card) and the card-image verb's round check find a card kept as `.md`, as the Backlog does (`Move -To Done` still refuses such a card, because `Archive` moves only `.prompt.md`), and `Plan`'s order reads (ranked, unranked, stale) list it. A verb that writes a new card writes
+`.prompt.md`. The pull-request and closing verbs (`NewPR`, `PublishPR`, `GetPRComments`, `ReplyPR`, `CloseItem`, `Land`,
 `Archive`), and `ThreadHash` finding a card from the branch, still read `.prompt.md` cards only.
 
 ## Inside the file
@@ -649,7 +652,7 @@ rule -- the file's own line ending, no BOM -- for the one hub file it does edit,
 
 | Verb | Does to the file |
 | --- | --- |
-| `NewPrompt <id>` / `-Title` | creates it from the type's template, in `backlog/`; `-Now` in `current/`. For a card already in `current/` or `backlog/` it RETURNS that card and writes nothing -- found by id, whatever the file's extension (a card kept as `.txt`, or with none, is a card); a backup copy, a dot file and a dated record are not. `-Design <name\|id>` adds the `> Design:` header line; `-From <record>` adds the `**From:**` footer line |
+| `NewPrompt <id>` / `-Title` | creates it from the type's template, in `backlog/`; `-Now` in `current/`. For a card already in `current/` or `backlog/` it RETURNS that card and writes nothing -- found by id, in either card kind (`.prompt.md` or `.md`); a file of any other kind, a backup copy, a note, a dot file and a dated record are not. `-Design <name\|id>` adds the `> Design:` header line; `-From <record>` adds the `**From:**` footer line |
 | `ThreadHash` | adds commit bullets under `Commits:`; fills `[commit]` placeholders in PR replies with the newest commit it adds, or the `-Hash` named, and leaves them when it adds none. A card in `backlog/` is moved to `current/` first |
 | `NewPR` | writes `PR URL:`. A card in `backlog/` is moved to `current/` first |
 | `PublishPR` | writes `PR published: <url>` on the line under `PR URL:`, once -- a record, not state |

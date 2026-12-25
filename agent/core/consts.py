@@ -291,6 +291,23 @@ def card_backup_suffixes() -> tuple[str, ...]:
     return tuple(s.lower() for s in consts()["cardFiles"]["backupSuffixes"])
 
 
+def card_kinds() -> tuple[str, ...]:
+    """The kinds a card file may be (``cardFiles.kinds``): a name must end, ignoring case, in
+    one of them. Lower case."""
+    return tuple(s.lower() for s in consts()["cardFiles"]["kinds"])
+
+
+def card_primary_kind() -> str:
+    """The kind a verb writes when it creates a card (``cardFiles.primaryKind``)."""
+    return consts()["cardFiles"]["primaryKind"]
+
+
+def card_not_suffixes() -> tuple[str, ...]:
+    """The endings of a file that is a note about a card, never a card
+    (``cardFiles.notSuffixes``). Lower case."""
+    return tuple(s.lower() for s in consts()["cardFiles"]["notSuffixes"])
+
+
 def card_id_shape() -> str:
     """The shape of a card's id, WITHOUT anchors: a work item number, or the
     four-character id of a card with no work item. A string, not a pattern --
@@ -408,7 +425,9 @@ def re_release_tag() -> re.Pattern:
 
 
 def re_due_line() -> re.Pattern:
-    """``**Due:** YYYY-MM-DD`` or ``YYYY-MM-DDTHH:MM``: group 1 the date, group 2 the time."""
+    """``**Due:** YYYY-MM-DD``, or a time after it: group 1 the date, group 2 ``HH:MM``,
+    group 3 the seconds, group 4 the offset (``Z`` or ``+HH:MM``). Groups 2-4 may be absent;
+    an offset it cannot capture (``-8:00``) leaves group 4 empty and the due reads as local."""
     return pattern("regex", "dueLine")
 
 

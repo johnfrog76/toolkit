@@ -2,8 +2,8 @@
 # The byte contract for a CONFIG file this tool writes -- config.local.json and
 # the hub's hub.json.
 #
-# NOT a runnable verb: this file is DOT-SOURCED, by Scripts/Set-ToolkitConfig.ps1
-# and by its suite.
+# NOT a runnable verb: this file is DOT-SOURCED, by the scripts that write a
+# config or org file (and Sync, for the temp-file name) and by their suites.
 #
 # WHY IT IS NOT Write-CardText. Scripts/Write-CardText.ps1 is the contract for a
 # CARD -- a document in the user's hub, written once and edited in place, whose
@@ -165,11 +165,21 @@ function Get-P20WriteRefusalHint {
     return 'Close the program that has it open, or check that its folder can be written, then run the same command again.'
 }
 
+function Get-P20ConfigTempSuffix {
+    <# The ending of every temp file a replacing writer leaves beside its target. One spelling, read by every writer and by Sync. #>
+    return '.p20tmp'
+}
+
+function Get-P20ConfigTempPathspec {
+    <# A git pathspec that matches those temp files at any depth, for a caller that stages with `-A` and must leave them out. #>
+    return ':(exclude)*' + (Get-P20ConfigTempSuffix)
+}
+
 function New-P20ConfigTempPath {
     <# A temp name no other writer shares: beside the target (one volume), unique per call. #>
     param([Parameter(Mandatory = $true)][string]$Path)
     $suffix = [guid]::NewGuid().ToString('N').Substring(0, 8)
-    return "$Path.$PID.$suffix.p20tmp"
+    return "$Path.$PID.$suffix$(Get-P20ConfigTempSuffix)"
 }
 
 function Get-P20InnermostException {

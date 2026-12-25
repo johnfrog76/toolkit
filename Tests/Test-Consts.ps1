@@ -171,7 +171,7 @@ $expected = [ordered]@{
     'folders.milestones'      = 'milestones'
     'assets.coverExtensions'  = 'png,jpg,jpeg,webp,gif'
     'assets.coverMaxBytes'    = '5242880'
-    'regex.dueLine'           = '(?m)^\*\*Due:\*\*[ \t]*(\d{4}-\d{2}-\d{2})(?:T(\d{2}:\d{2}))?'
+    'regex.dueLine'           = '(?m)^\*\*Due:\*\*[ \t]*(\d{4}-\d{2}-\d{2})(?:T(\d{2}:\d{2})(?::(\d{2}))?(Z|[+-]\d{2}:\d{2})?)?'
     # A card's Tags: line splits on a comma or an Azure DevOps semicolon.
     'regex.tagSeparator'      = '[,;]'
     # The shapes of an Azure DevOps git remote and of its address (the checkout resolver, both halves).
@@ -349,6 +349,10 @@ $expected = [ordered]@{
     'usage.readingsFolder'      = 'readings'
     # The endings of a backup copy of a card file, never a card: Test-P20BackupFileName reads them.
     'cardFiles.backupSuffixes'  = '~,.orig,.bak,.rej,.swp,.tmp'
+    # The card kinds, the primary one and the note endings that are never a card: Test-P20CardFileName reads them.
+    'cardFiles.kinds'           = '.prompt.md,.md'
+    'cardFiles.primaryKind'     = '.prompt.md'
+    'cardFiles.notSuffixes'     = '.notes.md'
     # The words a cost line puts before the models it leaves out: Write-BurnLog.ps1 and the burn tile read them.
     'usage.unpricedPhrase'      = 'not counting'
     # The org chart's hub file: Read-OrgChart.ps1 reads (Get-P20Consts).org.file.

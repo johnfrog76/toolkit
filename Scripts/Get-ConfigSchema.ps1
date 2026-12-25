@@ -69,19 +69,22 @@ function Get-P20SchemaPrefix {
     return (Resolve-P20ConfigPrefix -PackageRoot (Split-Path $PSScriptRoot -Parent))
 }
 
-# The dotted path separator, and the two wildcard segments a path may carry.
+# The dotted path separator, and the two wildcard segments a path may carry. Each
+# constant below is a function returning a literal, not a script variable: these
+# functions run from a script the module launched as well as from a prompt, and
+# there a `$script:` name is that script's and reads empty.
 # `spaces.<slug>.status` and `features.<name>` are patterns, not keys: the slug is
 # whatever the orgs list holds and a feature flag is whatever a module declared.
-$script:P20ConfigSpacePrefix = 'spaces'
+function Get-P20ConfigSpacePrefix { 'spaces' }
 # The older spelling of the container's typed keys (stage 3). Accepted,
 # mapped onto the row it means, and answered with the new name in the hint.
-$script:P20ConfigLegacySpacePrefix = 'orgs'
-$script:P20ConfigLegacyActiveKey = 'activeOrg'
+function Get-P20ConfigLegacySpacePrefix { 'orgs' }
+function Get-P20ConfigLegacyActiveKey { 'activeOrg' }
 # Where a Teams recipient is declared: under the engineer's managerWorkflow block
 # (config.local.json), or under a Space's own communication block (hub.json).
 # The rest of managerWorkflow is the team's table and stays unwritable.
-$script:P20ConfigTeamWorkflowKey = 'managerWorkflow'
-$script:P20ConfigRecipientPath = 'communication.recipients'
+function Get-P20ConfigTeamWorkflowKey { 'managerWorkflow' }
+function Get-P20ConfigRecipientPath { 'communication.recipients' }
 
 function Get-P20MachineOnlyKeys {
     <#
@@ -320,7 +323,7 @@ function Get-P20ConfigSchema {
     # managerWorkflow's recipients hold steady across Spaces, so they are this
     # machine's. The rest of managerWorkflow is the team's (below).
     foreach ($field in (Get-P20RecipientFieldSchema)) {
-        $rows += New-P20SchemaRow -Key "$($script:P20ConfigTeamWorkflowKey).$($script:P20ConfigRecipientPath).<key>.$($field.key)" -Scope 'machine' `
+        $rows += New-P20SchemaRow -Key "$(Get-P20ConfigTeamWorkflowKey).$(Get-P20ConfigRecipientPath).<key>.$($field.key)" -Scope 'machine' `
             -Type $field.type -Allowed $field.allowed -Help $field.help
     }
 
@@ -373,7 +376,7 @@ function Get-P20ConfigSchema {
                 -Allowed $field.allowed -Help $field.help -Required:$field.required
         }
         foreach ($field in $recipientFields) {
-            $rows += New-P20SchemaRow -Key "spaces.$slug.$($script:P20ConfigRecipientPath).<key>.$($field.key)" -Scope 'org' -Type $field.type `
+            $rows += New-P20SchemaRow -Key "spaces.$slug.$(Get-P20ConfigRecipientPath).<key>.$($field.key)" -Scope 'org' -Type $field.type `
                 -Allowed $field.allowed -Help "$($field.help) This Space's: it goes to hub.json, or with -Local to this machine's patch."
         }
     }
@@ -387,13 +390,13 @@ function Get-P20ConfigSchema {
         # it claims only the recipients: the block's other keys stay the team's,
         # so that row is left out by name here -- not every pattern row, which
         # would turn the bare `aliases` key into a team row.
-        $recipientPrefix = "$($script:P20ConfigTeamWorkflowKey).$($script:P20ConfigRecipientPath)."
+        $recipientPrefix = "$(Get-P20ConfigTeamWorkflowKey).$(Get-P20ConfigRecipientPath)."
         $machineNames = @($rows | Where-Object { $_.scope -eq 'machine' -and -not $_.key.StartsWith($recipientPrefix) } | ForEach-Object { ($_.key -split '\.')[0] })
         foreach ($prop in $DefaultConfig.PSObject.Properties) {
             $name = $prop.Name
             if ($name.StartsWith('_')) { continue }
             if ($machineNames -contains $name) { continue }
-            if ($name -eq $script:P20ConfigSpacePrefix) { continue }
+            if ($name -eq (Get-P20ConfigSpacePrefix)) { continue }
             $rows += New-P20SchemaRow -Key $name -Scope 'default' -Type 'object' `
                 -Help "The team's, not this machine's: '$name' is defined in config.default.json and is edited there, in the commit that changes it."
         }
@@ -463,13 +466,13 @@ function Resolve-P20SchemaKey {
 
     # The older spelling is still typed (and sent by older callers): it means
     # the same row, and the caller is told the new name once.
-    if ($key -eq $script:P20ConfigLegacyActiveKey) {
+    if ($key -eq (Get-P20ConfigLegacyActiveKey)) {
         $result.Alias = $key
         $key = 'activeSpace'
     }
-    elseif ($key -like "$($script:P20ConfigLegacySpacePrefix).*") {
+    elseif ($key -like "$(Get-P20ConfigLegacySpacePrefix).*") {
         $result.Alias = $key
-        $key = $script:P20ConfigSpacePrefix + $key.Substring($script:P20ConfigLegacySpacePrefix.Length)
+        $key = (Get-P20ConfigSpacePrefix) + $key.Substring((Get-P20ConfigLegacySpacePrefix).Length)
     }
 
     $retired = Get-P20RetiredConfigKeys
@@ -478,7 +481,7 @@ function Resolve-P20SchemaKey {
         return $result
     }
 
-    if ($key -like "$($script:P20ConfigSpacePrefix).*") {
+    if ($key -like "$(Get-P20ConfigSpacePrefix).*") {
         $parts = $key.Split('.')
         if ($parts.Count -lt 3) {
             $result.Reason = "'$key' names a Space but no field. The shape is spaces.<slug>.<field> -- for example spaces.acme.status."
@@ -488,11 +491,11 @@ function Resolve-P20SchemaKey {
         $field = ($parts[2..($parts.Count - 1)] -join '.')
         # A Space's Teams recipient: the field is the whole nested path, and the
         # writer nests it under the Space's entry like laneNames.<lane>.
-        $recipientHead = "$($script:P20ConfigRecipientPath)."
-        if ($field.StartsWith($recipientHead) -or $field -eq $script:P20ConfigRecipientPath) {
+        $recipientHead = "$(Get-P20ConfigRecipientPath)."
+        if ($field.StartsWith($recipientHead) -or $field -eq (Get-P20ConfigRecipientPath)) {
             $rest = ''
             if ($field.Length -gt $recipientHead.Length) { $rest = $field.Substring($recipientHead.Length) }
-            $hit = Resolve-P20RecipientField -Rest $rest -Typed $key -Shape "spaces.<slug>.$($script:P20ConfigRecipientPath).<key>.<field>"
+            $hit = Resolve-P20RecipientField -Rest $rest -Typed $key -Shape "spaces.<slug>.$(Get-P20ConfigRecipientPath).<key>.<field>"
             if ($hit.Reason) { $result.Reason = $hit.Reason; return $result }
             $result.Row = New-P20SchemaRow -Key $key -Scope 'org' -Type $hit.Field.type -Allowed $hit.Field.allowed -Help $hit.Field.help
             $result.Slug = $slug
@@ -502,7 +505,7 @@ function Resolve-P20SchemaKey {
         $match = @(Get-P20SpaceFieldSchema | Where-Object { $_.key -eq $field })
         if ($match.Count -eq 0) {
             $known = ((Get-P20SpaceFieldSchema | ForEach-Object { $_.key }) -join ', ')
-            $result.Reason = "'$field' is not a field of a Space. Known: $known, $($script:P20ConfigRecipientPath).<key>.<field>."
+            $result.Reason = "'$field' is not a field of a Space. Known: $known, $(Get-P20ConfigRecipientPath).<key>.<field>."
             return $result
         }
         $f = $match[0]
@@ -516,9 +519,9 @@ function Resolve-P20SchemaKey {
     # managerWorkflow.communication.recipients.<key>.<field>, machine-scoped.
     # Every OTHER managerWorkflow.* path is the team's table, answered with the
     # team's row so the refusal says whose it is rather than "unknown".
-    $workflowHead = "$($script:P20ConfigTeamWorkflowKey)."
+    $workflowHead = "$(Get-P20ConfigTeamWorkflowKey)."
     if ($key.StartsWith($workflowHead)) {
-        $recipientHead = "$workflowHead$($script:P20ConfigRecipientPath)"
+        $recipientHead = "$workflowHead$(Get-P20ConfigRecipientPath)"
         if ($key -eq $recipientHead -or $key.StartsWith("$recipientHead.")) {
             $rest = ''
             if ($key.Length -gt ($recipientHead.Length + 1)) { $rest = $key.Substring($recipientHead.Length + 1) }
@@ -527,7 +530,7 @@ function Resolve-P20SchemaKey {
             $result.Row = New-P20SchemaRow -Key $key -Scope 'machine' -Type $hit.Field.type -Allowed $hit.Field.allowed -Help $hit.Field.help
             return $result
         }
-        $team = @($Schema | Where-Object { $_.key -eq $script:P20ConfigTeamWorkflowKey -and $_.scope -eq 'default' })
+        $team = @($Schema | Where-Object { $_.key -eq (Get-P20ConfigTeamWorkflowKey) -and $_.scope -eq 'default' })
         if ($team.Count -gt 0) {
             $result.Row = $team[0]
             return $result

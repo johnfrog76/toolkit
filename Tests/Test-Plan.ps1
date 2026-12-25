@@ -131,7 +131,7 @@ foreach ($row in $releaseTable.folders) {
 }
 $releaseNames = (@($releaseTable.lines + $releaseTable.folders + $releaseTable.plan | ForEach-Object { [string]$_.name })) -join ' | '
 foreach ($shape in @('the new line', 'the old line', 'both lines', 'neither line', 'only the new folder', 'only the old folder', 'both folders', 'the same title in both',
-        'no file anywhere', 'a first write', 'an edit')) {
+        'no file anywhere', 'no heading at all', 'an empty file at the slug', 'a first write', 'an edit')) {
     Assert-True "the release table has a row for: $shape" ($releaseNames.Contains($shape))
 }
 Write-Host ""
@@ -425,6 +425,37 @@ try {
     Assert-True "a title that slugs to another title's file refuses, exit 2, naming both" ($out -match 'SLUGTAKEN-EXIT=2' -and $out -match [regex]::Escape("$([string]$consts.folders.releases)/m2-1-2-0.md is the order of 'M2 -- 1.2.0', not 'M2 1.2.0'.") -and $out -match [regex]::Escape('Two release titles slug to the same file. Rename one release, on its cards and in that file''s heading.')) $out
     Assert-True 'and neither refusal changed the card or the order' (([System.IO.File]::ReadAllText($t3mx)) -ceq $t3Before -and ([System.IO.File]::ReadAllText($m2Path)) -ceq $m2Before)
 
+    # A file at the slug with no heading is taken too: every mode that would touch it refuses, naming
+    # it, before anything is written -- its bytes and the card's stay as they were.
+    $bareDir = Join-Path $space ([string]$consts.folders.releases)
+    $barePath = Join-Path $bareDir 'm7.md'
+    $bareWant = [regex]::Escape("$([string]$consts.folders.releases)/m7.md has no '# ' heading, so it is not read as the order of 'M7'.")
+    $bareHint = [regex]::Escape("A release's order file is matched by its heading. Add '# M7' to that file, or move it aside, then plan the card again.")
+    $bareBytes = [System.Text.Encoding]::UTF8.GetBytes("- 111`n- 222`n")
+    $bareCases = @(
+        @{ Name = '-Milestone into it'; Card = 'T3MX'; Verb = "Plan T3MX -Milestone 'M7'"; Pre = '' },
+        @{ Name = '-Rank'; Card = 'T3MX'; Verb = 'Plan T3MX -Rank top'; Pre = "Plan T3MX -Milestone 'M7' | Out-Null" },
+        @{ Name = '-Remove -Only Milestone'; Card = 'T3MX'; Verb = 'Plan T3MX -Remove -Only Milestone'; Pre = "Plan T3MX -Milestone 'M7' | Out-Null" },
+        @{ Name = '-Remove'; Card = 'T3MX'; Verb = 'Plan T3MX -Remove'; Pre = "Plan T3MX -Milestone 'M7' | Out-Null" },
+        @{ Name = '-Milestone M8 from M7'; Card = 'T3MX'; Verb = "Plan T3MX -Milestone 'M8'"; Pre = "Plan T3MX -Milestone 'M7' | Out-Null" }
+    )
+        foreach ($case in $bareCases) {
+        $t3mx = (Find-Card 'TaskT3MX-*.prompt.md' 'current')[0].FullName
+        $keepCard = [System.IO.File]::ReadAllBytes($t3mx)
+        $keepM2 = [System.IO.File]::ReadAllBytes($m2Path)
+        if ($case.Pre) { [void](Invoke-Verbs ($prefix + $case.Pre)) }
+        [System.IO.File]::WriteAllBytes($barePath, $bareBytes)
+        $cardBefore = [System.IO.File]::ReadAllBytes($t3mx)
+        $out = Invoke-Verbs ("$prefix$($case.Verb); 'BARE-EXIT=' + `$LASTEXITCODE")
+        $same = ([System.Convert]::ToBase64String([System.IO.File]::ReadAllBytes($barePath)) -ceq [System.Convert]::ToBase64String($bareBytes)) -and
+            ([System.Convert]::ToBase64String([System.IO.File]::ReadAllBytes($t3mx)) -ceq [System.Convert]::ToBase64String($cardBefore))
+        Assert-True "a headingless file at the slug: $($case.Name) refuses, exit 2, naming the file" ($out -match 'BARE-EXIT=2' -and $out -match $bareWant -and $out -match $bareHint) $out
+        Assert-True "and for $($case.Name) the order file's bytes and the card's are unchanged" $same $out
+        Remove-Item -LiteralPath $barePath -Force
+        [System.IO.File]::WriteAllBytes($t3mx, $keepCard)
+        [System.IO.File]::WriteAllBytes($m2Path, $keepM2)
+    }
+
     $read = Get-P20SpaceMilestoneOrders -SpaceDir $space
     $m2Read = @($read | Where-Object { $_.Title -ceq 'M2 -- 1.2.0' })
     Assert-True 'the disk reader reads the order back: one ranked, the stale line counted' ($m2Read.Count -eq 1 -and (@($m2Read[0].Ranked) -join ',') -ceq 'T3MX' -and $m2Read[0].Stale -eq 1) ''
@@ -483,34 +514,39 @@ try {
     }
 
     Write-Host ""
-    Write-Host "-- A card kept under another name is planned and ranked -" -ForegroundColor Cyan
+    Write-Host "-- A card kept as .md is planned and ranked; a .txt or a note is no card -" -ForegroundColor Cyan
 
-    # A card the Backlog shows is a card the verbs act on: any name that carries an id and
-    # does not start with a dot, whatever its extension.
+    # A card the Backlog shows is a card the verbs act on: a name in a card kind (.prompt.md or
+    # .md) that carries an id and does not start with a dot. A .txt, a bare name and a .notes.md
+    # carry the id and are no card.
     $txtDir = Split-Path $t3mx -Parent
     $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
-    $txtCard = Join-Path $txtDir 'TaskP4WN-kept-as-text.txt'
+    $txtCard = Join-Path $txtDir 'TaskP4WN-kept-as-markdown.md'
     $bareCard = Join-Path $txtDir 'TaskV6HK-kept-bare'
-    [System.IO.File]::WriteAllText($txtCard, "# Task P4WN: Kept as text`n`n---`n`n**Created:** 2026-10-17`n", $utf8NoBom)
+    $noteCard = Join-Path $txtDir 'TaskP4WN-kept-as-markdown.notes.md'
+    $logCard = Join-Path $txtDir 'TaskP4WN-run1-009f8b85.txt'
+    [System.IO.File]::WriteAllText($txtCard, "# Task P4WN: Kept as markdown`n`n---`n`n**Created:** 2026-10-17`n", $utf8NoBom)
     [System.IO.File]::WriteAllText($bareCard, "# Task V6HK: Kept bare`n`n---`n`n**Created:** 2026-10-17`n", $utf8NoBom)
-    # A backup copy beside it is not a card: the verb acts on the card and never calls the id ambiguous.
+    [System.IO.File]::WriteAllText($noteCard, "# Task P4WN: A note`n`n---`n`n**Created:** 2026-10-17`n", $utf8NoBom)
+    [System.IO.File]::WriteAllText($logCard, "# Task P4WN: A log`n`n---`n`n**Created:** 2026-10-17`n", $utf8NoBom)
+    # A backup copy beside it is not a card either: the verb acts on the card and never calls the id ambiguous.
     $txtOrig = $txtCard + '.orig'
     $txtTilde = $txtCard + '~'
     [System.IO.File]::WriteAllText($txtOrig, "# Task P4WN: Backup`n`n---`n`n**Created:** 2026-10-17`n", $utf8NoBom)
     [System.IO.File]::WriteAllText($txtTilde, "# Task P4WN: Backup`n`n---`n`n**Created:** 2026-10-17`n", $utf8NoBom)
-    $out = Invoke-Verbs ("${prefix}Plan P4WN -Milestone 'M2 -- 1.2.0'; 'TXT-EXIT=' + `$LASTEXITCODE; ${prefix}Plan V6HK -Milestone 'M2 -- 1.2.0'; 'BARE-EXIT=' + `$LASTEXITCODE")
-    Assert-True "'Plan P4WN -Milestone' on a .txt card exits 0 and plans it" ($out -match 'TXT-EXIT=0' -and $out -match [regex]::Escape('P4WN is at the bottom of M2 -- 1.2.0''s order')) $out
-    Assert-True "'Plan V6HK -Milestone' on a card with no extension exits 0 too" ($out -match 'BARE-EXIT=0') $out
-    Assert-True 'with a .orig and a ~ copy beside it, Plan acts on the card and does not refuse as ambiguous' ($out -notmatch '(?i)ambiguous|more than one|matches \d' -and -not ([System.IO.File]::ReadAllText($txtOrig) -match 'Release')  -and -not ([System.IO.File]::ReadAllText($txtTilde) -match 'Release')) $out
-    Assert-True 'the .txt card carries the Release line, and is still the same file' ((Get-P20CardMilestone ([System.IO.File]::ReadAllText($txtCard))) -ceq 'M2 -- 1.2.0')
-    Assert-True 'both are in the order' ((Get-Order $m2Path) -match 'P4WN' -and (Get-Order $m2Path) -match 'V6HK') (Get-Order $m2Path)
-    $out = Invoke-Verbs ("${prefix}Plan P4WN -Rank top; 'TXTRANK-EXIT=' + `$LASTEXITCODE")
-    Assert-True "'Plan P4WN -Rank top' ranks the .txt card, exit 0" ($out -match 'TXTRANK-EXIT=0' -and (Get-Order $m2Path).StartsWith('P4WN,')) "$out $(Get-Order $m2Path)"
+    $out = Invoke-Verbs ("${prefix}Plan P4WN -Milestone 'M2 -- 1.2.0'; 'MD-EXIT=' + `$LASTEXITCODE; ${prefix}Plan V6HK -Milestone 'M2 -- 1.2.0'; 'BARE-EXIT=' + `$LASTEXITCODE")
+    Assert-True "'Plan P4WN -Milestone' on a .md card exits 0 and plans it" ($out -match 'MD-EXIT=0' -and $out -match [regex]::Escape('P4WN is at the bottom of M2 -- 1.2.0''s order')) $out
+    Assert-True "'Plan V6HK -Milestone' on a name with no extension is refused: no card" ($out -match 'BARE-EXIT=[1-9]' -and $out -match 'No card') $out
+    Assert-True 'with a .orig, a ~, a .notes.md and a .txt copy beside it, Plan acts on the card and does not refuse as ambiguous' ($out -notmatch '(?i)ambiguous|more than one|matches \d' -and -not ([System.IO.File]::ReadAllText($txtOrig) -match 'Release')  -and -not ([System.IO.File]::ReadAllText($txtTilde) -match 'Release') -and -not ([System.IO.File]::ReadAllText($noteCard) -match 'Release') -and -not ([System.IO.File]::ReadAllText($logCard) -match 'Release')) $out
+    Assert-True 'the .md card carries the Release line, and is still the same file' ((Get-P20CardMilestone ([System.IO.File]::ReadAllText($txtCard))) -ceq 'M2 -- 1.2.0')
+    Assert-True 'the .md card is in the order, the bare name is not' ((Get-Order $m2Path) -match 'P4WN' -and (Get-Order $m2Path) -notmatch 'V6HK') (Get-Order $m2Path)
+    $out = Invoke-Verbs ("${prefix}Plan P4WN -Rank top; 'MDRANK-EXIT=' + `$LASTEXITCODE")
+    Assert-True "'Plan P4WN -Rank top' finds the .md card (already first), exit 0" ($out -match 'MDRANK-EXIT=0' -and $out -match 'P4WN is already #1 of 1' -and (Get-Order $m2Path).StartsWith('P4WN')) "$out $(Get-Order $m2Path)"
     $txtRead = @(Get-P20SpaceMilestoneOrders -SpaceDir $space | Where-Object { $_.Title -ceq 'M2 -- 1.2.0' })
-    Assert-True 'the order read counts both as ranked, and neither as stale' ($txtRead.Count -eq 1 -and (@($txtRead[0].Ranked) -contains 'P4WN') -and (@($txtRead[0].Ranked) -contains 'V6HK') -and $txtRead[0].Stale -eq 0) "ranked [$(@($txtRead[0].Ranked) -join ',')] stale $($txtRead[0].Stale)"
+    Assert-True 'the order read counts the .md card as ranked, and none as stale' ($txtRead.Count -eq 1 -and (@($txtRead[0].Ranked) -contains 'P4WN') -and $txtRead[0].Stale -eq 0) "ranked [$(@($txtRead[0].Ranked) -join ',')] stale $($txtRead[0].Stale)"
     $openIds = @(Get-P20SpaceOpenCards -SpaceDir $space | ForEach-Object { $_.Id })
-    Assert-True 'the open-card read lists both' ($openIds -contains 'P4WN' -and $openIds -contains 'V6HK') ($openIds -join ',')
-    Remove-Item -LiteralPath $txtCard, $bareCard, $txtOrig, $txtTilde -Force
+    Assert-True 'the open-card read lists the .md card once, and not the bare name' (@($openIds | Where-Object { $_ -eq 'P4WN' }).Count -eq 1 -and $openIds -notcontains 'V6HK') ($openIds -join ',')
+    Remove-Item -LiteralPath $txtCard, $bareCard, $noteCard, $logCard, $txtOrig, $txtTilde -Force
 
     Write-Host ""
     Write-Host "-- On an Azure DevOps Space the board keeps the order -" -ForegroundColor Cyan

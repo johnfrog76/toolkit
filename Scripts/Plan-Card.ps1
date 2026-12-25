@@ -258,7 +258,7 @@ function Get-OrderPath {
     # version where the title is a release tag (Select-P20PlanOrderFile: 1.9.0 finds
     # releases/v1-9-0.md): the one in releases/ or the older milestones/ whose heading names
     # it, edited where it is; else where a new one goes, releases/<slug>.md -- and whether a file at the
-    # slug names a DIFFERENT release.
+    # slug names a DIFFERENT release, or names none (no heading).
     param([string]$Title)
     $slug = ConvertTo-P20MilestoneSlug $Title
     $found = Select-P20PlanOrderFile -Files (Get-P20ReleaseOrderCandidates -SpaceDir $spaceDir -Title $Title) -Title $Title
@@ -266,12 +266,24 @@ function Get-OrderPath {
     return @{ Slug = $slug; Key = [string]$found.Key; Path = $path; Exists = $found.Exists; Other = $found.Other; OtherKey = $found.OtherKey }
 }
 
+function Assert-OrderHasHeading {
+    # A file at the release's slug with no '# ' heading is taken, and no reader would find the
+    # order in it: refuse, naming it, before anything is written.
+    param([string]$Title)
+    $o = Get-OrderPath $Title
+    if ($o.OtherKey -and -not $o.Other) {
+        Write-CliError -Message "$($o.OtherKey) has no '# ' heading, so it is not read as the order of '$Title'." `
+            -Hint "A release's order file is matched by its heading. Add '# $Title' to that file, or move it aside, then plan the card again."
+        exit 2  # stated refusal
+    }
+}
+
 function Update-Order {
     # The one write of a milestone's order: Add, Remove or Move the card's id.
     # Returns $true when the file changed. An unchanged file is not written.
     param([string]$Title, [string]$Action, [string]$To = '', [string[]]$Live = @())
     $o = Get-OrderPath $Title
-    if (-not $o.Path -or $o.Other) { return $false }
+    if (-not $o.Path -or $o.OtherKey) { return $false }
     if (Test-Path -LiteralPath $o.Path) {
         $text = [System.IO.File]::ReadAllText($o.Path)
         $next = Edit-P20MilestoneOrderText -Text $text -Id $cardId -Action $Action -To $To -Live $Live
@@ -325,11 +337,22 @@ if ($keepsOrder -and $cardId) {
                 -Hint "Give the release a title with a word in it."
             exit 2  # stated refusal
         }
-        if ($o.Other) {
+        if ($o.OtherKey -and $o.Other) {
             Write-CliError -Message "$($o.OtherKey) is the order of '$($o.Other)', not '$Milestone'." `
                 -Hint "Two release titles slug to the same file. Rename one release, on its cards and in that file's heading."
             exit 2  # stated refusal
         }
+        Assert-OrderHasHeading $Milestone
+    }
+    # Every mode that would touch an order file refuses on a headingless one, before any write:
+    # the release the card leaves, and the one a rank moves it in.
+    if ($state.Milestone -and ($Remove -or $Milestone) -and (-not $Remove -or $which -ne 'Sprint') -and ($Milestone -cne $state.Milestone) `
+            -and -not ($Milestone -and (Test-P20OrderMember -Line $Milestone -Title $state.Milestone))) {
+        Assert-OrderHasHeading $state.Milestone
+    }
+    if ($Rank) {
+        $rankTitle = if ($Milestone) { $Milestone } else { $state.Milestone }
+        if ($rankTitle) { Assert-OrderHasHeading $rankTitle }
     }
     if ($Rank -and -not $Milestone -and -not $state.Milestone) {
         Write-CliError -Message "$label carries no release, so it is in no order to rank." `
