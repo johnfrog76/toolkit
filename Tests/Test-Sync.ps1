@@ -1088,6 +1088,21 @@ try {
         Assert-True "$($case.Name): the pending file is still uncommitted" (@((Invoke-P20TestGit -C $fake16 status --porcelain).Out) -contains '?? pending.txt')
     }
 
+    # A hub that CONTAINS a checkout as a plain subfolder is not a checkout: its git
+    # root is the hub, which has no manifest at its root, so it still syncs.
+    $outer16 = Join-Path $base16 'outerhub'
+    New-Item -ItemType Directory -Path (Join-Path $outer16 'toolkit/Prompt20Toolkit') -Force | Out-Null
+    [System.IO.File]::WriteAllText((Join-Path $outer16 'toolkit/Prompt20Toolkit/Prompt20Toolkit.psd1'), "@{}`n")
+    $null = Invoke-P20TestGit -C $outer16 init --quiet
+    $null = Invoke-P20TestGit -C $outer16 checkout -B main --quiet
+    Set-RepoIdentity $outer16
+    $null = Invoke-P20TestGit -C $outer16 add -A
+    $null = Invoke-P20TestGit -C $outer16 commit -m 'hub' --quiet
+    [System.IO.File]::WriteAllText((Join-Path $outer16 'note.txt'), "a note`n")
+    $output = Invoke-SyncRawChild -ScriptPath (Join-Path $pkgCopy16 'Scripts/Sync-Prompts.ps1') -Hub $outer16 -Marker $true
+    Assert-True "marker set, a hub containing a checkout as a subfolder: the guard does not fire" ($output -notmatch "own checkout during a test run")
+    Assert-True "and Sync commits that hub's pending work" (@((Invoke-P20TestGit -C $outer16 log --format=%s).Out) -contains 'auto-commit before sync')
+
     # A scratch hub that is a repository of its own still syncs under the marker.
     $hub16 = Join-Path $base16 'hub'
     New-Item -ItemType Directory -Path (Join-Path $hub16 'current') -Force | Out-Null
