@@ -161,7 +161,7 @@ function Test-P20StandupSince {
     $text = ([string]$Since).Trim()
     if (-not $text) { return '' }
     $day = [datetime]::MinValue
-    if ($text -notmatch '^\d{4}-\d{2}-\d{2}$' -or -not [datetime]::TryParseExact($text, 'yyyy-MM-dd',
+    if ($text -notmatch '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' -or -not [datetime]::TryParseExact($text, 'yyyy-MM-dd',
             [System.Globalization.CultureInfo]::InvariantCulture, [System.Globalization.DateTimeStyles]::None, [ref]$day)) {
         return "-Since '$Since' is not a day: yyyy-MM-dd."
     }
@@ -1015,10 +1015,10 @@ function Get-P20StandupCards {
     #>
     param([string]$CurrentDir, [string]$ArchiveDir, [Parameter(Mandatory)][string]$Pattern)
     $c = Get-P20Consts
-    $closedRx = '(?m)^' + [regex]::Escape([string]$c.stamps.closed) + '\s*(\d{4}-\d{2}-\d{2})'
+    $closedRx = '(?m)^' + [regex]::Escape([string]$c.stamps.closed) + '\s*([0-9]{4}-[0-9]{2}-[0-9]{2})'
     # What moved: the day its work began -- **Started:**, else **Created:** -- and its bullets.
-    $startedRx = '(?m)^' + [regex]::Escape([string]$c.stamps.started) + '\s*(\d{4}-\d{2}-\d{2})'
-    $createdRx = '(?m)^' + [regex]::Escape([string]$c.stamps.created) + '\s*(\d{4}-\d{2}-\d{2})'
+    $startedRx = '(?m)^' + [regex]::Escape([string]$c.stamps.started) + '\s*([0-9]{4}-[0-9]{2}-[0-9]{2})'
+    $createdRx = '(?m)^' + [regex]::Escape([string]$c.stamps.created) + '\s*([0-9]{4}-[0-9]{2}-[0-9]{2})'
     $hashRx = [string]$c.regex.commitBullet
     # The model map and its current block, read once for every card.
     $modelMap = Get-P20ModelMap
@@ -1091,7 +1091,7 @@ function ConvertTo-P20StandupDay {
     if ($null -eq $Value) { return '' }
     if ($Value -is [datetime]) { return $Value.ToString('yyyy-MM-dd', [System.Globalization.CultureInfo]::InvariantCulture) }
     $text = ([string]$Value).Trim()
-    if ($text -match '^\d{4}-\d{2}-\d{2}') { return $text.Substring(0, 10) }
+    if ($text -match '^[0-9]{4}-[0-9]{2}-[0-9]{2}') { return $text.Substring(0, 10) }
     return ''
 }
 
@@ -2234,7 +2234,7 @@ function Get-P20StandupProse {
 function Get-P20DressNumberValue {
     <# A word as a number: digits, or a numberWords word (ignoring case); else $null. #>
     param([string]$Token)
-    if ([regex]::IsMatch($Token, '^\d+$')) {
+    if ([regex]::IsMatch($Token, '^[0-9]+$')) {
         if ($Token.Length -gt 15) { return [long]-1 }  # past any count: never allowed
         return [long]$Token
     }
@@ -2299,7 +2299,7 @@ function Test-P20StandupDress {
         if ($refs -cnotcontains $m.Value) { return 'ref-added' }
     }
     foreach ($r in $refs) {
-        if ($r.StartsWith('#')) { $pattern = [regex]::Escape($r) + '(?!\d)' }
+        if ($r.StartsWith('#')) { $pattern = [regex]::Escape($r) + '(?![0-9])' }
         else { $pattern = '(?<![\w#])' + [regex]::Escape($r) + '(?!\w)' }
         if (-not [regex]::IsMatch($s, $pattern)) { return 'ref-dropped' }
     }
@@ -2314,7 +2314,7 @@ function Test-P20StandupDress {
     foreach ($k in $kinds.Keys) { $allowed[[long]$kinds[$k]] = $true }
     foreach ($r in $refs) {
         $digits = $r.TrimStart('#')
-        if ([regex]::IsMatch($digits, '^\d+$')) { $allowed[(Get-P20DressNumberValue $digits)] = $true }
+        if ([regex]::IsMatch($digits, '^[0-9]+$')) { $allowed[(Get-P20DressNumberValue $digits)] = $true }
     }
     $known = @($name, $worker) + @($titles.Values | ForEach-Object { [string]$_ })
     foreach ($text in $known) {

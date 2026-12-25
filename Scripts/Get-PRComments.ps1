@@ -224,7 +224,7 @@ function ConvertTo-P20PublishedDate {
         if (-not $text) { return '' }
         $parsed = [DateTimeOffset]::MinValue
         $styles = [Globalization.DateTimeStyles]::AssumeUniversal
-        if ($text -match '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$' -and
+        if ($text -match '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]+)?(Z|[+-][0-9]{2}:[0-9]{2})$' -and
             [DateTimeOffset]::TryParse($text, $invariant, $styles, [ref]$parsed)) {
             $utc = $parsed.UtcDateTime
         }
@@ -344,11 +344,11 @@ function Get-P20RecordedComments {
     if (-not $FileContent) { return $recorded }
     # Ids are [long]: a GitHub thread or comment id is past the 32-bit range.
     # Every key is a [long], so a caller looks one up as a [long].
-    foreach ($m in [regex]::Matches($FileContent, '(?i)threads?\s*\**\s*(\d+)')) {
+    foreach ($m in [regex]::Matches($FileContent, '(?i)threads?\s*\**\s*([0-9]+)')) {
         $threadId = [long]$m.Groups[1].Value
         if (-not $recorded.ContainsKey($threadId)) { $recorded[$threadId] = @() }
     }
-    foreach ($m in [regex]::Matches($FileContent, '\(Thread (\d+) / Comment (\d+)\)')) {
+    foreach ($m in [regex]::Matches($FileContent, '\(Thread ([0-9]+) / Comment ([0-9]+)\)')) {
         $threadId = [long]$m.Groups[1].Value
         $recorded[$threadId] = @($recorded[$threadId]) + [long]$m.Groups[2].Value
     }
@@ -794,7 +794,7 @@ try {
                 Write-Host "Warning: Could not fetch linked work items. $($_.Exception.Message)" -ForegroundColor Yellow
             }
 
-            if ($BranchName -match '/(\d{4,})[-/]') {
+            if ($BranchName -match '/([0-9]{4,})[-/]') {
                 $branchWiId = $Matches[1]
                 if ($branchWiId -notin $workItemIds) { $workItemIds += $branchWiId }
             }
@@ -876,12 +876,12 @@ try {
     $commentNum = 0
     if (-not $isFirstRun -and $fileContent) {
         # Find highest round number and increment
-        $roundMatches = [regex]::Matches($fileContent, 'Round:\s*(\d+)')
+        $roundMatches = [regex]::Matches($fileContent, 'Round:\s*([0-9]+)')
         if ($roundMatches.Count -gt 0) {
             $roundNum = [int]$roundMatches[$roundMatches.Count - 1].Groups[1].Value + 1
         }
         # Find highest comment number and continue from there
-        $commentMatches = [regex]::Matches($fileContent, '### Comment (\d+)')
+        $commentMatches = [regex]::Matches($fileContent, '### Comment ([0-9]+)')
         if ($commentMatches.Count -gt 0) {
             $commentNum = [int]$commentMatches[$commentMatches.Count - 1].Groups[1].Value
         }

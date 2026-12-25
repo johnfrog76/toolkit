@@ -67,7 +67,7 @@ from .models import model_by_co_author, read_model_current, read_model_map
 # module and Scripts/Get-PromptStatus.ps1 are the two implementations of one
 # state machine, and the fixtures only ever caught drift after it was written.
 #
-_DATED_NAME = re.compile(r"^\d{4}-\d{2}-\d{2}-", re.ASCII)
+_DATED_NAME = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}-", re.ASCII)
 
 # A work item number is read as a signed 64-bit integer, the range ``[long]::TryParse``
 # gives the CLI's reader.
@@ -702,7 +702,7 @@ def card_heading(content: str) -> str:
     return re.sub(r"^[\U00002600-\U0001FFFF]\s*", "", m.group(1).strip())
 
 
-_DAY = re.compile(r"^\d{4}-\d{2}-\d{2}")
+_DAY = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}")
 
 
 def card_created(content: str) -> str:
@@ -943,7 +943,7 @@ def card_commit_hashes(content: str) -> tuple[list[str], list[str]]:
     Mirror: ``Get-P20CardSquashHashes`` and ``Get-P20CardBulletHashes`` in
     ``Scripts/Add-CommitBullet.ps1``."""
     bullet = re_commit_bullet()
-    tail = re.compile(r"^\s+#\d+\s+" + re.escape(token_squash_phrase()) + r"\s+\S", re.IGNORECASE)
+    tail = re.compile(r"^\s+#[0-9]+\s+" + re.escape(token_squash_phrase()) + r"\s+\S", re.IGNORECASE)
     squash: list[str] = []
     every: list[str] = []
     for line in (content or "").replace("\r\n", "\n").split("\n"):

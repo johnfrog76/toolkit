@@ -115,7 +115,7 @@ def _billing_failure(sentence: str) -> BillingResponse:
 
 # A day as the window takes it: yyyy-MM-dd, nothing else. Checked here, before
 # the argv is built, so a value starting with "-" can never bind as a switch.
-_BILLING_DAY = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+_BILLING_DAY = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$")
 
 
 def _billing_window_refusal(since: str, until: str) -> str:
@@ -312,7 +312,7 @@ def _slug_set_from_path(review_md: Path, archived: bool = False) -> list[str]:
     parts = rel.parts
     # parts[0] is the immediate child of reviews/; if it looks like a 4-digit
     # year it is a legacy review with no slug segment.
-    if not parts or re.fullmatch(r"\d{4}", parts[0]):
+    if not parts or re.fullmatch(r"[0-9]{4}", parts[0]):
         return []
     return sorted(parts[0].split(review_slug_separator()))
 
@@ -366,7 +366,7 @@ def _scan_reviews(slug: str | None = None, archived: bool = False) -> list[tuple
         if not archived and review_md.is_relative_to(archive_dir):
             continue
         folder_name = review_md.parent.name
-        m = re.match(r"(\d{4}-\d{2}-\d{2})_(\d{4}-\d{2}-\d{2})", folder_name)
+        m = re.match(r"([0-9]{4}-[0-9]{2}-[0-9]{2})_([0-9]{4}-[0-9]{2}-[0-9]{2})", folder_name)
         if not m:
             continue
         start, end = m.group(1), m.group(2)
@@ -436,7 +436,7 @@ def _count_org_reviews(slug: str | None, archived: bool = False) -> tuple[int, l
         except OSError:
             text = ""
         artifacts = 0
-        m = re.search(r"Total work items[^\d]*(\d{1,9})(?!\d)", text)
+        m = re.search(r"Total work items[^0-9]*([0-9]{1,9})(?![0-9])", text)
         if m:
             artifacts = int(m.group(1))
 
@@ -476,7 +476,7 @@ def _review_name(review_md: Path, archived: bool) -> str:
         parts = review_md.relative_to(_reviews_base(archived)).parts
     except ValueError:
         return ""
-    if len(parts) != 4 or re.fullmatch(r"\d{4}", parts[0]):
+    if len(parts) != 4 or re.fullmatch(r"[0-9]{4}", parts[0]):
         return ""
     name = f"{parts[0]}/{parts[2]}"
     return f"{folder_archive()}/{name}" if archived else name
@@ -513,10 +513,10 @@ def _infer_work_type(text: str, filename: str) -> str:
 
 def _extract_sprint(text: str) -> str:
     """Extract sprint label from prompt file content."""
-    m = re.search(r"sprint[:\s]+sprint\s+(\d{1,9})(?!\d)", text, re.IGNORECASE)
+    m = re.search(r"sprint[:\s]+sprint\s+([0-9]{1,9})(?![0-9])", text, re.IGNORECASE)
     if m:
         return f"Sprint {m.group(1)}"
-    m = re.search(r"\bsprint[:\s]+(\d{1,9})\b", text, re.IGNORECASE)
+    m = re.search(r"\bsprint[:\s]+([0-9]{1,9})\b", text, re.IGNORECASE)
     if m:
         return f"Sprint {m.group(1)}"
     return ""
@@ -572,7 +572,7 @@ def _build_work_breakdown(archive_dir: Path) -> WorkBreakdownResponse:
 
     # Sort sprints: numeric sprints first (ascending), then "Unsorted"
     def sprint_sort_key(s: str) -> tuple:
-        m = re.search(r"(\d{1,9})(?!\d)", s)
+        m = re.search(r"([0-9]{1,9})(?![0-9])", s)
         return (0, int(m.group(1))) if m else (1, 0)
 
     by_sprint = [WorkBreakdownSprintEntry(sprint=s, **sprint_map[s]) for s in sorted(sprint_map, key=sprint_sort_key)]

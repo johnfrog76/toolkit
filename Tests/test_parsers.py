@@ -633,6 +633,35 @@ class LineEndingTests(unittest.TestCase):
         self.assertEqual(_parse_pr_comments(crlf), _parse_pr_comments(lf))
 
 
+class NonAsciiDigitsAreNoNumberTests(unittest.TestCase):
+    """A number the product reads from a card is ASCII digits, in every half."""
+
+    HEAD = "## PR Review Comments (PR {pr})\nRound: 1\n\n"
+
+    def test_a_pr_id_in_other_scripts_is_not_read(self):
+        for pr in ("\u0661\u0664\u0661", "\uff11\uff14\uff11"):
+            with self.subTest(pr=pr):
+                self.assertEqual(_parse_pr_comments(self.HEAD.format(pr=pr) + "### Comment 1 (Thread 2)\n"), (0, 1, []))
+
+    def test_a_comment_or_thread_number_in_other_scripts_is_not_read(self):
+        for block in ("### Comment \u0661 (Thread 2)\n", "### Comment 1 (Thread \uff12)\n"):
+            with self.subTest(block=block):
+                _, _, comments = _parse_pr_comments(self.HEAD.format(pr="140") + block)
+                self.assertEqual(comments, [])
+
+    def test_ascii_numbers_still_read(self):
+        pr_id, _, comments = _parse_pr_comments(
+            self.HEAD.format(pr="140") + "### Comment 1 (Thread 2)\nLine: `a.ts` L10\n"
+        )
+        self.assertEqual((pr_id, [(c["number"], c["thread_id"], c["line"]) for c in comments]), (140, [(1, 2, 10)]))
+
+    def test_a_line_number_in_other_scripts_reads_as_none(self):
+        _, _, comments = _parse_pr_comments(
+            self.HEAD.format(pr="140") + "### Comment 1 (Thread 2)\nLine: `a.ts` L\u0661\u0660\n"
+        )
+        self.assertIsNone(comments[0]["line"])
+
+
 class ClosedStampTests(unittest.TestCase):
     """The "**Closed:**" stamp is a contract between the CLI and this half.
 

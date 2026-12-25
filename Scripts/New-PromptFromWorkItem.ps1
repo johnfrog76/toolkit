@@ -288,7 +288,7 @@ if ($WorkItemId) {
 
 if ($Date) {
     $parsedDate = [datetime]::MinValue
-    if ($Date -notmatch '^\d{4}-\d{2}-\d{2}$' -or -not [datetime]::TryParseExact($Date, 'yyyy-MM-dd', [System.Globalization.CultureInfo]::InvariantCulture, [System.Globalization.DateTimeStyles]::None, [ref]$parsedDate)) {
+    if ($Date -notmatch '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' -or -not [datetime]::TryParseExact($Date, 'yyyy-MM-dd', [System.Globalization.CultureInfo]::InvariantCulture, [System.Globalization.DateTimeStyles]::None, [ref]$parsedDate)) {
         Write-CliError -Message "'$Date' is not a date." -Hint "-Date takes YYYY-MM-DD: the day the work was."
         exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
     }

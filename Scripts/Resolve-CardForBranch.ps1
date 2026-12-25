@@ -92,7 +92,7 @@ function Resolve-P20CardForBranch {
     # with their type, so a story or a task was never found from its branch.
     #
     $workItemId = $null
-    if ($Branch -match '/(\d{4,})[-/]') { $workItemId = $Matches[1] }
+    if ($Branch -match '/([0-9]{4,})[-/]') { $workItemId = $Matches[1] }
     elseif ($Branch -cmatch ('/(' + $idShape + ')[-/]')) { $workItemId = $Matches[1] }
     if ($workItemId) {
         if (Test-P20IsWorkItemId $workItemId) { $workItemId = [string]([long]$workItemId) }

@@ -99,7 +99,7 @@ function ConvertTo-P20StandupTime {
     # '9:00' / '09:00' -> '09:00'; anything else $null.
     param([AllowNull()][AllowEmptyString()][string]$Text)
     if (-not $Text) { return $null }
-    $m = [regex]::Match($Text.Trim(), '^(\d{1,2}):(\d{2})$')
+    $m = [regex]::Match($Text.Trim(), '^([0-9]{1,2}):([0-9]{2})$')
     if (-not $m.Success) { return $null }
     $h = [int]$m.Groups[1].Value
     $mi = [int]$m.Groups[2].Value

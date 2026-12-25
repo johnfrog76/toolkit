@@ -128,7 +128,7 @@ $expected = [ordered]@{
     'regex.commitBullet'      = '(?m)^\s*-\s+`?([0-9a-f]{7,})`?'
     'regex.startedLine'       = '(?m)^\*\*Started:\*\*'
     'regex.reviewLine'        = '(?m)^\*\*Review:\*\*'
-    'regex.sessionName'       = '^(?:([a-z0-9]+(?:-[a-z0-9]+)*)-)?(\d{4}-\d{2}-\d{2})\.md$'
+    'regex.sessionName'       = '^(?:([a-z0-9]+(?:-[a-z0-9]+)*)-)?([0-9]{4}-[0-9]{2}-[0-9]{2})\.md$'
     'regex.cardId'            = '(?:[0-9]+|(?=[A-Z0-9]{0,3}[0-9])(?=[A-Z0-9]{0,3}[A-Z])[ACDEFGHJKMNPQRTUVWXY234679]{4})'
     'status.backlog'          = 'Backlog'
     'status.active'           = 'Active'
@@ -171,13 +171,13 @@ $expected = [ordered]@{
     'folders.milestones'      = 'milestones'
     'assets.coverExtensions'  = 'png,jpg,jpeg,webp,gif'
     'assets.coverMaxBytes'    = '5242880'
-    'regex.dueLine'           = '(?m)^\*\*Due:\*\*[ \t]*(\d{4}-\d{2}-\d{2})(?:T(\d{2}:\d{2})(?::(\d{2}))?(Z|[+-]\d{2}:\d{2})?)?'
+    'regex.dueLine'           = '(?m)^\*\*Due:\*\*[ \t]*([0-9]{4}-[0-9]{2}-[0-9]{2})(?:T([0-9]{2}:[0-9]{2})(?::([0-9]{2}))?(Z|[+-][0-9]{2}:[0-9]{2})?)?'
     # A card's Tags: line splits on a comma or an Azure DevOps semicolon.
     'regex.tagSeparator'      = '[,;]'
     # The shapes of an Azure DevOps git remote and of its address (the checkout resolver, both halves).
     'regex.adoOriginHttps'         = '^https://(?:[^/@\s]+@)?dev\.azure\.com/([^/\s]+)/([^/\s]+)/_git/([^/\s?#]+?)(?:\.git)?/?$'
     'regex.adoOriginVisualStudio'  = '^https://(?:[^/@\s]+@)?([^/.@\s]+)\.visualstudio\.com/(?:DefaultCollection/)?([^/\s]+)/_git/([^/\s?#]+?)(?:\.git)?/?$'
-    'regex.adoOriginSsh'           = '^(?:ssh://(?:[^/@\s]+@)?(?:ssh\.dev\.azure\.com|vs-ssh\.visualstudio\.com)(?::\d+)?/|(?:ssh://)?[^/@\s]+@(?:ssh\.dev\.azure\.com|vs-ssh\.visualstudio\.com):)v3/([^/\s]+)/([^/\s]+)/([^/\s]+?)(?:\.git)?/?$'
+    'regex.adoOriginSsh'           = '^(?:ssh://(?:[^/@\s]+@)?(?:ssh\.dev\.azure\.com|vs-ssh\.visualstudio\.com)(?::[0-9]+)?/|(?:ssh://)?[^/@\s]+@(?:ssh\.dev\.azure\.com|vs-ssh\.visualstudio\.com):)v3/([^/\s]+)/([^/\s]+)/([^/\s]+?)(?:\.git)?/?$'
     'regex.adoOrgDev'              = '^https?://(?:[^/@\s]+@)?dev\.azure\.com/([^/\s]+)'
     'regex.adoOrgVisualStudio'     = '^https?://(?:[^/@\s]+@)?([^/.@\s]+)\.visualstudio\.com(?:[/:]|$)'
     # A commit's Co-Authored-By trailer, the key in any case: group 1 the name (Get-P20CommitCoAuthors).
@@ -281,8 +281,8 @@ $expected = [ordered]@{
     # The dress (D-SA11): the guard's checks, in the order they run, and
     # the four patterns it reads a model's sentence with.
     'rituals.dressGuards'        = 'empty,ref-added,ref-dropped,number,count-dropped,kind,name-dropped,name'
-    'rituals.dressRefRegex'      = '#\d+|(?<![\w#])(?=[A-Z0-9]{0,3}[0-9])(?=[A-Z0-9]{0,3}[A-Z])[ACDEFGHJKMNPQRTUVWXY234679]{4}(?!\w)'
-    'rituals.dressNumberRegex'   = '(?<![\w#])\d+(?!\w)'
+    'rituals.dressRefRegex'      = '#[0-9]+|(?<![\w#])(?=[A-Z0-9]{0,3}[0-9])(?=[A-Z0-9]{0,3}[A-Z])[ACDEFGHJKMNPQRTUVWXY234679]{4}(?!\w)'
+    'rituals.dressNumberRegex'   = '(?<![\w#])[0-9]+(?!\w)'
     'rituals.dressNameRegex'     = '(?<![\w''-])[A-Z][A-Za-z0-9''-]*'
     'rituals.dressPronounRegex'  = '^I(?:''[a-z]+)?$'
     # What moved: a slot item's motion, and the hash its card's bullet threads.
@@ -324,7 +324,7 @@ $expected = [ordered]@{
     'signIn.azCommand'          = 'az login --allow-no-subscriptions'
     'signIn.envField'           = 'azSignIn'
     # A refused sign-in, as the probe's words say it: Env's tracker row and the agent's /env read one rule.
-    'signIn.refusalCodeRegex'   = '\b(TF400813|AADSTS\d+)\b'
+    'signIn.refusalCodeRegex'   = '\b(TF400813|AADSTS[0-9]+)\b'
     'signIn.refusalStatusRegex' = '(?:\bHTTP(?:/[0-9.]+)?:? |\bHTTP Error |\b[Ss]tatus(?: [Cc]ode)?:? ''?|\()401\b|\b401 (?:[Ss]tatus|Unauthorized|\(Unauthorized\)|Client Error)|\b[Ss]tatus code ''?Unauthorized\b'
     'signIn.refusalStatusLabel' = 'HTTP 401'
     # The one sign-in page rule, the probe's and the REST path's, applied ignoring case.

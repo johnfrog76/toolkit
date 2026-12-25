@@ -89,7 +89,7 @@ function Get-P20CardStem {
     param([string]$Path)
     $name = [System.IO.Path]::GetFileName(($Path -replace '\\', '/'))
     $name = $name -replace '(\.prompt)?\.md$', ''
-    return ($name -replace '-r\d+$', '')
+    return ($name -replace '-r[0-9]+$', '')
 }
 
 function Test-P20ArchivePath {
@@ -132,8 +132,8 @@ function Get-P20CardHistoryDates {
         $line = "$raw"
         if (-not $line.Trim()) { continue }
         # An epoch from git, or a day already (how the suite's -LogLines write it).
-        if ($line -match '^COMMIT (\d{4}-\d{2}-\d{2})') { $date = $Matches[1]; continue }
-        if ($line -match '^COMMIT (\d+)\s*$') { $date = ConvertTo-P20LocalDay $Matches[1]; continue }
+        if ($line -match '^COMMIT ([0-9]{4}-[0-9]{2}-[0-9]{2})') { $date = $Matches[1]; continue }
+        if ($line -match '^COMMIT ([0-9]+)\s*$') { $date = ConvertTo-P20LocalDay $Matches[1]; continue }
         if (-not $date) { continue }
 
         $parts = $line -split "`t"
@@ -247,7 +247,7 @@ foreach ($orgFolder in $orgFolders) {
         # not a dated PR record, and not a dotfile (Get-ChildItem skips hidden
         # files on its own; the name test makes that explicit on Windows too).
         $files = @(Get-ChildItem -LiteralPath $dir -Filter '*.md' -File -ErrorAction SilentlyContinue |
-                Where-Object { $_.Name -ne 'README.md' -and $_.Name -notmatch '^\d{4}-\d{2}-\d{2}-' -and $_.Name -notmatch '^\.' } | Sort-Object Name)
+                Where-Object { $_.Name -ne 'README.md' -and $_.Name -notmatch '^[0-9]{4}-[0-9]{2}-[0-9]{2}-' -and $_.Name -notmatch '^\.' } | Sort-Object Name)
         foreach ($file in $files) {
             $orgCards++
             $totals.Cards++

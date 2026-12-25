@@ -151,7 +151,7 @@ describe("consts.json", () => {
     expect(ASSETS.coverExtensions).toEqual(["png", "jpg", "jpeg", "webp", "gif"]);
     expect(ASSETS.coverMaxBytes).toBe(5242880);
     expect(consts.regex.dueLine).toBe(
-      String.raw`(?m)^\*\*Due:\*\*[ \t]*(\d{4}-\d{2}-\d{2})(?:T(\d{2}:\d{2})(?::(\d{2}))?(Z|[+-]\d{2}:\d{2})?)?`,
+      String.raw`(?m)^\*\*Due:\*\*[ \t]*([0-9]{4}-[0-9]{2}-[0-9]{2})(?:T([0-9]{2}:[0-9]{2})(?::([0-9]{2}))?(Z|[+-][0-9]{2}:[0-9]{2})?)?`,
     );
     // A card's Tags: line splits on a comma or an Azure DevOps semicolon (the agent reads it).
     expect(consts.regex.tagSeparator).toBe("[,;]");
@@ -163,7 +163,7 @@ describe("consts.json", () => {
       String.raw`^https://(?:[^/@\s]+@)?([^/.@\s]+)\.visualstudio\.com/(?:DefaultCollection/)?([^/\s]+)/_git/([^/\s?#]+?)(?:\.git)?/?$`,
     );
     expect(consts.regex.adoOriginSsh).toBe(
-      String.raw`^(?:ssh://(?:[^/@\s]+@)?(?:ssh\.dev\.azure\.com|vs-ssh\.visualstudio\.com)(?::\d+)?/|(?:ssh://)?[^/@\s]+@(?:ssh\.dev\.azure\.com|vs-ssh\.visualstudio\.com):)v3/([^/\s]+)/([^/\s]+)/([^/\s]+?)(?:\.git)?/?$`,
+      String.raw`^(?:ssh://(?:[^/@\s]+@)?(?:ssh\.dev\.azure\.com|vs-ssh\.visualstudio\.com)(?::[0-9]+)?/|(?:ssh://)?[^/@\s]+@(?:ssh\.dev\.azure\.com|vs-ssh\.visualstudio\.com):)v3/([^/\s]+)/([^/\s]+)/([^/\s]+?)(?:\.git)?/?$`,
     );
     expect(consts.regex.adoOrgDev).toBe(
       String.raw`^https?://(?:[^/@\s]+@)?dev\.azure\.com/([^/\s]+)`,
@@ -349,8 +349,8 @@ describe("consts.json", () => {
         "name",
       ],
       dressRefRegex:
-        "#\\d+|(?<![\\w#])(?=[A-Z0-9]{0,3}[0-9])(?=[A-Z0-9]{0,3}[A-Z])[ACDEFGHJKMNPQRTUVWXY234679]{4}(?!\\w)",
-      dressNumberRegex: "(?<![\\w#])\\d+(?!\\w)",
+        "#[0-9]+|(?<![\\w#])(?=[A-Z0-9]{0,3}[0-9])(?=[A-Z0-9]{0,3}[A-Z])[ACDEFGHJKMNPQRTUVWXY234679]{4}(?!\\w)",
+      dressNumberRegex: "(?<![\\w#])[0-9]+(?!\\w)",
       dressNameRegex: "(?<![\\w'-])[A-Z][A-Za-z0-9'-]*",
       dressPronounRegex: "^I(?:'[a-z]+)?$",
       motions: ["closed", "started", "inProgress"],
@@ -590,7 +590,7 @@ describe("consts.json", () => {
       azCommand: "az login --allow-no-subscriptions",
       envField: "azSignIn",
       // A refused sign-in: the CLI's Env row and the agent's /env read one rule.
-      refusalCodeRegex: String.raw`\b(TF400813|AADSTS\d+)\b`,
+      refusalCodeRegex: String.raw`\b(TF400813|AADSTS[0-9]+)\b`,
       refusalStatusRegex:
         String.raw`(?:\bHTTP(?:/[0-9.]+)?:? |\bHTTP Error |\b[Ss]tatus(?: [Cc]ode)?:? '?|\()401\b` +
         String.raw`|\b401 (?:[Ss]tatus|Unauthorized|\(Unauthorized\)|Client Error)` +
