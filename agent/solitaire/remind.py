@@ -45,7 +45,7 @@ from ..core.consts import (
     rituals_remind_title,
     rituals_weekdays,
 )
-from ..organize.reminders import organize_enabled, read_reminder
+from ..organize.reminders import due_sort_key, organize_enabled, read_reminder
 from .standup import api
 
 # English day names, Monday first, for -Days Monday,Wednesday. The short names
@@ -201,7 +201,7 @@ def attend_plan(now: datetime, open_reminders: list[tuple[str, str, str]]) -> At
 
 
 def _now() -> datetime:
-    """The local clock, no offset -- a reminder's times have none. One seam for the tests."""
+    """The local clock, naive: a reminder's ``due`` is served on the reader's clock. One seam for the tests."""
     return datetime.now().replace(second=0, microsecond=0)
 
 
@@ -214,7 +214,7 @@ def standup_reminders(now: datetime) -> list:
     out = [
         r for r in (read_reminder(f, now) for f in hub_files(folder, hub_root(), "*.md")) if r and r.source == source
     ]
-    out.sort(key=lambda r: r.due or "9999")
+    out.sort(key=lambda r: due_sort_key(r.stored, now.tzinfo))
     return out
 
 

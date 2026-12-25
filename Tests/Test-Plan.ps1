@@ -131,7 +131,7 @@ foreach ($row in $releaseTable.folders) {
 }
 $releaseNames = (@($releaseTable.lines + $releaseTable.folders + $releaseTable.plan | ForEach-Object { [string]$_.name })) -join ' | '
 foreach ($shape in @('the new line', 'the old line', 'both lines', 'neither line', 'only the new folder', 'only the old folder', 'both folders', 'the same title in both',
-        'no file anywhere', 'a first write', 'an edit')) {
+        'no file anywhere', 'no heading at all', 'an empty file at the slug', 'a first write', 'an edit')) {
     Assert-True "the release table has a row for: $shape" ($releaseNames.Contains($shape))
 }
 Write-Host ""
@@ -424,6 +424,37 @@ try {
     $out = Invoke-Verbs ("${prefix}Plan T3MX -Milestone 'M2 1.2.0'; 'SLUGTAKEN-EXIT=' + `$LASTEXITCODE")
     Assert-True "a title that slugs to another title's file refuses, exit 2, naming both" ($out -match 'SLUGTAKEN-EXIT=2' -and $out -match [regex]::Escape("$([string]$consts.folders.releases)/m2-1-2-0.md is the order of 'M2 -- 1.2.0', not 'M2 1.2.0'.") -and $out -match [regex]::Escape('Two release titles slug to the same file. Rename one release, on its cards and in that file''s heading.')) $out
     Assert-True 'and neither refusal changed the card or the order' (([System.IO.File]::ReadAllText($t3mx)) -ceq $t3Before -and ([System.IO.File]::ReadAllText($m2Path)) -ceq $m2Before)
+
+    # A file at the slug with no heading is taken too: every mode that would touch it refuses, naming
+    # it, before anything is written -- its bytes and the card's stay as they were.
+    $bareDir = Join-Path $space ([string]$consts.folders.releases)
+    $barePath = Join-Path $bareDir 'm7.md'
+    $bareWant = [regex]::Escape("$([string]$consts.folders.releases)/m7.md has no '# ' heading, so it is not read as the order of 'M7'.")
+    $bareHint = [regex]::Escape("A release's order file is matched by its heading. Add '# M7' to that file, or move it aside, then plan the card again.")
+    $bareBytes = [System.Text.Encoding]::UTF8.GetBytes("- 111`n- 222`n")
+    $bareCases = @(
+        @{ Name = '-Milestone into it'; Card = 'T3MX'; Verb = "Plan T3MX -Milestone 'M7'"; Pre = '' },
+        @{ Name = '-Rank'; Card = 'T3MX'; Verb = 'Plan T3MX -Rank top'; Pre = "Plan T3MX -Milestone 'M7' | Out-Null" },
+        @{ Name = '-Remove -Only Milestone'; Card = 'T3MX'; Verb = 'Plan T3MX -Remove -Only Milestone'; Pre = "Plan T3MX -Milestone 'M7' | Out-Null" },
+        @{ Name = '-Remove'; Card = 'T3MX'; Verb = 'Plan T3MX -Remove'; Pre = "Plan T3MX -Milestone 'M7' | Out-Null" },
+        @{ Name = '-Milestone M8 from M7'; Card = 'T3MX'; Verb = "Plan T3MX -Milestone 'M8'"; Pre = "Plan T3MX -Milestone 'M7' | Out-Null" }
+    )
+        foreach ($case in $bareCases) {
+        $t3mx = (Find-Card 'TaskT3MX-*.prompt.md' 'current')[0].FullName
+        $keepCard = [System.IO.File]::ReadAllBytes($t3mx)
+        $keepM2 = [System.IO.File]::ReadAllBytes($m2Path)
+        if ($case.Pre) { [void](Invoke-Verbs ($prefix + $case.Pre)) }
+        [System.IO.File]::WriteAllBytes($barePath, $bareBytes)
+        $cardBefore = [System.IO.File]::ReadAllBytes($t3mx)
+        $out = Invoke-Verbs ("$prefix$($case.Verb); 'BARE-EXIT=' + `$LASTEXITCODE")
+        $same = ([System.Convert]::ToBase64String([System.IO.File]::ReadAllBytes($barePath)) -ceq [System.Convert]::ToBase64String($bareBytes)) -and
+            ([System.Convert]::ToBase64String([System.IO.File]::ReadAllBytes($t3mx)) -ceq [System.Convert]::ToBase64String($cardBefore))
+        Assert-True "a headingless file at the slug: $($case.Name) refuses, exit 2, naming the file" ($out -match 'BARE-EXIT=2' -and $out -match $bareWant -and $out -match $bareHint) $out
+        Assert-True "and for $($case.Name) the order file's bytes and the card's are unchanged" $same $out
+        Remove-Item -LiteralPath $barePath -Force
+        [System.IO.File]::WriteAllBytes($t3mx, $keepCard)
+        [System.IO.File]::WriteAllBytes($m2Path, $keepM2)
+    }
 
     $read = Get-P20SpaceMilestoneOrders -SpaceDir $space
     $m2Read = @($read | Where-Object { $_.Title -ceq 'M2 -- 1.2.0' })

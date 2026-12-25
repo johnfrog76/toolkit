@@ -26,7 +26,7 @@
     implemented twice, here and in agent/solitaire/remind.py, and held to one
     table: Tests/fixtures/rituals/remind.json.
 
-    Times are LOCAL with no offset, as every reminder's are.
+    The due it asks for is a LOCAL wall time; NewReminder and Reminders write it with its offset.
 
 .NOTES
     PowerShell 5.1 compatible (ASCII dashes only).
@@ -158,12 +158,12 @@ function Get-P20StandupAttendPlan {
           unreadable  no Ref is a cadence: left alone
           rearm       archive every one, write ONE next (Next, Ref)
     #>
-    param([object[]]$Open, [datetime]$Now)
+    param([object[]]$Open, [datetime]$Now, $ReaderOffset = $null)
     $plan = @{ Action = 'absent'; Archive = @(); Next = ''; Ref = '' }
     $list = @($Open | Where-Object { $null -ne $_ })
     if ($list.Count -eq 0) { return $plan }
     foreach ($r in $list) {
-        $due = [string]$r.Due
+        $due = [string](ConvertTo-P20LocalDue -Due ([string]$r.Due) -ReaderOffset $ReaderOffset)
         if ($due.Length -ge 10) {
             $day = [datetime]::MinValue
             if ([datetime]::TryParseExact($due.Substring(0, 10), 'yyyy-MM-dd', [System.Globalization.CultureInfo]::InvariantCulture,
@@ -219,7 +219,7 @@ function Get-P20StandupReminders {
     # every Standup read, and Reminders is the verb that names such a link.
     $found = @((Get-P20HubFiles -Folder $dir -Root $promptsRoot -Filter '*.md' -Quiet).Files | ForEach-Object { Read-P20Reminder -File $_ } |
             Where-Object { $_.Id -and $_.Source -eq $source })
-    return @($found | Sort-Object @{ Expression = { if ($_.Due) { $_.Due } else { '9999' } } })
+    return @($found | Sort-Object @{ Expression = { Get-P20DueSortKey -Due $_.Due } })
 }
 
 function Invoke-P20StandupVerb {

@@ -719,8 +719,8 @@ def release_order_file(files: dict[str, str], title: str) -> dict:
     exactly: a title with a file in both reads the one in ``releases/``. Returns
     ``{key, text, exists, other, other_key}``: with no file naming the title, ``key``
     is where a new one goes -- ``releases/<slug>.md`` -- and ``other`` the heading of
-    the first file at the slug that names another title (``other_key`` its key),
-    which Plan refuses to write beside. A title with no slug has no key.
+    the first file at the slug that names another title (``other_key`` its key; ``other`` is empty when that file
+    has no ``# `` heading at all), which Plan refuses to write beside. A title with no slug has no key.
     Mirror: ``Select-P20ReleaseOrderFile``; ``Tests/fixtures/parsers/card-release.json``."""
     slug = milestone_slug(title)
     if not slug:

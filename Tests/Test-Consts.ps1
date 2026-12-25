@@ -171,7 +171,7 @@ $expected = [ordered]@{
     'folders.milestones'      = 'milestones'
     'assets.coverExtensions'  = 'png,jpg,jpeg,webp,gif'
     'assets.coverMaxBytes'    = '5242880'
-    'regex.dueLine'           = '(?m)^\*\*Due:\*\*[ \t]*(\d{4}-\d{2}-\d{2})(?:T(\d{2}:\d{2}))?'
+    'regex.dueLine'           = '(?m)^\*\*Due:\*\*[ \t]*(\d{4}-\d{2}-\d{2})(?:T(\d{2}:\d{2})(?::(\d{2}))?(Z|[+-]\d{2}:\d{2})?)?'
     # A card's Tags: line splits on a comma or an Azure DevOps semicolon.
     'regex.tagSeparator'      = '[,;]'
     # The shapes of an Azure DevOps git remote and of its address (the checkout resolver, both halves).
