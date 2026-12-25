@@ -526,7 +526,7 @@ try {
     # log directory, and a file that must come out byte-identical (or still absent).
     # A child's warning stream does not come back through the host helper's pipe, so the
     # child sends every stream to a file and reads it back as its own output.
-    $runTyped = { param($c) (Invoke-ConfigChild -Command ("`$capture = [System.IO.Path]::GetTempFileName(); & { $c } *> `$capture; Get-Content -LiteralPath `$capture -Encoding UTF8; Remove-Item -LiteralPath `$capture -Force")).Output.TrimEnd("`\r", "`\n") }
+    $runTyped = { param($c) (Invoke-ConfigChild -Command ("`$capture = [System.IO.Path]::GetTempFileName(); & { $c } *> `$capture; Get-Content -LiteralPath `$capture -Encoding UTF8; Remove-Item -LiteralPath `$capture -Force")).Output.TrimEnd([char[]]@(13, 10)) }
     $typedBox = Join-Path ([System.IO.Path]::GetTempPath()) "p20-typed-$([guid]::NewGuid().ToString('N').Substring(0, 8))"
     try {
         New-Item -ItemType Directory -Path $typedBox -Force | Out-Null
