@@ -606,6 +606,50 @@ catch {
 }
 finally { Remove-Item $ghHub -Recurse -Force -ErrorAction SilentlyContinue }
 
+# -- NewPR -AutoComplete on a GitHub Space: a refused auto-merge only warns ----
+# gh is a real executable again, a shim over a script that answers each call the
+# way a repository that allows no auto-merge does: the branch is there, the pull
+# request is made, the auto-merge and the repository read are refused.
+Write-Host "-- NewPR -AutoComplete on a GitHub Space: the refused auto-merge --" -ForegroundColor Cyan
+
+$amHub = Join-Path ([System.IO.Path]::GetTempPath()) "exitcode-amhub-$([guid]::NewGuid())"
+$amBin = Join-Path $amHub 'bin'
+New-Item -ItemType Directory -Path (Join-Path $amHub 'widgets/current'), $amBin -Force | Out-Null
+[System.IO.File]::WriteAllText((Join-Path $amHub 'hub.json'), $ghHubJson)
+$amCardPath = Join-Path $amHub 'widgets/current/TaskK7M2-a-widget.prompt.md'
+$amStub = @'
+$a = @($args)
+if ($a[0] -eq 'api' -and "$($a[1])" -like 'repos/*/branches/*') { exit 0 }
+if ($a[0] -eq 'api') { [Console]::Error.WriteLine('gh: HTTP 502'); exit 1 }
+if ($a[0] -eq 'repo') { 'main'; exit 0 }
+if ($a[0] -eq 'pr' -and $a[1] -eq 'create') { 'https://github.com/acme/widgets/pull/55'; exit 0 }
+if ($a[0] -eq 'pr' -and $a[1] -eq 'merge') { [Console]::Error.WriteLine('gh: auto-merge is not allowed for this repository'); exit 1 }
+[Console]::Error.WriteLine('gh: unexpected call'); exit 1
+'@
+[System.IO.File]::WriteAllText((Join-Path $amBin 'gh.ps1'), $amStub)
+if ($onWindows) { [System.IO.File]::WriteAllText((Join-Path $amBin 'gh.cmd'), "@echo off`r`npwsh -NoProfile -File `"%~dp0gh.ps1`" %*`r`nexit /b %ERRORLEVEL%`r`n") }
+else {
+    $amShim = Join-Path $amBin 'gh'
+    [System.IO.File]::WriteAllText($amShim, "#!/bin/sh`nexec pwsh -NoProfile -File `"`$(dirname `"`$0`")/gh.ps1`" `"`$@`"`n")
+    & chmod +x $amShim
+}
+$amEnv = @{ PROMPTS_ROOT = $amHub }
+$amEnv[(Get-Content (Join-Path $pkgRoot 'consts.json') -Raw | ConvertFrom-Json).env.activeSpace] = 'widgets'
+$amPath = "`$env:PATH = '$($amBin -replace "'", "''")' + [System.IO.Path]::PathSeparator + `$env:PATH"
+$amSnippet = "$ghTier`n$amPath`nSet-Location '$outside'`n${cfgPrefix}NewPR K7M2 -AutoComplete`n'LASTEXITCODE=' + `$LASTEXITCODE`nexit `$LASTEXITCODE"
+try {
+    foreach ($sh in $shells) {
+        [System.IO.File]::WriteAllText($amCardPath, $ghCard)
+        $am = Invoke-ChildRun $amSnippet -Environment $amEnv -Shell $sh
+        Assert-True "[$sh] NewPR -AutoComplete with the auto-merge refused: the warning, the PR is live, exit 0 (got $($am.ExitCode))" ($am.ExitCode -eq 0 -and $am.Output -match 'auto-merge could not be enabled' -and $am.Output -match 'PR #55 is live' -and $am.Output -match 'LASTEXITCODE=0') $am.Output
+        Assert-True "[$sh] and no Error: and no exit code block" ($am.Output -notmatch '(?m)^Error: ' -and $am.Output -notmatch 'exit code') $am.Output
+    }
+}
+catch {
+    Assert-True "the NewPR -AutoComplete cases ran to the end without a terminating error -- $($_.Exception.Message)" $false
+}
+finally { Remove-Item $amHub -Recurse -Force -ErrorAction SilentlyContinue }
+
 Write-Host ""
 
 # -- NewPR from the Toolkit's folder finds the card's own checkout ------------
