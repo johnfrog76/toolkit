@@ -1490,10 +1490,9 @@ try {
     $hpHubPath = $hpHub -replace '\\', '/'
     $hpPrefix = ((Invoke-LockRetry 'read of a scratch file' { Get-Content (Join-Path $hpPkg 'config.default.json') -Raw -Encoding UTF8 }) | ConvertFrom-Json).commandPrefix
     $hpCommand = "`$env:PSModulePath = '$($hpPkg -replace "'", "''")'; `$env:PROMPTS_ROOT = '$hpHubPath'; " +
-        "`$imp = (Import-Module '$((Join-Path $hpPkg 'utilities.psm1') -replace "'", "''")' -Force -DisableNameChecking *>&1 | Out-String).Trim(); " +
-        "'IMPORT=[' + `$imp + ']'; " +
-        "'MODULE=' + ((${hpPrefix}Agent -Help | Out-String) -split '\r?\n' | Where-Object { `$_ -match 'as configured' }); " +
-        "'SCRIPT=' + ((& '$((Join-Path $hpPkg 'Scripts/Start-Agent.ps1') -replace "'", "''")' -Help | Out-String) -split '\r?\n' | Where-Object { `$_ -match 'as configured' })"
+        "'BEGIN'; Import-Module '$((Join-Path $hpPkg 'utilities.psm1') -replace "'", "''")' -Force -DisableNameChecking; 'END'; " +
+        "'MODULE=' + ((${hpPrefix}Agent -Help 6>&1 | Out-String) -split '\r?\n' | Where-Object { `$_ -match 'as configured' }); " +
+        "'SCRIPT=' + ((& '$((Join-Path $hpPkg 'Scripts/Start-Agent.ps1') -replace "'", "''")' -Help 6>&1 | Out-String) -split '\r?\n' | Where-Object { `$_ -match 'as configured' })"
     $hpRows = @(@{ J = $null; Want = 4100 }, @{ J = '0'; Want = 4100 }, @{ J = '4100'; Want = 4100 }, @{ J = '4222'; Want = 4222 }, @{ J = '65535'; Want = 65535 },
         @{ J = '65536'; Want = 4100 }, @{ J = '-5'; Want = 4100 }, @{ J = '4100.5'; Want = 4100 }, @{ J = 'true'; Want = 4100 },
         @{ J = '"abc"'; Want = 4100 }, @{ J = '{ "a": 1 }'; Want = 4100 })
@@ -1503,7 +1502,7 @@ try {
         Invoke-LockRetry 'write of a scratch file' { [System.IO.File]::WriteAllText($hpLocal, $body + ' }', (New-Object System.Text.UTF8Encoding($false))) }
         $out = (Invoke-ConfigChild -Command $hpCommand).Output
         $shown = if ($null -eq $row.J) { 'unset' } else { $row.J }
-        Assert-True "web.agentPort $shown : the import prints nothing" ($out -match '(?m)^IMPORT=\[\]\s*$') $out
+        Assert-True "web.agentPort $shown : the import prints nothing" ($out -match '(?m)^BEGIN\r?\nEND\r?$') $out
         Assert-True "web.agentPort $shown : Agent -Help names port $($row.Want)" ($out -match "(?m)^MODULE=.*\($($row.Want) as configured\)") $out
         Assert-True "web.agentPort $shown : Start-Agent.ps1 -Help names port $($row.Want), the same as Agent -Help" ($out -match "(?m)^SCRIPT=.*\($($row.Want) as configured\)") $out
     }
