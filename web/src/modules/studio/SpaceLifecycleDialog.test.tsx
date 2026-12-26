@@ -1,3 +1,4 @@
+import { BRIDGE } from "../../shell/consts";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { SpaceLifecycleDialog } from "./SpaceLifecycleDialog";
 import type { SpaceInfo } from "../../shell/api";
@@ -9,7 +10,12 @@ import type { SpaceInfo } from "../../shell/api";
 // can be pressed; a confirmed Remove carries -Force (the bridge
 // cannot answer the verb's own question); a refusal stays in the dialog in the
 // verb's words. The verbs themselves are tkTestToolkit -NewSpace's.
-type Reply = { status: string; output: string | null; error: string | null };
+type Reply = {
+  status: string;
+  output: string | null;
+  error: string | null;
+  exit_code?: number;
+};
 let previewReply: Reply = { status: "success", output: "", error: null };
 let runReply: Reply = { status: "success", output: "", error: null };
 const previews: { verb: string; params: string[] }[] = [];
@@ -101,12 +107,15 @@ describe("retiring or removing a Space from its row", () => {
   it("a refused preview is said in the verb's words, and Remove stays shut while Cancel works", async () => {
     previewReply = {
       status: "error",
+      exit_code: BRIDGE.refusalExitCode,
       output: null,
       error:
         "Azure demo (azure-demo) ships in config.default.json, so it is the team's and cannot be removed -- only hidden or retired.",
     };
     const { onClose } = await mount("RemoveSpace");
-    expect(screen.getByRole("alert").textContent).toContain("cannot be removed");
+    // A stated refusal is told plainly, not as an alert.
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByRole("status").textContent).toContain("cannot be removed");
     expect(submit("Remove").disabled).toBe(true);
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(onClose).toHaveBeenCalled();
@@ -117,6 +126,7 @@ describe("retiring or removing a Space from its row", () => {
     previewReply = { status: "success", output: "[WhatIf] x", error: null };
     runReply = {
       status: "error",
+      exit_code: BRIDGE.refusalExitCode,
       output: null,
       error: "Acme (acme) is the Space you are in; switch to another before removing it.",
     };
@@ -124,7 +134,8 @@ describe("retiring or removing a Space from its row", () => {
     await act(async () => {
       fireEvent.click(submit("Remove"));
     });
-    expect(screen.getByRole("alert").textContent).toContain("the Space you are in");
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByRole("status").textContent).toContain("the Space you are in");
     expect(onDone).not.toHaveBeenCalled();
   });
 

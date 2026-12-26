@@ -5,6 +5,8 @@ import { useNavigate } from "react-router";
 import { ROW, defineRowMoves } from "../../shared/CardActions";
 import type { CardAction } from "../../shared/CardActions";
 import { ConfirmDialog } from "../../shared/ConfirmDialog";
+import { noticeFor, unreachableNotice } from "../../shared/refusal";
+import type { ConfirmNotice } from "../../shared/refusal";
 import type { EmptyMessage } from "../../shared/EmptyState";
 import { buildWorkReviewParams, commandResultMessage } from "../ado/cliBridge";
 import { HubSyncLine } from "../ado/HubSyncLine";
@@ -113,7 +115,7 @@ export function ReviewArchive({ activeTag }: { activeTag?: string | null }) {
   // a refused move said.
   const [target, setTarget] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<EngagementReviewItem | null>(null);
-  const [deleteMessage, setDeleteMessage] = useState<string | null>(null);
+  const [deleteMessage, setDeleteMessage] = useState<ConfirmNotice | null>(null);
   const [refusal, setRefusal] = useState<string | null>(null);
   // What the last Delete came to, said once on the panel.
   const [said, setSaid] = useState<string | null>(null);
@@ -143,7 +145,7 @@ export function ReviewArchive({ activeTag }: { activeTag?: string | null }) {
   const runMove = async (
     item: EngagementReviewItem,
     move: "archive" | "delete",
-  ): Promise<string | null> => {
+  ): Promise<ConfirmNotice | null> => {
     setTarget(item.link);
     try {
       const result = await runWorkReview({
@@ -151,9 +153,12 @@ export function ReviewArchive({ activeTag }: { activeTag?: string | null }) {
       }).unwrap();
       return result.status === "success"
         ? null
-        : commandResultMessage(result, move === "archive" ? "Archived." : "Deleted.");
+        : noticeFor(
+            result,
+            commandResultMessage(result, move === "archive" ? "Archived." : "Deleted."),
+          );
     } catch {
-      return "Could not reach the agent. Nothing was changed.";
+      return unreachableNotice("Could not reach the agent. Nothing was changed.");
     } finally {
       setTarget(null);
     }
@@ -171,7 +176,7 @@ export function ReviewArchive({ activeTag }: { activeTag?: string | null }) {
             onClick: async () => {
               setRefusal(null);
               setSaid(null);
-              setRefusal(await runMove(item, "archive"));
+              setRefusal((await runMove(item, "archive"))?.text ?? null);
             },
           }),
         );

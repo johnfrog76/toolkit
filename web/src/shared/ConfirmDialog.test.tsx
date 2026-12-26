@@ -62,6 +62,41 @@ describe("ConfirmDialog", () => {
     expect(screen.getByRole("button", { name: "Close" }).textContent).toBe("");
   });
 
+  it("draws a stated refusal plainly, in the dialog's own text colour, announced politely", () => {
+    render(
+      <ConfirmDialog
+        open
+        what={'Archive card "Wallet ticket"?'}
+        confirmLabel="Archive"
+        message={{ text: "The pull request has not merged yet.", refused: true }}
+        onConfirm={() => {}}
+        onCancel={() => {}}
+      />,
+    );
+    expect(screen.queryByRole("alert")).toBeNull();
+    const line = screen.getByRole("status");
+    expect(line.textContent).toBe("The pull request has not merged yet.");
+    expect(line.style.color).not.toContain("Red");
+    expect(line.style.color).toContain("colorNeutralForeground1");
+  });
+
+  it("keeps the error colour and the alert for a failure notice", () => {
+    render(
+      <ConfirmDialog
+        open
+        what="Retire it."
+        confirmLabel="Retire"
+        message={{ text: "Could not reach the agent.", refused: false }}
+        onConfirm={() => {}}
+        onCancel={() => {}}
+      />,
+    );
+    const line = screen.getByRole("alert");
+    expect(line.textContent).toBe("Could not reach the agent.");
+    expect(line.style.color).toContain("Red");
+    expect(screen.getByRole("status").textContent).toBe("");
+  });
+
   it("says nothing extra when there is no refusal", () => {
     render(
       <ConfirmDialog

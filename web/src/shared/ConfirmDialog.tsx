@@ -14,6 +14,7 @@ import {
   tokens,
 } from "@fluentui/react-components";
 import { DialogDismiss } from "./DialogDismiss";
+import type { ConfirmNotice } from "./refusal";
 
 /** The one question every confirm asks. */
 const CONFIRM_TITLE = "Are you sure?";
@@ -40,8 +41,21 @@ export interface ConfirmDialogProps {
   /** The act's button cannot be pressed yet -- or at all, after a refused
    *  preview -- while Cancel still can. Unlike `busy`, nothing spins. */
   confirmDisabled?: boolean;
-  /** A stated refusal, in the verb's own words -- shown under the act. */
-  message?: ReactNode;
+  /** What came of the act when it did not happen, under the act. A string, or a
+   *  notice that says whether the verb stated a refusal (drawn plainly, announced
+   *  politely) or failed (drawn in the error colour, announced as an alert). A
+   *  bare string is a failure. */
+  message?: ReactNode | ConfirmNotice;
+}
+
+function isNotice(message: unknown): message is ConfirmNotice {
+  return (
+    typeof message === "object" &&
+    message !== null &&
+    "refused" in message &&
+    "text" in message &&
+    typeof (message as ConfirmNotice).text === "string"
+  );
 }
 
 /**
@@ -76,6 +90,9 @@ export function ConfirmDialog({
   // The dialog's name is the one question; its description is the act asked
   // about, so a screen reader announces both.
   const whatId = useId();
+  const notice = isNotice(message) ? message : null;
+  const stated = notice !== null && notice.refused;
+  const failure = stated ? null : notice ? notice.text : message;
   return (
     <Dialog
       open={open}
@@ -88,7 +105,19 @@ export function ConfirmDialog({
           <DialogTitle action={<DialogDismiss />}>{CONFIRM_TITLE}</DialogTitle>
           <DialogContent>
             <Body1 id={whatId}>{what}</Body1>
-            {message ? (
+            {/* The polite region is always in the tree, so a refusal put in it is announced. */}
+            <Caption1
+              role="status"
+              style={{
+                display: "block",
+                marginTop: stated ? tokens.spacingVerticalS : 0,
+                color: tokens.colorNeutralForeground1,
+                whiteSpace: "pre-wrap",
+              }}
+            >
+              {stated ? notice.text : null}
+            </Caption1>
+            {failure ? (
               <Caption1
                 role="alert"
                 style={{
@@ -98,7 +127,7 @@ export function ConfirmDialog({
                   whiteSpace: "pre-wrap",
                 }}
               >
-                {message}
+                {failure}
               </Caption1>
             ) : null}
           </DialogContent>
