@@ -478,6 +478,7 @@ $script:ModuleState.Config = @{
     # leaves the default's, and the launchers are what refuse it. The module's help
     # renderer is the reader -- a URL in a help line is read, never typed.
     AgentPort = Read-P20ConfiguredAgentPort -RepoRoot $toolkitRoot -Parsed @($defaultConfig, $localConfig)
+    AgentPortState = Read-P20ConfiguredAgentPortState -RepoRoot $toolkitRoot -Parsed @($defaultConfig, $localConfig)
     # The WIP limit: how many cards in play before Status and the board say so
     # (limits.inPlay, machine-scoped, unset = no line). A line, never a gate.
     InPlayLimit = if ($localConfig.limits -and $localConfig.limits.inPlay -and ([string]$localConfig.limits.inPlay -match '^\s*[1-9][0-9]*\s*$')) { [int]$localConfig.limits.inPlay }
@@ -1232,7 +1233,9 @@ function script:Get-HelpPorts {
         $m = [regex]::Match((Get-Content -LiteralPath $viteConfig -Raw -ErrorAction SilentlyContinue -Encoding UTF8), 'port:\s*(\d+)')
         if ($m.Success) { $devPort = [int]$m.Groups[1].Value }
     }
-    return @{ AgentPort = $agentPort; DevPort = $devPort }
+    $state = @{ Port = $agentPort; Bad = $false; Shown = '' }
+    if ($script:ModuleState.Config -and $script:ModuleState.Config.AgentPortState) { $state = $script:ModuleState.Config.AgentPortState }
+    return @{ AgentPort = $agentPort; DevPort = $devPort; AgentState = $state }
 }
 
 function script:Expand-HelpTokens {
@@ -1240,6 +1243,9 @@ function script:Expand-HelpTokens {
     if (-not $Text) { return $Text }
     $ports = Get-HelpPorts
     $out = Expand-CliPrefix $Text $Prefix
+    # .Replace, not -replace: a value shown as written may hold a `$` or a brace.
+    $w = Get-P20AgentPortHelpWords -State $ports.AgentState -Prefix $Prefix
+    $out = $out.Replace('{agentPortStatus}', $w.Status).Replace('{agentPortUrls}', $w.Urls).Replace('{agentPortUrlNote}', $w.UrlNote)
     return ($out -replace '\{agentPort\}', $ports.AgentPort -replace '\{devPort\}', $ports.DevPort)
 }
 

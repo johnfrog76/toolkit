@@ -1517,11 +1517,16 @@ try {
         "`$added = `$Error.Count - `$before; " +
         "`$errs = (@(`$Error | Select-Object -First `$added) | ForEach-Object { [string]`$_ } | Where-Object { `$_ -match 'Int32|agentPort|convert' }) -join ' | '; " +
         "'IMPORT=[' + `$text + ']'; 'NEWERR=[' + `$errs + ']'; " +
-        "'MODULE=' + ((${hpPrefix}Agent -Help 6>&1 | Out-String) -split '\r?\n' | Where-Object { `$_ -match 'as configured' }); " +
-        "'SCRIPT=' + ((& '$((Join-Path $hpPkg 'Scripts/Start-Agent.ps1') -replace "'", "''")' -Help 6>&1 | Out-String) -split '\r?\n' | Where-Object { `$_ -match 'as configured' })"
-    $hpRows = @(@{ J = $null; Want = 4100 }, @{ J = '0'; Want = 4100 }, @{ J = '4100'; Want = 4100 }, @{ J = '4222'; Want = 4222 }, @{ J = '65535'; Want = 65535 },
-        @{ J = '65536'; Want = 4100 }, @{ J = '-5'; Want = 4100 }, @{ J = '4100.5'; Want = 4100 }, @{ J = '4100.7'; Want = 4100 }, @{ J = 'true'; Want = 4100 },
-        @{ J = '"abc"'; Want = 4100 }, @{ J = '{ "a": 1 }'; Want = 4100 })
+        "function Get-HelpLine(`$text, `$pattern) { (`$text -split '\r?\n' | Where-Object { `$_ -match `$pattern }) -join ' ' }; " +
+        "`$am = ${hpPrefix}Agent -Help 6>&1 | Out-String; `$as = & '$((Join-Path $hpPkg 'Scripts/Start-Agent.ps1') -replace "'", "''")' -Help 6>&1 | Out-String; " +
+        "`$wm = ${hpPrefix}Web -Help 6>&1 | Out-String; `$ws = & '$((Join-Path $hpPkg 'Scripts/Start-Web.ps1') -replace "'", "''")' -Help 6>&1 | Out-String; " +
+        "'MODULE=' + (Get-HelpLine `$am 'Start the agent'); 'SCRIPT=' + (Get-HelpLine `$as 'Start the agent'); " +
+        "'MODULEURLS=' + (Get-HelpLine `$am 'health http'); 'SCRIPTURLS=' + (Get-HelpLine `$as 'health http'); " +
+        "'WEBMODULE=' + (Get-HelpLine `$wm 'health http'); 'WEBSCRIPT=' + (Get-HelpLine `$ws 'health http')"
+    # Bad is what a value that is not a port is shown as, as written in the file; a port or no value is Bad = $null.
+    $hpRows = @(@{ J = $null; Want = 4100 }, @{ J = '0'; Want = 4100 }, @{ J = '4100'; Want = 4100 }, @{ J = '4222'; Want = 4222 }, @{ J = '"4222"'; Want = 4222 }, @{ J = '65535'; Want = 65535 },
+        @{ J = '65536'; Want = 4100; Bad = '65536' }, @{ J = '-5'; Want = 4100; Bad = '-5' }, @{ J = '4100.5'; Want = 4100; Bad = '4100.5' }, @{ J = '4100.7'; Want = 4100; Bad = '4100.7' }, @{ J = 'true'; Want = 4100; Bad = 'True' },
+        @{ J = '"abc"'; Want = 4100; Bad = 'abc' }, @{ J = '{ "a": 1 }'; Want = 4100; Bad = '@{a=1}' })
     foreach ($row in $hpRows) {
         $body = "{ `"promptsRoot`": `"$hpHubPath`", `"quietStart`": true"
         if ($null -ne $row.J) { $body += ", `"web`": { `"agentPort`": $($row.J) }" }
@@ -1529,8 +1534,21 @@ try {
         $out = (Invoke-ConfigChild -Command $hpCommand).Output
         $shown = if ($null -eq $row.J) { 'unset' } else { $row.J }
         Assert-True "web.agentPort $shown : the import prints nothing" ($out -match '(?m)^IMPORT=\[\]\r?$' -and $out -match '(?m)^NEWERR=\[\]\r?$') $out
-        Assert-True "web.agentPort $shown : Agent -Help names port $($row.Want)" ($out -match "(?m)^MODULE=.*\($($row.Want) as configured\)") $out
-        Assert-True "web.agentPort $shown : Start-Agent.ps1 -Help names port $($row.Want), the same as Agent -Help" ($out -match "(?m)^SCRIPT=.*\($($row.Want) as configured\)") $out
+        if ($null -eq $row.Bad) {
+            $sw = "\($($row.Want) as configured\)"
+            Assert-True "web.agentPort $shown : Agent -Help names port $($row.Want)" ($out -match "(?m)^MODULE=.*$sw") $out
+            Assert-True "web.agentPort $shown : Start-Agent.ps1 -Help names port $($row.Want), the same as Agent -Help" ($out -match "(?m)^SCRIPT=.*$sw") $out
+            foreach ($k in @('MODULEURLS', 'SCRIPTURLS')) { Assert-True "web.agentPort $shown : $k keeps the URLs label and port $($row.Want)" ($out -match "(?m)^$k=\s*URLs:  health http://localhost:$($row.Want)/api/health ") $out }
+            foreach ($k in @('WEBMODULE', 'WEBSCRIPT')) { Assert-True "web.agentPort $shown : $k ends at the health URL on port $($row.Want)" ($out -match "(?m)^$k=.* health http://localhost:$($row.Want)/api/health\s*$") $out }
+        }
+        else {
+            $q = [regex]::Escape($row.Bad)
+            $want = "Start the agent on web.agentPort -- '$q' is not a port, so ${hpPrefix}Agent will not start until one is set\s*$"
+            Assert-True "web.agentPort $shown : Agent -Help says '$($row.Bad)' is not a port" ($out -match "(?m)^MODULE=.*$want") $out
+            Assert-True "web.agentPort $shown : Start-Agent.ps1 -Help says the same" ($out -match "(?m)^SCRIPT=.*$want") $out
+            foreach ($k in @('MODULEURLS', 'SCRIPTURLS')) { Assert-True "web.agentPort $shown : $k is labelled default port" ($out -match "(?m)^$k=\s*URLs \(default port\):  health http://localhost:4100/api/health ") $out }
+            foreach ($k in @('WEBMODULE', 'WEBSCRIPT')) { Assert-True "web.agentPort $shown : $k labels the health URL" ($out -match "(?m)^$k=.* health http://localhost:4100/api/health \(default port; '$q' is not a port\)\s*$") $out }
+        }
     }
 }
 catch { Assert-True 'the import and help port rows ran to the end' $false $_.Exception.Message }

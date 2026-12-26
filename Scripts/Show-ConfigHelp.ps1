@@ -25,7 +25,7 @@
     PowerShell 5.1 compatible (ASCII dashes only).
 #>
 
-if (-not (Test-Path Function:\Read-P20ConfiguredAgentPort)) { . (Join-Path $PSScriptRoot 'Get-AgentPort.ps1') }
+if (-not (Test-Path Function:\Get-P20AgentPortHelpWords)) { . (Join-Path $PSScriptRoot 'Get-AgentPort.ps1') }
 if (-not (Get-Command Write-P20ConfigParseWarning -ErrorAction SilentlyContinue)) { . (Join-Path $PSScriptRoot 'Write-ConfigParseWarning.ps1') }
 
 function Get-P20HelpPorts {
@@ -37,7 +37,8 @@ function Get-P20HelpPorts {
     #>
     param([Parameter(Mandatory = $true)][string]$RepoRoot)
 
-    $agentPort = Read-P20ConfiguredAgentPort -RepoRoot $RepoRoot
+    $agentState = Read-P20ConfiguredAgentPortState -RepoRoot $RepoRoot
+    $agentPort = $agentState.Port
 
     $devPort = 5174
     $viteConfig = Join-Path $RepoRoot 'web/vite.config.ts'
@@ -46,7 +47,7 @@ function Get-P20HelpPorts {
         if ($m.Success) { $devPort = [int]$m.Groups[1].Value }
     }
 
-    return @{ AgentPort = $agentPort; DevPort = $devPort }
+    return @{ AgentPort = $agentPort; DevPort = $devPort; AgentState = $agentState }
 }
 
 function Expand-P20HelpTokens {
@@ -54,6 +55,9 @@ function Expand-P20HelpTokens {
     if (-not $Text) { return $Text }
     $out = $Text -replace '\{cliPrefix\}', $Prefix -replace '\{p\}', $Prefix
     if ($Ports) {
+        # .Replace, not -replace: a value shown as written may hold a `$` or a brace.
+        $w = Get-P20AgentPortHelpWords -State $Ports.AgentState -Prefix $Prefix
+        $out = $out.Replace('{agentPortStatus}', $w.Status).Replace('{agentPortUrls}', $w.Urls).Replace('{agentPortUrlNote}', $w.UrlNote)
         $out = $out -replace '\{agentPort\}', $Ports.AgentPort -replace '\{devPort\}', $Ports.DevPort
     }
     return $out
