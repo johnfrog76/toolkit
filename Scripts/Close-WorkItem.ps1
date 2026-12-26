@@ -186,6 +186,8 @@ if ((Resolve-P20Tracker -OrgUrl $org) -eq 'github') {
     if ($issueState -eq 'CLOSED') {
         Write-Host "[!] Issue is already closed. Skipping state change." -ForegroundColor Yellow
         $commentRead = Invoke-P20TrackerRead 'gh' @('issue', 'comment', "$Id", '--repo', $repoFull, '--body', $Comment)
+        # A comment that failed is told below as a notice; its code is not this command's.
+        $global:LASTEXITCODE = 0
         if ($commentRead.Code -eq 0) { Write-Host "[+] Posted comment" -ForegroundColor Green }
         else {
             # A notice, exit 0: the state asked for is already true.

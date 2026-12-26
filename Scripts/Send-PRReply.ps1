@@ -240,6 +240,8 @@ $findCard = {
         elseif ($hits.Count -eq 0) {
             . (Join-Path $PSScriptRoot 'Resolve-CardForBranch.ps1')
             $branch = "$((Invoke-P20TrackerRead 'git' @('rev-parse', '--abbrev-ref', 'HEAD')).Out)".Trim()
+            # Outside a repository there is no branch, which is a handled case; git's code is not this command's.
+            $global:LASTEXITCODE = 0
             if ($branch) { $found = Resolve-P20CardForBranch -Branch $branch -CurrentDir $currentDir }
         }
     }
@@ -394,6 +396,8 @@ if ($trackerKind -eq 'github') {
                 $gqlArgs = @('api', 'graphql', '-f', "query=$findQuery", '-f', "owner=$ghOwner", '-f', "name=$ghName", '-F', "number=$PullRequestId")
                 if ($cursor) { $gqlArgs += @('-f', "cursor=$cursor") }
                 $gql = Invoke-P20TrackerRead 'gh' $gqlArgs
+                # A lookup that failed is said below as a warning, the reply is posted; its code is not this command's.
+                $global:LASTEXITCODE = 0
                 if ($gql.Code -ne 0) { $failed = (@($gql.Lines) -join ' ').Trim(); break }
                 $threads = ((@($gql.Out) -join "`n") | ConvertFrom-Json).data.repository.pullRequest.reviewThreads
                 $node = Find-P20GitHubReviewThreadNode -Nodes $threads.nodes -RootId $kind.Root
@@ -414,6 +418,8 @@ if ($trackerKind -eq 'github') {
             else {
                 $mutation = 'mutation($threadId: ID!) { ' + $statusPlan.Action + '(input: {threadId: $threadId}) { thread { isResolved } } }'
                 $set = Invoke-P20TrackerRead 'gh' @('api', 'graphql', '-f', "query=$mutation", '-f', "threadId=$($node.id)")
+                # A status that could not be set is said as a warning, the reply is posted; its code is not this command's.
+                $global:LASTEXITCODE = 0
                 if ($set.Code -ne 0) {
                     Write-Host "Warning: Reply posted, but failed to set thread $($kind.Root) to $($statusPlan.Word): $((@($set.Lines) -join ' ').Trim())" -ForegroundColor Yellow
                 }

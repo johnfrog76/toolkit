@@ -55,7 +55,8 @@ function global:New-P20WorkReview {
     $pkgRoot = (Get-P20ModuleState).PackageRoot
     # Through the guard: it prints nothing on success and nothing on a stated
     # refusal, so the JSON this writes to stdout for the agent to parse is never
-    # followed by a second line. A script's own {"error": ...} is not a refusal.
+    # followed by a second line. Every refusal the script states is exit 2, with
+    # no JSON on stdout.
     Invoke-ToolkitScript -Path "$($pkgRoot)/Scripts/Generate-Review.ps1" -Parameters $PSBoundParameters `
         -Name $inv.Name -Prefix $inv.Prefix
 }
