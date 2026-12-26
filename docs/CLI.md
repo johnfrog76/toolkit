@@ -1339,17 +1339,22 @@ leaving `$LASTEXITCODE` blank after a wrapper refusal and printing a second `Err
 script's own. `tkTestToolkit -Environment` drives a refusing verb in both call shapes.
 
 **A script that tolerates a failed `git`, `gh` or `az` call resets the code straight after it, and the wrapper backs that up.**
-The wrapper reads `$?` on the statement right after it runs the script, before it reads the code: `$?` is false only when
-the script ran `exit <n>` with a non-zero `n` (inside a function and under `[CmdletBinding()]` too), so a clean `$?` with a
-non-zero `$LASTEXITCODE` is a leftover from a tolerated native call and is treated as success, logged as `WARN`. The reset
-below stays the rule for a script, because the leftover rule only keeps a missed one from reporting a false failure. The wrapper reads
-`$LASTEXITCODE` when the script ends, and a native call (directly, or through `Invoke-P20TrackerRead`, which leaves the
-tool's code behind) that failed and was carried on from -- a warning, a notice, an `unknown` -- leaves that code for the
-wrapper to read as a silent failure: `Error: exit code 1` printed after the work succeeded, and through the agent
-`status: error`. So the script sets `$global:LASTEXITCODE = 0` right after the call, with a line saying why. A call whose
-failure the script refuses on does not: that path ends in `exit 2`. The repository-visibility read
+The wrapper reads `$?` on the statement right after it runs the script, before it reads the code. `$?` is false when the
+script ran `exit <n>` with a non-zero `n` itself (inside a function and under `[CmdletBinding()]` too), so a clean `$?`
+with a non-zero `$LASTEXITCODE` is a leftover from a tolerated native call: it is treated as success, the code is reset
+and a `WARN` line names the script and the code (`tkLog -Type WARN`). Before this, such a leftover was read as a silent
+failure, `Error: exit code 1` printed after the work succeeded and, through the agent, `status: error`.
+
+The per-script reset stays the rule all the same: a script that tolerates a native failure sets
+`$global:LASTEXITCODE = 0` right after the call, with a line saying why, which keeps the log free of `WARN` lines. A call
+whose failure the script refuses on does not: that path ends in `exit 2`. The repository-visibility read
 (`Get-P20RepoVisibility`, behind the one line a write to a public repository prints) does it for its callers, because a
 failed read is an answer there -- `unknown` -- and no caller reads the tool's code after it.
+
+**One limit: a script that runs another script and means its code passes it on.** `$?` stays true when the code came
+from a child script run with `& child.ps1`, or from a dot-sourced file whose top level ran `exit`, because it is the
+outer script that finished cleanly. A script that delegates this way and means the child's verdict ends with
+`exit $LASTEXITCODE`, or checks the code; otherwise the guard reads the code as a leftover and reports success.
 
 **A number a person types is checked by the wrapper, with one stated refusal.** A `[int]` or `[long]`
 parameter handed `abc` fails at parameter binding, which a function cannot catch: the shell would get one raw

@@ -390,7 +390,20 @@ Assert-True "the refusal code is none of bridge.ps1's own" (@(0, 1, 2, 127) -not
 # reads $? first: the run is a success, the code is reset, and a WARN line names the script
 # and the code. Every row goes through the real guard.
 
-Write-Host "── A leftover native exit code is a success, logged ───" -ForegroundColor Cyan
+function Invoke-GuardHost {
+    param([string]$ProbePath, [hashtable]$Environment = @{}, [string]$GuardFile = '')
+    $load = if ($GuardFile) { ". `$g; " } else { '' }
+    $snippet = @"
+Import-Module '$modPath' -DisableNameChecking -Force *> `$null
+`$m = Get-Module | Where-Object { `$_.Path -eq '$modPath' } | Select-Object -First 1
+& `$m { param(`$g, `$p) $load Invoke-ToolkitScript -Path `$p -Name 'zzProbe' -Prefix 'zz' } '$GuardFile' '$ProbePath'
+Write-Host "LASTEXITCODE=`$LASTEXITCODE"
+exit `$LASTEXITCODE
+"@
+    return Invoke-HostChild $snippet -Environment $Environment
+}
+
+Write-Host "-- A leftover native exit code is a success, logged --" -ForegroundColor Cyan
 
 $script:staleProbe = Join-Path $script:probeDir 'leftover.ps1'
 Set-Content -Path $script:staleProbe -Encoding UTF8 -Value @'
@@ -411,7 +424,7 @@ function Reset-ScratchUsageLog {
 $logEnv = @{ P20_USAGE_LOG_DIR = $script:usageLogDir }
 
 Reset-ScratchUsageLog
-$leftover = Invoke-Guard $script:staleProbe -Environment $logEnv
+$leftover = Invoke-GuardHost $script:staleProbe -Environment $logEnv
 Assert-True "a leftover code then success exits 0 (got $($leftover.ExitCode))" ($leftover.ExitCode -eq 0)
 Assert-True "a leftover code prints no Error: block" ($leftover.Output -notmatch 'Error:|exit code')
 Assert-True "a leftover code leaves `$LASTEXITCODE = 0" ($leftover.Output -match 'LASTEXITCODE=0')
@@ -420,11 +433,11 @@ Assert-True "a leftover code is logged as a WARN line naming the script and the 
 Assert-True "a leftover code still writes the CMD line" ($leftoverLog -match '(?m)\tCMD\t[^\t]*\tzzProbe\t')
 
 Reset-ScratchUsageLog
-$stated2 = Invoke-Guard $script:statedProbe -Environment $logEnv
+$stated2 = Invoke-GuardHost $script:statedProbe -Environment $logEnv
 Assert-True "exit 2 is still a stated refusal (got $($stated2.ExitCode))" ($stated2.ExitCode -eq 2 -and $stated2.Output -match 'Error: the card is not in current/\.' -and $stated2.Output -notmatch 'exit code')
 Assert-True "a stated refusal writes no leftover WARN line" ((Get-ScratchUsageLog) -notmatch '\tWARN\t')
 
-$exit5 = Invoke-Guard $script:exit5Probe -Environment $logEnv
+$exit5 = Invoke-GuardHost $script:exit5Probe -Environment $logEnv
 Assert-True "exit 5 is still a failure that said nothing" ($exit5.Output -match 'Error: exit code 5' -and $exit5.ExitCode -eq 5)
 Assert-True "exit 5 writes no leftover WARN line" ((Get-ScratchUsageLog) -notmatch '\tWARN\t')
 
@@ -434,20 +447,33 @@ $guardMutant = $guardSource.Replace('$ranClean = $?', '$ranClean = $false')
 Assert-True "the mutant differs from the guard" ($guardMutant -ne $guardSource)
 $mutantPath = Join-Path $script:probeDir 'mutant-guard.ps1'
 [System.IO.File]::WriteAllText($mutantPath, $guardMutant)
-$mutantSnippet = @"
-`$m = Get-Module | Where-Object { `$_.Path -eq '$modPath' } | Select-Object -First 1
-& `$m { param(`$g, `$p) . `$g; Invoke-ToolkitScript -Path `$p -Name 'zzProbe' -Prefix 'zz' } '$mutantPath' '$($script:staleProbe)'
-Write-Host "LASTEXITCODE=`$LASTEXITCODE"
-exit `$LASTEXITCODE
-"@
-$mutated = Invoke-ChildRun $mutantSnippet -Environment $logEnv
+$mutated = Invoke-GuardHost $script:staleProbe -Environment $logEnv -GuardFile $mutantPath
 Assert-True "without the `$? read a leftover code is reported as a failure" ($mutated.ExitCode -ne 0 -and $mutated.Output -match 'Error: exit code')
+
+# Delegation: a script that runs a child script ending in exit 2 and does not pass the code on
+# finishes cleanly, so the guard reads the code as a leftover. Passing it on keeps the refusal.
+$script:childRefuse = Join-Path $script:probeDir 'child-refuse.ps1'
+Set-Content -Path $script:childRefuse -Encoding UTF8 -Value 'exit 2'
+$script:outerDrops = Join-Path $script:probeDir 'outer-drops.ps1'
+Set-Content -Path $script:outerDrops -Encoding UTF8 -Value "& '$($script:childRefuse -replace "'", "''")'"
+$script:outerPasses = Join-Path $script:probeDir 'outer-passes.ps1'
+Set-Content -Path $script:outerPasses -Encoding UTF8 -Value ("& '$($script:childRefuse -replace "'", "''")'" + "`nexit `$LASTEXITCODE")
+Reset-ScratchUsageLog
+$dropped = Invoke-GuardHost $script:outerDrops -Environment $logEnv
+Assert-True "a child's exit 2 that the outer script does not pass on reads as success (got $($dropped.ExitCode))" ($dropped.ExitCode -eq 0 -and $dropped.Output -notmatch 'Error:')
+Assert-True "...with a WARN line naming the script" ((Get-ScratchUsageLog) -match '(?m)\tWARN\t[^\t]*\tzzProbe\touter-drops\.ps1 ended with a leftover exit code 2')
+Reset-ScratchUsageLog
+$passed2 = Invoke-GuardHost $script:outerPasses -Environment $logEnv
+Assert-True "a child's exit 2 passed on with exit `$LASTEXITCODE is still a stated refusal (got $($passed2.ExitCode))" ($passed2.ExitCode -eq 2)
+Assert-True "...and writes no leftover WARN line" ((Get-ScratchUsageLog) -notmatch '\tWARN\t')
 
 # The bridge: a success reached through the leftover rule is not re-raised.
 # The parameter names are bare tokens, as bridge.py passes them: a quoted '-Path' is a positional string.
+Reset-ScratchUsageLog
 $bLeftRun = Invoke-HostChild "& '$($bridgePs1 -replace "'", "''")' Invoke-ToolkitScript -Path '$($script:staleProbe -replace "'", "''")' -Name zzProbe -Prefix zz; exit `$LASTEXITCODE" -Environment $logEnv
 Assert-True "bridge.ps1 exits 0 for a success reached through the leftover rule (got $($bLeftRun.ExitCode))" ($bLeftRun.ExitCode -eq 0)
 Assert-True "and it raises no Error: block" ($bLeftRun.Output -notmatch 'Error:|exit code')
+Assert-True "and the guard ran the probe: its WARN line is in the scratch log" ((Get-ScratchUsageLog) -match '(?m)\tWARN\t[^\t]*\tzzProbe\tleftover\.ps1 ended with a leftover exit code')
 
 Write-Host ""
 

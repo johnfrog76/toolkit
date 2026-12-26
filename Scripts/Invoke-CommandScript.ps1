@@ -51,6 +51,9 @@ function New-P20RefusalRecord {
 # command, tolerated its failure and simply ended leaves that command's code in
 # $LASTEXITCODE while $? stays true; the guard reads $? first, treats that as
 # success, resets the code and logs a WARN line naming the script and the code.
+# A script that runs another script (or dot-sources one that ran `exit`) and means
+# that child's code must end with `exit $LASTEXITCODE` or check it: the outer
+# script finished cleanly, so `$?` is true and the code reads as a leftover.
 #
 # A non-interactive caller cannot read $LASTEXITCODE across a process boundary:
 # agent/ado/bridge.ps1 exits on whether the FUNCTION threw, deliberately, so a
