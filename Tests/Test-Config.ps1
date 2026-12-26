@@ -1593,6 +1593,7 @@ try {
     $hpPrefix = ((Invoke-LockRetry 'read of a scratch file' { Get-Content (Join-Path $hpPkg 'config.default.json') -Raw -Encoding UTF8 }) | ConvertFrom-Json).commandPrefix
     # The import's own error record is not on Import-Module's streams, so it is read from $Error: every record the import added
     # that names the value or the cast, beside whatever the import wrote to any stream.
+    # The help is captured at a wide width: Windows PowerShell 5.1 wraps Out-String at the console width, which cuts a long help line in two.
     $hpCommand = "`$env:PSModulePath = '$($hpPkg -replace "'", "''")'; `$env:PROMPTS_ROOT = '$hpHubPath'; " +
         "`$before = `$Error.Count; " +
         "`$text = (Import-Module '$((Join-Path $hpPkg 'utilities.psm1') -replace "'", "''")' -Force -DisableNameChecking *>&1 | Out-String).Trim(); " +
@@ -1600,8 +1601,8 @@ try {
         "`$errs = (@(`$Error | Select-Object -First `$added) | ForEach-Object { [string]`$_ } | Where-Object { `$_ -match 'Int32|agentPort|convert' }) -join ' | '; " +
         "'IMPORT=[' + `$text + ']'; 'NEWERR=[' + `$errs + ']'; " +
         "function Get-HelpLine(`$text, `$pattern) { (`$text -split '\r?\n' | Where-Object { `$_ -match `$pattern }) -join ' ' }; " +
-        "`$am = ${hpPrefix}Agent -Help 6>&1 | Out-String; `$as = & '$((Join-Path $hpPkg 'Scripts/Start-Agent.ps1') -replace "'", "''")' -Help 6>&1 | Out-String; " +
-        "`$wm = ${hpPrefix}Web -Help 6>&1 | Out-String; `$ws = & '$((Join-Path $hpPkg 'Scripts/Start-Web.ps1') -replace "'", "''")' -Help 6>&1 | Out-String; " +
+        "`$am = ${hpPrefix}Agent -Help 6>&1 | Out-String -Width 4096; `$as = & '$((Join-Path $hpPkg 'Scripts/Start-Agent.ps1') -replace "'", "''")' -Help 6>&1 | Out-String -Width 4096; " +
+        "`$wm = ${hpPrefix}Web -Help 6>&1 | Out-String -Width 4096; `$ws = & '$((Join-Path $hpPkg 'Scripts/Start-Web.ps1') -replace "'", "''")' -Help 6>&1 | Out-String -Width 4096; " +
         "'MODULE=' + (Get-HelpLine `$am 'Start the agent'); 'SCRIPT=' + (Get-HelpLine `$as 'Start the agent'); " +
         "'MODULEURLS=' + (Get-HelpLine `$am 'health http'); 'SCRIPTURLS=' + (Get-HelpLine `$as 'health http'); " +
         "'WEBMODULE=' + (Get-HelpLine `$wm 'health http'); 'WEBSCRIPT=' + (Get-HelpLine `$ws 'health http')"
