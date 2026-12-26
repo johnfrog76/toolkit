@@ -1316,6 +1316,7 @@ that across the boundary between a script and the wrapper that ran it:
 | `0` | it worked | nothing; one `CMD` line in the log |
 | `2` | a **stated refusal** -- the script has already printed its own `Error:`/`Hint:` block | **nothing.** The log records the stated reason, not "exit code 2", and `$LASTEXITCODE` stays `2` so a script that checks it sees the failure |
 | any other non-zero | a failure that said nothing | the generic `Error: exit code <n>` block and the hint that points at `tkLog -Errors` |
+| none -- the script ended **without an `exit`**, with a non-zero `$LASTEXITCODE` left by a native call it tolerated | a success, not a failure: only an `exit` with a non-zero code is a verdict | nothing printed. The wrapper resets `$LASTEXITCODE` to `0`, writes a `WARN` line to the log naming the script and the leftover code (`tkLog -Type WARN`), then the one `CMD` line |
 | none -- the script **threw** | a terminating error the script did not catch | one `Error:` block with the error's own message and the same hint, and `$LASTEXITCODE = 2`: the wrapper has stated it now. Left at `0`, it once let `tkNewSpace` print an error and report success |
 
 Through the agent (`TOOLKIT_QUIET_STARTUP`), every row but the first is `status: error` with the
@@ -1337,7 +1338,11 @@ the guard and a wrapper's own refusal read the code `2` from one function, `Get-
 leaving `$LASTEXITCODE` blank after a wrapper refusal and printing a second `Error: exit code 2` block after a
 script's own. `tkTestToolkit -Environment` drives a refusing verb in both call shapes.
 
-**A script that tolerates a failed `git`, `gh` or `az` call resets the code straight after it.** The wrapper reads
+**A script that tolerates a failed `git`, `gh` or `az` call resets the code straight after it, and the wrapper backs that up.**
+The wrapper reads `$?` on the statement right after it runs the script, before it reads the code: `$?` is false only when
+the script ran `exit <n>` with a non-zero `n` (inside a function and under `[CmdletBinding()]` too), so a clean `$?` with a
+non-zero `$LASTEXITCODE` is a leftover from a tolerated native call and is treated as success, logged as `WARN`. The reset
+below stays the rule for a script, because the leftover rule only keeps a missed one from reporting a false failure. The wrapper reads
 `$LASTEXITCODE` when the script ends, and a native call (directly, or through `Invoke-P20TrackerRead`, which leaves the
 tool's code behind) that failed and was carried on from -- a warning, a notice, an `unknown` -- leaves that code for the
 wrapper to read as a silent failure: `Error: exit code 1` printed after the work succeeded, and through the agent

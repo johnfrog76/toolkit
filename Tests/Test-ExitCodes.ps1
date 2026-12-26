@@ -384,6 +384,73 @@ $bNone = Invoke-BridgeChild @()
 Assert-True "bridge.ps1 exits 2 for no function name (got $($bNone.Code))" ($bNone.Code -eq 2) $bNone.Out
 Assert-True "the refusal code is none of bridge.ps1's own" (@(0, 1, 2, 127) -notcontains $refusalCode)
 
+# -- A leftover native exit code is not a failure ------------------------------
+# A script that tolerates a failing native command and ends without an `exit` leaves that
+# command's code behind. Only an `exit` with a non-zero code makes $? false, so the guard
+# reads $? first: the run is a success, the code is reset, and a WARN line names the script
+# and the code. Every row goes through the real guard.
+
+Write-Host "── A leftover native exit code is a success, logged ───" -ForegroundColor Cyan
+
+$script:staleProbe = Join-Path $script:probeDir 'leftover.ps1'
+Set-Content -Path $script:staleProbe -Encoding UTF8 -Value @'
+& git -C (Join-Path ([System.IO.Path]::GetTempPath()) 'zz-no-such-folder-zz') status *> $null
+'@
+$script:exit5Probe = Join-Path $script:probeDir 'exit5.ps1'
+Set-Content -Path $script:exit5Probe -Encoding UTF8 -Value 'exit 5'
+$script:usageLogDir = Join-Path $script:probeDir 'usage-log'
+New-Item -ItemType Directory -Path $script:usageLogDir -Force | Out-Null
+function Get-ScratchUsageLog {
+    return ((@(Get-ChildItem -LiteralPath $script:usageLogDir -Filter 'usage.*.log' -ErrorAction SilentlyContinue) |
+        ForEach-Object { [System.IO.File]::ReadAllText($_.FullName) }) -join "`n")
+}
+function Reset-ScratchUsageLog {
+    @(Get-ChildItem -LiteralPath $script:usageLogDir -Filter 'usage.*.log' -ErrorAction SilentlyContinue) |
+        ForEach-Object { [System.IO.File]::Delete($_.FullName) }
+}
+$logEnv = @{ P20_USAGE_LOG_DIR = $script:usageLogDir }
+
+Reset-ScratchUsageLog
+$leftover = Invoke-Guard $script:staleProbe -Environment $logEnv
+Assert-True "a leftover code then success exits 0 (got $($leftover.ExitCode))" ($leftover.ExitCode -eq 0)
+Assert-True "a leftover code prints no Error: block" ($leftover.Output -notmatch 'Error:|exit code')
+Assert-True "a leftover code leaves `$LASTEXITCODE = 0" ($leftover.Output -match 'LASTEXITCODE=0')
+$leftoverLog = Get-ScratchUsageLog
+Assert-True "a leftover code is logged as a WARN line naming the script and the code" ($leftoverLog -match '(?m)\tWARN\t[^\t]*\tzzProbe\tleftover\.ps1 ended with a leftover exit code [1-9]\d*')
+Assert-True "a leftover code still writes the CMD line" ($leftoverLog -match '(?m)\tCMD\t[^\t]*\tzzProbe\t')
+
+Reset-ScratchUsageLog
+$stated2 = Invoke-Guard $script:statedProbe -Environment $logEnv
+Assert-True "exit 2 is still a stated refusal (got $($stated2.ExitCode))" ($stated2.ExitCode -eq 2 -and $stated2.Output -match 'Error: the card is not in current/\.' -and $stated2.Output -notmatch 'exit code')
+Assert-True "a stated refusal writes no leftover WARN line" ((Get-ScratchUsageLog) -notmatch '\tWARN\t')
+
+$exit5 = Invoke-Guard $script:exit5Probe -Environment $logEnv
+Assert-True "exit 5 is still a failure that said nothing" ($exit5.Output -match 'Error: exit code 5' -and $exit5.ExitCode -eq 5)
+Assert-True "exit 5 writes no leftover WARN line" ((Get-ScratchUsageLog) -notmatch '\tWARN\t')
+
+# Mutation: the guard with its $? read removed, driven the same way, must fail the first row.
+$guardSource = [System.IO.File]::ReadAllText((Join-Path (Join-Path $pkgRoot 'Scripts') 'Invoke-CommandScript.ps1'))
+$guardMutant = $guardSource.Replace('$ranClean = $?', '$ranClean = $false')
+Assert-True "the mutant differs from the guard" ($guardMutant -ne $guardSource)
+$mutantPath = Join-Path $script:probeDir 'mutant-guard.ps1'
+[System.IO.File]::WriteAllText($mutantPath, $guardMutant)
+$mutantSnippet = @"
+`$m = Get-Module | Where-Object { `$_.Path -eq '$modPath' } | Select-Object -First 1
+& `$m { param(`$g, `$p) . `$g; Invoke-ToolkitScript -Path `$p -Name 'zzProbe' -Prefix 'zz' } '$mutantPath' '$($script:staleProbe)'
+Write-Host "LASTEXITCODE=`$LASTEXITCODE"
+exit `$LASTEXITCODE
+"@
+$mutated = Invoke-ChildRun $mutantSnippet -Environment $logEnv
+Assert-True "without the `$? read a leftover code is reported as a failure" ($mutated.ExitCode -ne 0 -and $mutated.Output -match 'Error: exit code')
+
+# The bridge: a success reached through the leftover rule is not re-raised.
+# The parameter names are bare tokens, as bridge.py passes them: a quoted '-Path' is a positional string.
+$bLeftRun = Invoke-HostChild "& '$($bridgePs1 -replace "'", "''")' Invoke-ToolkitScript -Path '$($script:staleProbe -replace "'", "''")' -Name zzProbe -Prefix zz; exit `$LASTEXITCODE" -Environment $logEnv
+Assert-True "bridge.ps1 exits 0 for a success reached through the leftover rule (got $($bLeftRun.ExitCode))" ($bLeftRun.ExitCode -eq 0)
+Assert-True "and it raises no Error: block" ($bLeftRun.Output -notmatch 'Error:|exit code')
+
+Write-Host ""
+
 
 # ── The Tier-1 gate is a stated refusal, and -Help is never behind it ────────
 # Every ADO verb asks Test-AdoAvailable first. It used to print a page of one

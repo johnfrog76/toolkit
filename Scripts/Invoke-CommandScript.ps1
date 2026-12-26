@@ -47,6 +47,11 @@ function New-P20RefusalRecord {
 #   n   a failure that said nothing -- the generic block, with the hint that
 #       points at the log.
 #
+# Only an `exit` with a non-zero code is a verdict. A script that ran a native
+# command, tolerated its failure and simply ended leaves that command's code in
+# $LASTEXITCODE while $? stays true; the guard reads $? first, treats that as
+# success, resets the code and logs a WARN line naming the script and the code.
+#
 # A non-interactive caller cannot read $LASTEXITCODE across a process boundary:
 # agent/ado/bridge.ps1 exits on whether the FUNCTION threw, deliberately, so a
 # verb that catches its own failure and returns cleanly reports `success` to the
@@ -79,8 +84,18 @@ function Invoke-ToolkitScript {
         $global:P20StatedError = $null
 
         & $Path @Parameters @Arguments
+        # Read at once: nothing may sit between the call and this line.
+        $ranClean = $?
 
         $code = $LASTEXITCODE
+        if ($ranClean -and $code) {
+            # The script ended without an `exit`, so what it left in $LASTEXITCODE is the
+            # last native command it ran and tolerated, not its own verdict: only an `exit`
+            # with a non-zero code makes $? false. The run succeeded.
+            Write-ToolkitLog -Type WARN -Source $Name -Detail "$([System.IO.Path]::GetFileName($Path)) ended with a leftover exit code $code from a native command; treated as success."
+            $code = 0
+            $global:LASTEXITCODE = 0
+        }
         if ($code -eq (Get-P20StatedRefusalExitCode)) {
             $refusal = [string]$global:P20StatedError
             if (-not $refusal) { $refusal = "$Name refused the request." }
