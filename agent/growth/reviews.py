@@ -20,6 +20,7 @@ breaking. That is a dependency, not a fork.
 """
 
 import asyncio
+import datetime
 import json
 import re
 
@@ -168,6 +169,11 @@ async def generate_review(req: ReviewGenerateRequest):
         r"[0-9]{4}-[0-9]{2}-[0-9]{2}", req.end_date
     ):
         raise HTTPException(status_code=400, detail="Dates must be YYYY-MM-DD")
+    for flag, value in (("-StartDate", req.start_date), ("-EndDate", req.end_date)):
+        try:
+            datetime.date.fromisoformat(value)
+        except ValueError:
+            raise HTTPException(status_code=400, detail=f"{flag} {value} is not a date on the calendar.") from None
     if not req.slugs:
         raise HTTPException(status_code=400, detail="slugs must be a non-empty list")
 

@@ -85,6 +85,16 @@ if ($StartDate -notmatch $datePattern -or $EndDate -notmatch $datePattern) {
         -Hint "For example: $(Get-CliPrefix)NewWorkReview -StartDate 2026-01-01 -EndDate 2026-04-18"
     exit 2
 }
+$parsedDates = @{}
+foreach ($pair in @(@('-StartDate', $StartDate), @('-EndDate', $EndDate))) {
+    $parsed = [datetime]::MinValue
+    if (-not [datetime]::TryParseExact($pair[1], 'yyyy-MM-dd', [System.Globalization.CultureInfo]::InvariantCulture, [System.Globalization.DateTimeStyles]::None, [ref]$parsed)) {
+        Write-CliError -Message "$($pair[0]) $($pair[1]) is not a date on the calendar." `
+            -Hint "For example: $(Get-CliPrefix)NewWorkReview -StartDate 2026-01-01 -EndDate 2026-04-18"
+        exit 2
+    }
+    $parsedDates[$pair[0]] = $parsed
+}
 if ($StartDate -gt $EndDate) {
     Write-CliError -Message 'StartDate must be before or equal to EndDate' `
         -Hint 'Swap the two dates, or give an end date on or after the start.'
@@ -264,8 +274,10 @@ try {
 
     # IMPORTANT: git interprets bare dates using the current wall-clock time,
     # NOT midnight. Use explicit T00:00:00 / T23:59:59 for deterministic results.
-    $afterDate = ([datetime]::Parse($StartDate)).AddDays(-1).ToString("yyyy-MM-dd") + "T23:59:59"
-    $beforeDate = ([datetime]::Parse($EndDate)).AddDays(1).ToString("yyyy-MM-dd") + "T00:00:00"
+    # Written in the invariant culture: a culture whose own calendar is not
+    # Gregorian (th-TH, fa-IR) would otherwise write a year git does not mean.
+    $afterDate = $parsedDates['-StartDate'].AddDays(-1).ToString("yyyy-MM-dd", [System.Globalization.CultureInfo]::InvariantCulture) + "T23:59:59"
+    $beforeDate = $parsedDates['-EndDate'].AddDays(1).ToString("yyyy-MM-dd", [System.Globalization.CultureInfo]::InvariantCulture) + "T00:00:00"
 
     $allPaths = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
     # Each card or folder not read because it is a link leading out of the
@@ -509,10 +521,20 @@ try {
 
     # -- Build review markdown -----------------------------------------------
 
-    $startDisplay = ([datetime]::Parse($StartDate)).ToString("MMMM d, yyyy")
-    $endDisplay = ([datetime]::Parse($EndDate)).ToString("MMMM d, yyyy")
-    $startShort = ([datetime]::Parse($StartDate)).ToString("MMMM d")
-    $endShort = ([datetime]::Parse($EndDate)).ToString("MMMM d, yyyy")
+    # The machine's own month names, on the Gregorian calendar the dates were
+    # given in: a culture whose default calendar is another one keeps its words
+    # and writes the year as typed.
+    $displayCulture = [System.Globalization.CultureInfo]::CurrentCulture
+    if ($displayCulture.Calendar -isnot [System.Globalization.GregorianCalendar]) {
+        $displayCulture = $displayCulture.Clone()
+        $gregorian = @($displayCulture.OptionalCalendars | Where-Object { $_ -is [System.Globalization.GregorianCalendar] }) | Select-Object -First 1
+        if ($gregorian) { $displayCulture.DateTimeFormat.Calendar = $gregorian }
+        else { $displayCulture = [System.Globalization.CultureInfo]::InvariantCulture }
+    }
+    $startDisplay = $parsedDates['-StartDate'].ToString("MMMM d, yyyy", $displayCulture)
+    $endDisplay = $parsedDates['-EndDate'].ToString("MMMM d, yyyy", $displayCulture)
+    $startShort = $parsedDates['-StartDate'].ToString("MMMM d", $displayCulture)
+    $endShort = $parsedDates['-EndDate'].ToString("MMMM d, yyyy", $displayCulture)
 
     # Emoji by code point, never as a literal: a PS 5.1 shell on a Windows-1252
     # code page mangles a pasted emoji inside a double-quoted string.

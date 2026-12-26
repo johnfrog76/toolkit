@@ -321,6 +321,18 @@ class ReviewsTests(_RoutesCase):
         self.assertEqual(r.status_code, 400)
         self.assertIn("slugs", r.json()["detail"])
 
+    def test_generate_refuses_a_date_not_on_the_calendar(self):
+        for start, end, flag, bad in (
+            ("2026-02-30", "2026-03-31", "-StartDate", "2026-02-30"),
+            ("2026-02-01", "2026-04-31", "-EndDate", "2026-04-31"),
+        ):
+            r = self.client.post(
+                "/api/review/generate",
+                json={"start_date": start, "end_date": end, "slugs": ["first"]},
+            )
+            self.assertEqual(r.status_code, 400)
+            self.assertEqual(r.json()["detail"], f"{flag} {bad} is not a date on the calendar.")
+
     def test_generate_refuses_an_org_this_install_does_not_have(self):
         r = self.client.post(
             "/api/review/generate",
