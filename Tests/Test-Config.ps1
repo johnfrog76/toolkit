@@ -1477,6 +1477,40 @@ try {
 catch { Assert-True 'the Agent configured-port rows ran to the end' $false $_.Exception.Message }
 finally { Remove-Item $portPkg -Recurse -Force -ErrorAction SilentlyContinue }
 
+# The port a configured web.agentPort leaves the help, read three ways in a fresh shell over a scratch package: the import
+# prints nothing for any value (no error, no warning), and the module's `Agent -Help` and the script's own -Help name the SAME port.
+$hpPkg = Join-Path ([System.IO.Path]::GetTempPath()) ("p20-config-helpimport-" + [guid]::NewGuid().ToString('N').Substring(0, 8))
+$hpHub = Join-Path $hpPkg 'hub'
+New-Item -ItemType Directory -Path $hpPkg, $hpHub -Force | Out-Null
+try {
+    foreach ($file in @('utilities.psm1', 'config.default.json', 'consts.json')) { Invoke-LockRetry "scratch copy of $file" { Copy-Item (Join-Path $pkgRoot $file) $hpPkg -Force } }
+    Invoke-LockRetry 'scratch copy' { Copy-Item (Join-Path $pkgRoot 'Scripts') $hpPkg -Recurse -Force }
+    Invoke-LockRetry 'scratch copy' { Copy-Item (Join-Path $pkgRoot 'Config')  $hpPkg -Recurse -Force }
+    $hpLocal = Join-Path $hpPkg 'config.local.json'
+    $hpHubPath = $hpHub -replace '\\', '/'
+    $hpPrefix = ((Invoke-LockRetry 'read of a scratch file' { Get-Content (Join-Path $hpPkg 'config.default.json') -Raw -Encoding UTF8 }) | ConvertFrom-Json).commandPrefix
+    $hpCommand = "`$env:PSModulePath = '$($hpPkg -replace "'", "''")'; `$env:PROMPTS_ROOT = '$hpHubPath'; " +
+        "`$imp = (Import-Module '$((Join-Path $hpPkg 'utilities.psm1') -replace "'", "''")' -Force -DisableNameChecking *>&1 | Out-String).Trim(); " +
+        "'IMPORT=[' + `$imp + ']'; " +
+        "'MODULE=' + ((${hpPrefix}Agent -Help | Out-String) -split '\r?\n' | Where-Object { `$_ -match 'as configured' }); " +
+        "'SCRIPT=' + ((& '$((Join-Path $hpPkg 'Scripts/Start-Agent.ps1') -replace "'", "''")' -Help | Out-String) -split '\r?\n' | Where-Object { `$_ -match 'as configured' })"
+    $hpRows = @(@{ J = $null; Want = 4100 }, @{ J = '0'; Want = 4100 }, @{ J = '4100'; Want = 4100 }, @{ J = '4222'; Want = 4222 }, @{ J = '65535'; Want = 65535 },
+        @{ J = '65536'; Want = 4100 }, @{ J = '-5'; Want = 4100 }, @{ J = '4100.5'; Want = 4100 }, @{ J = 'true'; Want = 4100 },
+        @{ J = '"abc"'; Want = 4100 }, @{ J = '{ "a": 1 }'; Want = 4100 })
+    foreach ($row in $hpRows) {
+        $body = "{ `"promptsRoot`": `"$hpHubPath`", `"quietStart`": true"
+        if ($null -ne $row.J) { $body += ", `"web`": { `"agentPort`": $($row.J) }" }
+        Invoke-LockRetry 'write of a scratch file' { [System.IO.File]::WriteAllText($hpLocal, $body + ' }', (New-Object System.Text.UTF8Encoding($false))) }
+        $out = (Invoke-ConfigChild -Command $hpCommand).Output
+        $shown = if ($null -eq $row.J) { 'unset' } else { $row.J }
+        Assert-True "web.agentPort $shown : the import prints nothing" ($out -match '(?m)^IMPORT=\[\]\s*$') $out
+        Assert-True "web.agentPort $shown : Agent -Help names port $($row.Want)" ($out -match "(?m)^MODULE=.*\($($row.Want) as configured\)") $out
+        Assert-True "web.agentPort $shown : Start-Agent.ps1 -Help names port $($row.Want), the same as Agent -Help" ($out -match "(?m)^SCRIPT=.*\($($row.Want) as configured\)") $out
+    }
+}
+catch { Assert-True 'the import and help port rows ran to the end' $false $_.Exception.Message }
+finally { Remove-Item $hpPkg -Recurse -Force -ErrorAction SilentlyContinue }
+
 # SwitchSpace <slug> typed as a verb lands in the file. From 40e3112 (stage 2)
 # the switch set the OLD name, activeOrg, and ConvertTo-P20SpaceSpelling let the activeSpace
 # the file already had win -- so on every machine whose file said activeSpace the verb printed
