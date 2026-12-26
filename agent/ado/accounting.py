@@ -253,23 +253,21 @@ def _az_pr_list(org: str, project: str, repo: str, role_flag: str, email: str) -
     return _rows_with_id(rows, "pullRequestId", "agent/prs", "repos pr list", target), failure
 
 
-def find_my_reviewer(reviewers: list[dict], email: str, my_id: str) -> dict | None:
-    """The reviewer entry (a raw ``az`` reviewer) that is the signed-in user, or None.
+def find_my_reviewer(reviewers: list[dict], email: str, my_id: str) -> int | None:
+    """The index of the reviewer entry (a raw ``az`` reviewer) that is the signed-in user, or None.
 
-    By identity id when both sides carry one -- the same for an alias or a
-    ``DOMAIN\\user`` -- so a different person with the same display name is not
-    you; an entry with no id, or no id known for you, falls back to the unique
-    name against ``email``, ignoring case. Pinned by
-    ``Tests/fixtures/ado-identity/table.json``."""
+    A reviewer is you when the identity ids are equal -- the same for an alias or
+    a ``DOMAIN\\user`` -- OR when its unique name equals ``email``, ignoring case.
+    A known id can only add matches: the connection-data read answers whoever az
+    is signed in as, which may not be the configured address, so the name match
+    is the floor. Pinned by ``Tests/fixtures/ado-identity/table.json``."""
     me = email.strip().lower()
     mine = clean_identity_id(my_id)
-    for r in reviewers:
-        theirs = clean_identity_id(r.get("id"))
-        if mine and theirs:
-            if mine == theirs:
-                return r
-        elif me and str(r.get("uniqueName") or "").strip().lower() == me:
-            return r
+    for i, r in enumerate(reviewers):
+        if mine and clean_identity_id(r.get("id")) == mine:
+            return i
+        if me and str(r.get("uniqueName") or "").strip().lower() == me:
+            return i
     return None
 
 
@@ -279,7 +277,7 @@ def _pr_info(
     """One row of ``az repos pr list`` as the panel's model. The reviewers and
     their votes are the same row's -- no second call -- and "you" is the
     signed-in identity (``my_id``), else the address the list was asked for,
-    matched on the reviewer's unique name (``find_my_reviewer``)."""
+    matched on the reviewer's unique name too (``find_my_reviewer``)."""
     pr_id = pr.get("pullRequestId", 0)
     reviewers = [
         PRReviewer(
@@ -293,7 +291,7 @@ def _pr_info(
     ]
     raw = [r for r in (pr.get("reviewers") or []) if isinstance(r, dict)]
     found = find_my_reviewer(raw, email, my_id)
-    mine = reviewers[raw.index(found)] if found is not None else None
+    mine = reviewers[found] if found is not None else None
     proj_encoded = project.replace(" ", "%20")
     return PRInfo(
         pull_request_id=pr_id,

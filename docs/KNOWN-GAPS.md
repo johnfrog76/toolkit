@@ -449,6 +449,19 @@ the items it was handed, not the process's own list, so it cannot tell "this pro
 
 **Issue:** [#818](https://github.com/johnfrog76/toolkit/issues/818)
 
+### Needs you falls back to the unique name where your identity id cannot be read
+
+**What you see:** My Pull Requests' Needs you finds your own vote by identity id, taken from a pull request of
+yours in the same reads, else from one read of Azure DevOps's connection data per organisation. Where no pull
+request of yours carries your id and that read is refused or unavailable (a Server without that version), it
+matches the identity My Pull Requests asks with (`email`, else `az`'s signed-in user) against each reviewer's unique
+name, as before: an alias or `DOMAIN\user` is then not you, and a pull request you voted on stays under Needs you.
+One `WARN` line in the log says the read failed.
+
+**Where you meet it:** [Azure DevOps](modules/ado.md#the-web-ui), "The web UI"
+
+**Issue:** [#820](https://github.com/johnfrog76/toolkit/issues/820)
+
 ## True by design
 
 Some things are true by design rather than by omission, and are not on that list. The deck narration

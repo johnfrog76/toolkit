@@ -17,6 +17,7 @@ Under pytest:  python3 -m pytest Tests/
 import json
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -150,7 +151,7 @@ class FindMyReviewer(unittest.TestCase):
         for row in IDENTITY_TABLE["rows"]:
             with self.subTest(row["name"]):
                 found = accounting.find_my_reviewer(row["reviewers"], row["email"], row["my_id"])
-                self.assertEqual(found["vote"] if found else None, row["expect_vote"])
+                self.assertEqual(row["reviewers"][found]["vote"] if found is not None else None, row["expect_vote"])
 
 
 class PrsMatchedById(unittest.TestCase):
@@ -199,6 +200,25 @@ class PrsMatchedById(unittest.TestCase):
         by_id, calls = self._prs(authored, reviewing)
         self.assertEqual(by_id[3]["my_vote"], 5)
         self.assertFalse(any("invoke" in c for c in calls))
+
+    def test_the_read_is_pinned_to_the_preview_api_version(self):
+        reviewing = [_pr(3, [{"id": ME_ID, "displayName": "Pat", "uniqueName": "pat@example.com", "vote": 0}])]
+        _, calls = self._prs([], reviewing, connection_id=ME_ID)
+        invoke = next(c for c in calls if "invoke" in c)
+        self.assertEqual(invoke[invoke.index("--api-version") + 1], "5.0-preview")
+
+    def test_a_refused_read_is_held_for_the_session_and_logs_one_warn(self):
+        reviewing = [_pr(3, [{"id": ME_ID, "displayName": "Pat", "uniqueName": "pat@example.com", "vote": 10}])]
+        with mock.patch.object(identity.log_writer, "write_log") as log:
+            by_id, calls = self._prs([], reviewing)  # the read exits 1
+            self.assertEqual(by_id[3]["my_vote"], 10, "the name match stands")
+            before = sum("invoke" in c for c in calls)
+            with mock.patch.object(identity, "time") as clock:
+                clock.monotonic.return_value = time.monotonic() + 10_000  # far past the TTL
+                self.assertEqual(identity.resolve_identity_id(ORG), "")
+            warns = [c for c in log.call_args_list if c.args[0] == "WARN" and "connection data" in c.args[2]]
+        self.assertEqual(before, 1)
+        self.assertEqual(len(warns), 1, "one WARN, not one per page")
 
     def test_no_id_to_be_had_keeps_the_name_match(self):
         reviewing = [
