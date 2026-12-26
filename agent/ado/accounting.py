@@ -65,7 +65,13 @@ from ..core.consts import (
     visibility_public,
     visibility_unknown,
 )
-from ..core.identity import IDENTITY_MISSING_REASON, resolve_identity, warn_no_identity
+from ..core.identity import (
+    IDENTITY_MISSING_REASON,
+    clean_identity_id,
+    resolve_identity,
+    resolve_identity_id,
+    warn_no_identity,
+)
 from ..core.parsers import configured_label
 from ..core.tier import _resolve_tier, resolve_tier_refusal
 from .design import LIST_TTL_SECONDS
@@ -247,10 +253,33 @@ def _az_pr_list(org: str, project: str, repo: str, role_flag: str, email: str) -
     return _rows_with_id(rows, "pullRequestId", "agent/prs", "repos pr list", target), failure
 
 
-def _pr_info(pr: dict, role: str, org: str, project: str, repo: str, email: str, threads: dict[int, int]) -> PRInfo:
+def find_my_reviewer(reviewers: list[dict], email: str, my_id: str) -> dict | None:
+    """The reviewer entry (a raw ``az`` reviewer) that is the signed-in user, or None.
+
+    By identity id when both sides carry one -- the same for an alias or a
+    ``DOMAIN\\user`` -- so a different person with the same display name is not
+    you; an entry with no id, or no id known for you, falls back to the unique
+    name against ``email``, ignoring case. Pinned by
+    ``Tests/fixtures/ado-identity/table.json``."""
+    me = email.strip().lower()
+    mine = clean_identity_id(my_id)
+    for r in reviewers:
+        theirs = clean_identity_id(r.get("id"))
+        if mine and theirs:
+            if mine == theirs:
+                return r
+        elif me and str(r.get("uniqueName") or "").strip().lower() == me:
+            return r
+    return None
+
+
+def _pr_info(
+    pr: dict, role: str, org: str, project: str, repo: str, email: str, threads: dict[int, int], my_id: str = ""
+) -> PRInfo:
     """One row of ``az repos pr list`` as the panel's model. The reviewers and
-    their votes are the same row's -- no second call -- and "you" is the identity
-    the list was asked for, matched on the reviewer's unique name, ignoring case."""
+    their votes are the same row's -- no second call -- and "you" is the
+    signed-in identity (``my_id``), else the address the list was asked for,
+    matched on the reviewer's unique name (``find_my_reviewer``)."""
     pr_id = pr.get("pullRequestId", 0)
     reviewers = [
         PRReviewer(
@@ -262,8 +291,9 @@ def _pr_info(pr: dict, role: str, org: str, project: str, repo: str, email: str,
         for r in (pr.get("reviewers") or [])
         if isinstance(r, dict)
     ]
-    me = email.strip().lower()
-    mine = next((r for r in reviewers if me and r.unique_name.strip().lower() == me), None)
+    raw = [r for r in (pr.get("reviewers") or []) if isinstance(r, dict)]
+    found = find_my_reviewer(raw, email, my_id)
+    mine = reviewers[raw.index(found)] if found is not None else None
     proj_encoded = project.replace(" ", "%20")
     return PRInfo(
         pull_request_id=pr_id,
@@ -322,6 +352,11 @@ async def get_prs(creator_only: bool = False):
     # read, once for the request.
     threads = await asyncio.to_thread(open_threads_by_pr)
 
+    # The reads first, the rows after: "you" is a reviewer by identity id, and the
+    # id comes out of the same reads when there is a pull request of yours in them.
+    created_rows: list[tuple[dict, str, str]] = []
+    reviewing_rows: list[tuple[dict, str, str]] = []
+    my_id = ""
     for proj_name, repo_name in targets:
         # PRs I created
         created, failed = await asyncio.to_thread(_az_pr_list, org, proj_name, repo_name, "--creator", email)
@@ -329,8 +364,11 @@ async def get_prs(creator_only: bool = False):
             failures.append(failed)
             unanswered.append(proj_name)
         for pr in created:
-            author_ids.add(pr.get("pullRequestId", 0))
-            all_prs.append(_pr_info(pr, pr_role_author(), org, proj_name, repo_name, email, threads))
+            if not my_id:
+                # The list was asked for this user's pull requests, so its
+                # creator is them: their identity id, from a read already made.
+                my_id = clean_identity_id((pr.get("createdBy") or {}).get("id"))
+            created_rows.append((pr, proj_name, repo_name))
 
         # PRs where I'm a reviewer
         if not creator_only:
@@ -338,10 +376,19 @@ async def get_prs(creator_only: bool = False):
             if failed:
                 failures.append(failed)
                 unanswered.append(proj_name)
-            for pr in reviewing:
-                if pr.get("pullRequestId", 0) in author_ids:
-                    continue  # already listed as author
-                all_prs.append(_pr_info(pr, pr_role_reviewer(), org, proj_name, repo_name, email, threads))
+            reviewing_rows.extend((pr, proj_name, repo_name) for pr in reviewing)
+
+    # No pull request of yours to read it from: one read per organisation, cached.
+    if not my_id and reviewing_rows:
+        my_id = await asyncio.to_thread(resolve_identity_id, org)
+
+    for pr, proj_name, repo_name in created_rows:
+        author_ids.add(pr.get("pullRequestId", 0))
+        all_prs.append(_pr_info(pr, pr_role_author(), org, proj_name, repo_name, email, threads, my_id))
+    for pr, proj_name, repo_name in reviewing_rows:
+        if pr.get("pullRequestId", 0) in author_ids:
+            continue  # already listed as author
+        all_prs.append(_pr_info(pr, pr_role_reviewer(), org, proj_name, repo_name, email, threads, my_id))
 
     # Sort: Authors first, then by created date descending
     all_prs.sort(key=lambda p: (0 if p.role == pr_role_author() else 1, p.created), reverse=False)

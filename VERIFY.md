@@ -1667,6 +1667,13 @@ above on CI, or still open above where only Windows can prove it.
   `tkReminders <id> -Snooze tomorrow`: the line is 09:00 tomorrow with tomorrow's offset. `tkTestToolkit -Reminders`
   passes whole, including its "offset" and "write offset" rows (a zone built from fixed rules, no IANA name). Closes
   #374; the macOS host proved the rule on PowerShell 7 with the zone pinned through `TZ`.
+- [ ] **Needs you knows your vote when your sign-in name is not the reviewer's unique name.** On a real Azure DevOps
+  organization where a pull request lists you as a reviewer under a different unique name than your configured `email`
+  (an alias; on Azure DevOps Server, `DOMAIN\user`), open My Pull Requests on **Needs you** and see it listed. Vote on
+  it in Azure DevOps, press Refresh: it leaves Needs you and sits under Reviewer. `GET /api/prs` for it carries a
+  `my_vote` that is your vote, not null. With no pull request of yours in the Space, the agent log shows one read of
+  `az devops invoke --area Location --resource ConnectionData` and none other beyond the list reads; where that read is
+  refused, the pull request keeps the old behaviour (matched by unique name) and nothing errors. Closes #820.
 
 ## Recording a run
 

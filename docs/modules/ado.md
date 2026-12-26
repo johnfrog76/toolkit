@@ -252,7 +252,7 @@ switch.
 
 | Route | Tier | Reads |
 | --- | --- | --- |
-| `GET /api/prs` | 1 | ADO via `az`, filtered by the resolved identity; each row carries `role` (`Author` or `Reviewer`, the words in `consts.json` `prRoles`), `reviewers` (name, unique name, Azure DevOps's vote and whether they declined, from the same `az repos pr list` row), `has_declined` on each reviewer, `my_vote` (the identity's own vote, or null when it is not among them by name), `my_declined`, `is_draft`, and `open_threads` (open threads in the card that fetched its review comments, or null when none has) |
+| `GET /api/prs` | 1 | ADO via `az`, filtered by the resolved identity; each row carries `role` (`Author` or `Reviewer`, the words in `consts.json` `prRoles`), `reviewers` (name, unique name, Azure DevOps's vote and whether they declined, from the same `az repos pr list` row), `has_declined` on each reviewer, `my_vote` (the signed-in user's own vote, or null when none of the reviewers is them: matched by Azure DevOps identity id -- taken from the `createdBy` of a pull request of yours in the same reads, else one `az devops invoke` read of the connection data per organisation, cached -- and by unique name, ignoring case, only where an id is missing on either side), `my_declined`, `is_draft`, and `open_threads` (open threads in the card that fetched its review comments, or null when none has) |
 | `GET /api/status` | 2+ | the Card model; on a GitHub Space at Tier 1 each card also carries `pinned` -- its issue is in the repository's pinned set, asked once per repo by `gh api graphql` and dropped when `EditItem` runs; at Tier 2, on Azure DevOps and with no tracker `gh` is not asked and `pinned` is false |
 | `GET /api/backlog` | 2+ | the Backlog's rows, a folder read ([releases](../hub/milestones.md#the-backlog-the-order-as-a-table)), and each release's state from the Space's clone's local tags; on an Azure DevOps Space a **404** naming `MyWork` -- the company's backlog is in Azure DevOps, so ToolKit shows none, and `Backlog` refuses the same way |
 | `GET /api/work-items` | 1 | ADO via `az` (WIQL); on a GitHub Space `gh issue list`, with `?state=open\|closed\|all` and `?all=1` as the Issues tab's two agent axes; a gh row carries `pinned`, GitHub's own `isPinned` |
@@ -334,8 +334,8 @@ each over the refused rows of `Tests/fixtures/ado-refusal/table.json`. `GET /api
   Emptied by its default, a panel says so -- `Nothing needs you right now`, `Nothing active right now` --
   with how many the All choice holds and a button that sets the bar's axis to All and moves the focus to
   the bar's Filters button; emptied by the project filter first,
-  it keeps the filter's own state. Known gaps: [My Work opens on Active even where the process has no Active state](../KNOWN-GAPS.md#my-work-opens-on-active-even-where-the-process-has-no-active-state), and
-  [Needs you knows your vote only when your sign-in is the reviewer's unique name](../KNOWN-GAPS.md#needs-you-knows-your-vote-only-when-your-sign-in-is-the-reviewers-unique-name).
+  it keeps the filter's own state. Your own vote is found by identity id, so a reviewer listed under an alias or a `DOMAIN\user`
+  is still you (see `GET /api/prs`, below). Known gap: [My Work opens on Active even where the process has no Active state](../KNOWN-GAPS.md#my-work-opens-on-active-even-where-the-process-has-no-active-state).
   A My Work row whose work item already has a card in this Space wears a **card** chip, with a document icon, beside its type,
   and its menu's **Make a card** reads **Open card**, which opens the card's page; a row with no card
   keeps Make a card. A GitHub Space's Issues tab does the same for an issue with a card. The match is by

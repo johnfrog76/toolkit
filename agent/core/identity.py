@@ -35,6 +35,7 @@ event loop -- ``await asyncio.to_thread(resolve_identity)`` -- exactly as
 rather than just itself.
 """
 
+import re
 import subprocess  # noqa: F401 -- the suites patch identity.subprocess.run; run_read calls the same module
 import threading
 import time
@@ -70,6 +71,7 @@ def identity_cache_clear() -> None:
     global _cache
     with _lock:
         _cache = None
+        _id_cache.clear()
 
 
 def _az_account_email() -> str:
@@ -117,6 +119,67 @@ def resolve_identity(refresh: bool = False) -> tuple[str, str]:
     with _lock:
         _cache = (time.monotonic(), email, source)
     return email, source
+
+
+# An Azure DevOps identity id is a GUID; anything else a read answers is not one.
+_IDENTITY_ID = re.compile(r"^[0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}$")
+
+# org -> (monotonic timestamp, id or ""). One read per organisation per TTL; an
+# unanswered read is remembered too, so a page load does not pay for it again.
+_id_cache: dict[str, tuple[float, str]] = {}
+
+
+def identity_id_cache_clear() -> None:
+    """Forget the cached identity ids (the tests, and /switch-mode, as for the address)."""
+    with _lock:
+        _id_cache.clear()
+
+
+def clean_identity_id(value: object) -> str:
+    """``value`` lower-cased when it is a GUID, else "" -- ids compare ignoring case."""
+    text = str(value or "").strip()
+    return text.lower() if _IDENTITY_ID.match(text) else ""
+
+
+def resolve_identity_id(org: str) -> str:
+    """The signed-in user's Azure DevOps identity id for ``org``, "" when it cannot be read.
+
+    The id is what a reviewer entry carries beside its display and unique names,
+    and it is the same for an alias or a ``DOMAIN\\user``. Read once per
+    organisation behind the same TTL as the address. BLOCKS -- call it with
+    ``asyncio.to_thread``.
+    """
+    with _lock:
+        hit = _id_cache.get(org)
+    if hit is not None and (time.monotonic() - hit[0]) < ADO_PROBE_TTL_SECONDS:
+        return hit[1]
+    found = ""
+    try:
+        result = run_read(
+            [
+                "az",
+                "devops",
+                "invoke",
+                "--area",
+                "Location",
+                "--resource",
+                "ConnectionData",
+                "--org",
+                org,
+                "--query",
+                "authenticatedUser.id",
+                "-o",
+                "tsv",
+            ],
+            15,
+        )
+        if result.returncode == 0:
+            found = clean_identity_id(result.stdout)
+    except Exception:  # noqa: BLE001 -- az missing, timed out, refused: no id, the name match stands
+        found = ""
+    with _lock:
+        _id_cache[org] = (time.monotonic(), found)
+    return found
 
 
 def identity_block(refresh: bool = False) -> dict:

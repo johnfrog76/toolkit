@@ -449,17 +449,6 @@ the items it was handed, not the process's own list, so it cannot tell "this pro
 
 **Issue:** [#818](https://github.com/johnfrog76/toolkit/issues/818)
 
-### Needs you knows your vote only when your sign-in is the reviewer's unique name
-
-**What you see:** My Pull Requests' Needs you finds your own vote by matching the identity My Pull Requests
-asks Azure DevOps with (`email`, else `az`'s signed-in user) against each reviewer's unique name. Where they
-differ -- an alias, or Azure DevOps Server's `DOMAIN\user` -- no reviewer is you, so a pull request you
-review stays under Needs you after you vote. Nothing guesses at a looser match.
-
-**Where you meet it:** [Azure DevOps](modules/ado.md#the-web-ui), "The web UI"
-
-**Issue:** [#820](https://github.com/johnfrog76/toolkit/issues/820)
-
 ## True by design
 
 Some things are true by design rather than by omission, and are not on that list. The deck narration

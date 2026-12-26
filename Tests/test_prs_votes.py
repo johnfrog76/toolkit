@@ -68,6 +68,8 @@ AUTHORED = [
     _pr(1, [{"displayName": "Reviewer One", "uniqueName": "one@example.com", "vote": -5}]),
     _pr(2, []),
 ]
+for _row in AUTHORED:  # the creator filter's own rows say who "me" is: no extra read for the id
+    _row["createdBy"] = {"id": "11111111-1111-1111-1111-111111111111"}
 REVIEWING = [
     _pr(3, [{"displayName": "Me", "uniqueName": "someone@example.com", "vote": 0}]),
     _pr(4, [{"displayName": "Me", "uniqueName": "SOMEONE@example.com", "vote": 10}]),
@@ -135,6 +137,77 @@ class PrsVotes(unittest.TestCase):
         self.assertEqual(self.by_id[1]["open_threads"], 0)
         self.assertEqual(self.by_id[2]["open_threads"], 3)
         self.assertIsNone(self.by_id[3]["open_threads"])
+
+
+ME_ID = "11111111-1111-1111-1111-111111111111"
+IDENTITY_TABLE = json.loads((PKG_ROOT / "Tests" / "fixtures" / "ado-identity" / "table.json").read_text("utf-8"))
+
+
+class FindMyReviewer(unittest.TestCase):
+    """Which reviewer is the signed-in user: by identity id, the name where an id is missing."""
+
+    def test_the_table(self):
+        for row in IDENTITY_TABLE["rows"]:
+            with self.subTest(row["name"]):
+                found = accounting.find_my_reviewer(row["reviewers"], row["email"], row["my_id"])
+                self.assertEqual(found["vote"] if found else None, row["expect_vote"])
+
+
+class PrsMatchedById(unittest.TestCase):
+    """The panel's own read: a reviewer under another unique name is still you."""
+
+    def _prs(self, authored, reviewing, connection_id=""):
+        calls = []
+
+        def run(cmd, **kw):
+            calls.append(cmd)
+            if "invoke" in cmd:
+                return mock.Mock(returncode=0 if connection_id else 1, stdout=connection_id + "\n", stderr="")
+            rows = authored if "--creator" in cmd else reviewing
+            return mock.Mock(returncode=0, stdout=json.dumps(rows), stderr="")
+
+        cfg = {**CFG, "email": "pat@example.com"}
+        patches = [
+            mock.patch.object(accounting, "load_config", lambda: cfg),
+            mock.patch.object(env_route, "load_config", lambda: cfg),
+            mock.patch.object(identity, "load_config", lambda: cfg),
+            mock.patch.object(tier, "hub_root", lambda: PKG_ROOT),
+            mock.patch.object(tier, "shutil", mock.Mock(which=lambda _n: "/usr/bin/git")),
+            mock.patch.object(tier, "_probe_ado", lambda _org: True),
+            mock.patch.object(accounting.subprocess, "run", run),
+            mock.patch.object(accounting, "open_threads_by_pr", dict),
+        ]
+        for p in patches:
+            p.start()
+        self.addCleanup(lambda: [p.stop() for p in patches])
+        identity.identity_cache_clear()
+        tier.probe_cache_clear()
+        self.addCleanup(identity.identity_cache_clear)
+        self.addCleanup(tier.probe_cache_clear)
+        body = client.get("/api/prs").json()
+        return {p["pull_request_id"]: p for p in body["prs"]}, calls
+
+    def test_another_unique_name_with_my_id_is_my_vote(self):
+        reviewing = [_pr(3, [{"id": ME_ID, "displayName": "Pat", "uniqueName": "CONTOSO\\pat", "vote": 10}])]
+        by_id, calls = self._prs([], reviewing, connection_id=ME_ID)
+        self.assertEqual(by_id[3]["my_vote"], 10)
+        self.assertEqual(sum("invoke" in c for c in calls), 1, "the id is read once")
+
+    def test_my_id_comes_from_a_pull_request_of_mine_with_no_extra_read(self):
+        authored = [_pr(1, [], createdBy={"id": ME_ID})]
+        reviewing = [_pr(3, [{"id": ME_ID.upper(), "displayName": "Pat", "uniqueName": "CONTOSO\\pat", "vote": 5}])]
+        by_id, calls = self._prs(authored, reviewing)
+        self.assertEqual(by_id[3]["my_vote"], 5)
+        self.assertFalse(any("invoke" in c for c in calls))
+
+    def test_no_id_to_be_had_keeps_the_name_match(self):
+        reviewing = [
+            _pr(3, [{"id": ME_ID, "displayName": "Pat", "uniqueName": "CONTOSO\\pat", "vote": 10}]),
+            _pr(4, [{"id": ME_ID, "displayName": "Pat", "uniqueName": "pat@example.com", "vote": 10}]),
+        ]
+        by_id, _ = self._prs([], reviewing)
+        self.assertIsNone(by_id[3]["my_vote"], "no id on my side, and the names differ")
+        self.assertEqual(by_id[4]["my_vote"], 10)
 
 
 CARD = """# Bug 141: something
