@@ -5,10 +5,10 @@ import { useNavigate } from "react-router";
 import { ROW, defineRowMoves } from "../../shared/CardActions";
 import type { CardAction } from "../../shared/CardActions";
 import { ConfirmDialog } from "../../shared/ConfirmDialog";
-import { noticeFor, unreachableNotice } from "../../shared/refusal";
+import { failureNotice } from "../../shared/refusal";
 import type { ConfirmNotice } from "../../shared/refusal";
 import type { EmptyMessage } from "../../shared/EmptyState";
-import { buildWorkReviewParams, commandResultMessage } from "../ado/cliBridge";
+import { buildWorkReviewParams, commandNotice } from "../ado/cliBridge";
 import { HubSyncLine } from "../ado/HubSyncLine";
 import { useGetEnvQuery } from "../../shell/api";
 import type { SpaceInfo } from "../../shell/api";
@@ -153,12 +153,9 @@ export function ReviewArchive({ activeTag }: { activeTag?: string | null }) {
       }).unwrap();
       return result.status === "success"
         ? null
-        : noticeFor(
-            result,
-            commandResultMessage(result, move === "archive" ? "Archived." : "Deleted."),
-          );
+        : commandNotice(result, move === "archive" ? "Archived." : "Deleted.");
     } catch {
-      return unreachableNotice("Could not reach the agent. Nothing was changed.");
+      return failureNotice("Could not reach the agent. Nothing was changed.");
     } finally {
       setTarget(null);
     }

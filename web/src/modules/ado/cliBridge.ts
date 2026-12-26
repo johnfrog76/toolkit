@@ -12,6 +12,8 @@
 // if a script's parameters change, the test here is what fails first.
 
 import type { CommandResponse } from "./api.ado";
+import { isStatedRefusal } from "../../shared/refusal";
+import type { ConfirmNotice } from "../../shared/refusal";
 
 /** The New ADO Item dialog's fields. Named for the CLI parameters they feed. */
 export interface NewAdoItemFields {
@@ -847,4 +849,39 @@ export const CONFIG_KEYS_NEEDING_RESTART = ["web.agentPort", "web.corsOrigins"];
 export function configEditNeedsRestart(payload: ConfigEditPayload): boolean {
   const touched = [...Object.keys(payload.set), ...payload.unset];
   return touched.some((key) => CONFIG_KEYS_NEEDING_RESTART.includes(key));
+}
+
+/**
+ * A verb's stated refusal as one reader sees it: the sentence it stated (the
+ * bridge's stderr), then the `Hint:` block `Write-CliError` printed on stdout,
+ * label kept. Not the `Error:` line stdout repeats, and no `Failed` prefix:
+ * a refusal is not a failure.
+ */
+export function commandRefusalMessage(result: CommandResponse): string {
+  const sentence = result.error?.trim() ?? "";
+  const hint: string[] = [];
+  let inHint = false;
+  for (const raw of (result.output ?? "").split(/\r?\n/)) {
+    const label = /^Hint:\s*(.*)$/.exec(raw);
+    if (label) {
+      inHint = true;
+      hint.push(`Hint: ${label[1].trim()}`);
+    } else if (inHint && /^\s+\S/.test(raw)) {
+      hint.push(raw.trim());
+    } else {
+      inHint = false;
+    }
+  }
+  return [sentence, hint.join("\n")].filter(Boolean).join("\n");
+}
+
+/**
+ * What a confirmation dialog shows when its command did not succeed: a stated
+ * refusal in its own words (`commandRefusalMessage`), a failure exactly as
+ * `commandResultMessage` words it. The one rule every converted dialog uses.
+ */
+export function commandNotice(result: CommandResponse, successFallback: string): ConfirmNotice {
+  return isStatedRefusal(result)
+    ? { text: commandRefusalMessage(result), refused: true }
+    : { text: commandResultMessage(result, successFallback), refused: false };
 }

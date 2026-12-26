@@ -11,9 +11,9 @@
  */
 import { useState } from "react";
 import { ConfirmDialog } from "../../shared/ConfirmDialog";
-import { noticeFor, unreachableNotice } from "../../shared/refusal";
+import { failureNotice } from "../../shared/refusal";
 import type { ConfirmNotice } from "../../shared/refusal";
-import { buildGrowthCloseParams, commandResultMessage } from "../ado/cliBridge";
+import { buildGrowthCloseParams, commandNotice } from "../ado/cliBridge";
 import { useRunNewGrowthMutation } from "./api.growth";
 
 interface Props {
@@ -41,9 +41,9 @@ export function RetireGoalDialog({ filename, title, type, open, onOpenChange, on
         return;
       }
       // A refusal is the dialog's message, in the verb's own words.
-      setMessage(noticeFor(result, commandResultMessage(result, "Archived.")));
+      setMessage(commandNotice(result, "Archived."));
     } catch {
-      setMessage(unreachableNotice("Could not reach the agent. Nothing was moved."));
+      setMessage(failureNotice("Could not reach the agent. Nothing was moved."));
     }
   };
 

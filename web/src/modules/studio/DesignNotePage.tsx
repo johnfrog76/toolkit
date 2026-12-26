@@ -4,7 +4,7 @@ import { Button, makeStyles, tokens } from "@fluentui/react-components";
 import { CommentRegular, LightbulbRegular, ShareRegular } from "@fluentui/react-icons";
 import { CardActions, defineRowMoves } from "../../shared/CardActions";
 import { ConfirmDialog } from "../../shared/ConfirmDialog";
-import { noticeFor, unreachableNotice } from "../../shared/refusal";
+import { failureNotice } from "../../shared/refusal";
 import type { ConfirmNotice } from "../../shared/refusal";
 import { StatusMessage } from "../../shared/StatusMessage";
 import { DetailHeader } from "../../shared/DetailHeader";
@@ -21,7 +21,7 @@ import { frontMatterOf } from "../../shared/prepareMarkdown";
 import { PanelFrame } from "../../shared/PanelFrame";
 import { useGetEnvQuery } from "../../shell/api";
 import { useGetIssueDetailQuery } from "../ado/api.ado";
-import { buildPromoteDesignParams, commandResultMessage } from "../ado/cliBridge";
+import { buildPromoteDesignParams, commandNotice } from "../ado/cliBridge";
 import { documentWithThread } from "../ado/documentWithThread";
 import { useGetDesignNoteQuery, useRunPromoteDesignMutation } from "./api.studio";
 import type { DesignNote } from "./api.studio";
@@ -135,9 +135,9 @@ export function DesignNotePage() {
         setPromoted(promotedSaid(data?.title ?? file, here, result.output));
         return;
       }
-      setRefusal(noticeFor(result, commandResultMessage(result, "Promoted.")));
+      setRefusal(commandNotice(result, "Promoted."));
     } catch {
-      setRefusal(unreachableNotice("Could not reach the agent. Nothing was created."));
+      setRefusal(failureNotice("Could not reach the agent. Nothing was created."));
     }
   };
 

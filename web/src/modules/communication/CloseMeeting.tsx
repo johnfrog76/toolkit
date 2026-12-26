@@ -19,9 +19,9 @@ import { useState } from "react";
 import { Button } from "@fluentui/react-components";
 import { ArchiveRegular } from "@fluentui/react-icons";
 import { ConfirmDialog } from "../../shared/ConfirmDialog";
-import { noticeFor, unreachableNotice } from "../../shared/refusal";
+import { failureNotice } from "../../shared/refusal";
 import type { ConfirmNotice } from "../../shared/refusal";
-import { buildMeetingAgendaParams, commandResultMessage } from "../ado/cliBridge";
+import { buildMeetingAgendaParams, commandNotice } from "../ado/cliBridge";
 import { useRunMeetingAgendaMutation } from "./api.communication";
 
 interface Props {
@@ -64,9 +64,9 @@ export function CloseMeetingDialog({ date, series, title, onClose, onClosed }: D
         return;
       }
       // A refusal is the dialog's message, in the verb's own words.
-      setMessage(noticeFor(result, commandResultMessage(result, "Archived.")));
+      setMessage(commandNotice(result, "Archived."));
     } catch {
-      setMessage(unreachableNotice("Could not reach the agent. Nothing was moved."));
+      setMessage(failureNotice("Could not reach the agent. Nothing was moved."));
     }
   };
 

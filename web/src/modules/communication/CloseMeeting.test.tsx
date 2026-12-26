@@ -1,10 +1,16 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
+import { BRIDGE } from "../../shell/consts";
 import { CloseMeetingDialog } from "./CloseMeeting";
 
 // Archiving a meeting asks the house question -- "Are you sure?", then "Archive
 // meeting "<title>"?", Cancel and Archive -- runs `MeetingAgenda -Close` through
 // the bridge, and says what happened in the question's words.
-let answer: { status: string; error?: string | null; output?: string | null } = {
+let answer: {
+  status: string;
+  exit_code?: number;
+  error?: string | null;
+  output?: string | null;
+} = {
   status: "success",
 };
 const run = jest.fn((_arg: { params: string[] }) => ({ unwrap: () => Promise.resolve(answer) }));
@@ -56,13 +62,31 @@ describe("archiving a meeting", () => {
     expect(onClosed).toHaveBeenCalledWith(`Archived meeting "1:1 — Friday, December 4".`);
   });
 
-  it("a refusal stays in the dialog, in the verb's words", async () => {
-    answer = { status: "error", error: "Already in archive/.", output: null };
+  it("a stated refusal stays in the dialog, in the verb's words, plainly", async () => {
+    answer = {
+      status: "error",
+      exit_code: BRIDGE.refusalExitCode,
+      error: "Already in archive/.",
+      output: "Error: Already in archive/.\nHint:  Nothing to do.\n",
+    };
     const { onClosed } = mount();
     await act(async () => {
       fireEvent.click(archiveButton());
     });
-    expect(screen.getByRole("alert").textContent).toContain("Already in archive/.");
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByRole("status").textContent).toBe(
+      "Already in archive/.\nHint: Nothing to do.",
+    );
     expect(onClosed).not.toHaveBeenCalled();
+  });
+
+  it("a failure stays in the dialog as an alert", async () => {
+    answer = { status: "error", exit_code: 1, error: "Boom.", output: null };
+    mount();
+    await act(async () => {
+      fireEvent.click(archiveButton());
+    });
+    expect(screen.getByRole("alert").textContent).toBe("✗ Failed: Boom.");
+    expect(screen.getByRole("status").textContent).toBe("");
   });
 });

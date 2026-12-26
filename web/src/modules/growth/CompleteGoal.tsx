@@ -9,9 +9,9 @@
  */
 import { useState } from "react";
 import { ConfirmDialog } from "../../shared/ConfirmDialog";
-import { noticeFor, unreachableNotice } from "../../shared/refusal";
+import { failureNotice } from "../../shared/refusal";
 import type { ConfirmNotice } from "../../shared/refusal";
-import { buildGrowthCompleteParams, commandResultMessage } from "../ado/cliBridge";
+import { buildGrowthCompleteParams, commandNotice } from "../ado/cliBridge";
 import { useRunNewGrowthMutation } from "./api.growth";
 
 interface Props {
@@ -37,9 +37,9 @@ export function CompleteGoalDialog({ filename, title, open, onOpenChange, onComp
         return;
       }
       // A refusal is the dialog's message, in the verb's own words.
-      setMessage(noticeFor(result, commandResultMessage(result, "Completed.")));
+      setMessage(commandNotice(result, "Completed."));
     } catch {
-      setMessage(unreachableNotice("Could not reach the agent. Nothing was written."));
+      setMessage(failureNotice("Could not reach the agent. Nothing was written."));
     }
   };
 

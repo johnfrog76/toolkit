@@ -111,7 +111,7 @@ export function ConfirmDialog({
               style={{
                 display: "block",
                 marginTop: stated ? tokens.spacingVerticalS : 0,
-                color: tokens.colorNeutralForeground1,
+                color: tokens.colorNeutralForeground2,
                 whiteSpace: "pre-wrap",
               }}
             >

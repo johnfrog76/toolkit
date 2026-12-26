@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
+import { BRIDGE } from "../../shell/consts";
 import { ReviewArchive } from "./ReviewArchive";
 import type { EngagementReviewItem } from "./api.growth";
 
@@ -28,7 +29,12 @@ const archived: EngagementReviewItem = {
   archived: true,
 };
 
-let answer: { status: string; error?: string | null; output?: string | null } = {
+let answer: {
+  status: string;
+  exit_code?: number;
+  error?: string | null;
+  output?: string | null;
+} = {
   status: "success",
 };
 const run = jest.fn((_arg: { params: string[] }) => ({ unwrap: () => Promise.resolve(answer) }));
@@ -148,6 +154,28 @@ describe("a review's row", () => {
     expect(document.querySelector("[data-panel-status]")?.textContent).toContain(
       `Deleted review "${active.period}" for First Space, Second Space.`,
     );
+  });
+
+  it.each([
+    ["a stated refusal is told plainly, as a status", BRIDGE.refusalExitCode, "status"],
+    ["a failure is an alert", 1, "alert"],
+  ])("a Delete that did not happen: %s", async (_why, code, shown) => {
+    answer = {
+      status: "error",
+      exit_code: code,
+      error: "The review is open elsewhere.",
+      output: "Error: The review is open elsewhere.\nHint:  Close it first.\n",
+    };
+    mount();
+    openMenu(active.period);
+    fireEvent.click(screen.getByRole("menuitem", { name: /^Delete the review/ }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+    });
+    const dialog = screen.getByRole("dialog");
+    expect(within(dialog).getByRole(shown).textContent).toContain("The review is open elsewhere.");
+    if (shown === "status") expect(within(dialog).queryByRole("alert")).toBeNull();
+    else expect(within(dialog).getByRole("status").textContent).toBe("");
   });
 
   it("a review with no slug-set folder (legacy) offers no move", () => {

@@ -62,7 +62,7 @@ describe("ConfirmDialog", () => {
     expect(screen.getByRole("button", { name: "Close" }).textContent).toBe("");
   });
 
-  it("draws a stated refusal plainly, in the dialog's own text colour, announced politely", () => {
+  it("draws a stated refusal plainly, in the dialog's secondary text colour, announced politely", () => {
     render(
       <ConfirmDialog
         open
@@ -77,7 +77,7 @@ describe("ConfirmDialog", () => {
     const line = screen.getByRole("status");
     expect(line.textContent).toBe("The pull request has not merged yet.");
     expect(line.style.color).not.toContain("Red");
-    expect(line.style.color).toContain("colorNeutralForeground1");
+    expect(line.style.color).toContain("colorNeutralForeground2");
   });
 
   it("keeps the error colour and the alert for a failure notice", () => {

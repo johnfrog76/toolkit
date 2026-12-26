@@ -1,5 +1,5 @@
 import { BRIDGE } from "../shell/consts";
-import { isStatedRefusal, noticeFor, unreachableNotice } from "./refusal";
+import { isStatedRefusal, failureNotice } from "./refusal";
 
 // What the command reported tells a stated refusal from a failure: the bridge's
 // refusal exit code and nothing else.
@@ -20,10 +20,9 @@ describe("isStatedRefusal", () => {
   ];
   it.each(rows)("%s", (_name, result, expected) => {
     expect(isStatedRefusal(result)).toBe(expected);
-    expect(noticeFor(result, "x")).toEqual({ text: "x", refused: expected });
   });
 
   it("an unreachable agent is a failure", () => {
-    expect(unreachableNotice("down").refused).toBe(false);
+    expect(failureNotice("down").refused).toBe(false);
   });
 });

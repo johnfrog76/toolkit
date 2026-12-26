@@ -16,10 +16,10 @@
 import { useEffect, useState } from "react";
 import { Caption1, tokens } from "@fluentui/react-components";
 import { ConfirmDialog } from "../../shared/ConfirmDialog";
-import { noticeFor, unreachableNotice } from "../../shared/refusal";
+import { failureNotice } from "../../shared/refusal";
 import type { ConfirmNotice } from "../../shared/refusal";
 import type { SpaceInfo } from "../../shell/api";
-import { buildSpaceLifecycleParams, commandResultMessage } from "../ado/cliBridge";
+import { buildSpaceLifecycleParams, commandNotice } from "../ado/cliBridge";
 import { usePreviewSpaceLifecycleMutation, useRunSpaceLifecycleMutation } from "./api.studio";
 import type { SpaceLifecycleVerb } from "./api.studio";
 
@@ -59,13 +59,13 @@ export function SpaceLifecycleDialog({ target, onClose, onDone }: Props) {
         if (result.status === "success") setLines((result.output ?? "").trim());
         else {
           setBlocked(true);
-          setMessage(noticeFor(result, commandResultMessage(result, "")));
+          setMessage(commandNotice(result, ""));
         }
       })
       .catch(() => {
         if (!live) return;
         setBlocked(true);
-        setMessage(unreachableNotice("Could not reach the agent. Nothing was changed."));
+        setMessage(failureNotice("Could not reach the agent. Nothing was changed."));
       });
     return () => {
       live = false;
@@ -91,9 +91,9 @@ export function SpaceLifecycleDialog({ target, onClose, onDone }: Props) {
         );
         return;
       }
-      setMessage(noticeFor(result, commandResultMessage(result, "")));
+      setMessage(commandNotice(result, ""));
     } catch {
-      setMessage(unreachableNotice("Could not reach the agent. Nothing was changed."));
+      setMessage(failureNotice("Could not reach the agent. Nothing was changed."));
     }
   };
 

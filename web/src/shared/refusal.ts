@@ -29,12 +29,7 @@ export function isStatedRefusal(result: BridgeAnswer): boolean {
   return result.status === "error" && result.exit_code === BRIDGE.refusalExitCode;
 }
 
-/** A refusal or failure notice from a bridge answer and the text drawn for it. */
-export function noticeFor(result: BridgeAnswer, text: string): ConfirmNotice {
-  return { text, refused: isStatedRefusal(result) };
-}
-
-/** An agent that did not answer: a failure, drawn as one. */
-export function unreachableNotice(text: string): ConfirmNotice {
+/** A failure with no stated refusal behind it (an agent that did not answer, an upload that was refused): drawn as one. */
+export function failureNotice(text: string): ConfirmNotice {
   return { text, refused: false };
 }
