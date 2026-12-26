@@ -1096,6 +1096,19 @@ try {
             Assert-Equal "activeSpace, $($row.Name): nothing written" 'azure-demo' (Get-LocalConfigText $spBox | ConvertFrom-Json).activeSpace
         }
     }
+    # A machine with no Spaces at all has nothing to check a slug against, so any
+    # value is accepted as typed and no hint listing Spaces is printed.
+    $noSpBox = New-ConfigSandbox
+    $noSpPath = Join-Path $noSpBox.Pkg 'config.default.json'
+    $noSpCfg = Invoke-LockRetry 'read of a scratch file' { Get-Content $noSpPath -Raw -Encoding UTF8 | ConvertFrom-Json }
+    $noSpCfg.spaces = @()
+    $noSpCfg.PSObject.Properties.Remove('activeSpace')
+    Invoke-LockRetry 'write of a scratch file' { [System.IO.File]::WriteAllText($noSpPath, ($noSpCfg | ConvertTo-Json -Depth 30)) }
+    Set-HubRoot $noSpBox
+    $noSpace = Invoke-Config $noSpBox @('-Set', 'activeSpace=nowhere')
+    Assert-Equal 'activeSpace, no Spaces declared: any value is accepted' 0 $noSpace.ExitCode
+    Assert-Equal 'activeSpace, no Spaces declared: written as typed' 'nowhere' (Get-LocalConfigText $noSpBox | ConvertFrom-Json).activeSpace
+    Assert-True 'activeSpace, no Spaces declared: no empty Available list is printed' ($noSpace.Output -notlike '*Available:*') $noSpace.Output
     $schemaActive = @((Invoke-Config $spBox @('-Schema', '-AsJson')).Output | ConvertFrom-Json | Where-Object { $_.key -eq 'activeSpace' })
     Assert-True 'the schema still lists the Spaces as the values activeSpace takes' ($schemaActive.Count -eq 1 -and (@($schemaActive[0].allowed) -contains 'hubonly') -and (@($schemaActive[0].allowed) -contains 'azure-demo')) ($schemaActive | ConvertTo-Json -Compress)
 
