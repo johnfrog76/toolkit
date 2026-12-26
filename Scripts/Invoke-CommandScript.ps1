@@ -95,7 +95,7 @@ function Invoke-ToolkitScript {
             # The script ended without an `exit`, so what it left in $LASTEXITCODE is the
             # last native command it ran and tolerated, not its own verdict: only an `exit`
             # with a non-zero code makes $? false. The run succeeded.
-            Write-ToolkitLog -Type WARN -Source $Name -Detail "$([System.IO.Path]::GetFileName($Path)) ended with a leftover exit code $code from a native command; treated as success."
+            Write-ToolkitLog -Type WARN -Source $Name -Detail "$(($Path -split '[\\/]')[-1]) ended with a leftover exit code $code from a native command; treated as success."
             $code = 0
             $global:LASTEXITCODE = 0
         }
