@@ -25,7 +25,7 @@
     PowerShell 5.1 compatible (ASCII dashes only).
 #>
 
-if (-not (Test-Path Function:\Test-P20PortNumber)) { . (Join-Path $PSScriptRoot 'Get-AgentPort.ps1') }
+if (-not (Test-Path Function:\Read-P20ConfiguredAgentPort)) { . (Join-Path $PSScriptRoot 'Get-AgentPort.ps1') }
 if (-not (Get-Command Write-P20ConfigParseWarning -ErrorAction SilentlyContinue)) { . (Join-Path $PSScriptRoot 'Write-ConfigParseWarning.ps1') }
 
 function Get-P20HelpPorts {

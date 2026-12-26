@@ -1428,6 +1428,26 @@ try {
         if ($row.expect.PSObject.Properties['port']) { $want = "port=$($row.expect.port)" }
         elseif ($row.expect.PSObject.Properties['refused']) { $want = "web.agentPort is $($row.expect.refused), which is not a port." }
         Assert-True "shared port table, $($row.id): $want" ($got -ceq $want) "got '$got'"
+        # The non-refusing reader the help and the import use: the launcher's port where it answers one, else the default
+        # file's own port when that is one, else 4100 -- from the files, and again from the same two files already parsed.
+        $wantRead = 4100
+        if ($row.expect.PSObject.Properties['port']) { $wantRead = [int]$row.expect.port }
+        elseif ($row.PSObject.Properties['default']) {
+            $dn = 0
+            if ([int]::TryParse(([string]$row.default).Trim(), [ref]$dn) -and $dn -ge 1 -and $dn -le 65535) { $wantRead = $dn }
+        }
+        $gotRead = ''
+        $gotParsed = ''
+        try {
+            $gotRead = & { . $tableScript; Read-P20ConfiguredAgentPort -RepoRoot $tableDir }
+            $parsedPair = @(foreach ($f in @('config.default.json', 'config.local.json')) {
+                    $fp = Join-Path $tableDir $f
+                    if (Test-Path -LiteralPath $fp) { ,(Get-Content -LiteralPath $fp -Raw -Encoding UTF8 | ConvertFrom-Json) } else { ,$null }
+                })
+            $gotParsed = & { . $tableScript; Read-P20ConfiguredAgentPort -RepoRoot $tableDir -Parsed $parsedPair }
+        }
+        catch { $gotRead = "threw: $($_.Exception.Message)" }
+        Assert-True "shared port table, $($row.id): the help and import reader names $wantRead, read or handed parsed" ($gotRead -eq $wantRead -and $gotParsed -eq $wantRead) "got '$gotRead' / '$gotParsed'"
     }
 }
 catch { Assert-True 'the shared port table rows ran to the end' $false $_.Exception.Message }
@@ -1489,15 +1509,18 @@ try {
     $hpLocal = Join-Path $hpPkg 'config.local.json'
     $hpHubPath = $hpHub -replace '\\', '/'
     $hpPrefix = ((Invoke-LockRetry 'read of a scratch file' { Get-Content (Join-Path $hpPkg 'config.default.json') -Raw -Encoding UTF8 }) | ConvertFrom-Json).commandPrefix
-    # The import's own error goes to the console, not to the command's streams, so it is read from a nested shell's captured output.
-    $hpInner = "Import-Module '$((Join-Path $hpPkg 'utilities.psm1') -replace "'", "''")' -Force -DisableNameChecking"
-    $hpEncoded = [Convert]::ToBase64String([System.Text.Encoding]::Unicode.GetBytes($hpInner))
+    # The import's own error record is not on Import-Module's streams, so it is read from $Error: every record the import added
+    # that names the value or the cast, beside whatever the import wrote to any stream.
     $hpCommand = "`$env:PSModulePath = '$($hpPkg -replace "'", "''")'; `$env:PROMPTS_ROOT = '$hpHubPath'; " +
-        "`$r = (& (Get-Process -Id `$PID).Path -NoProfile -EncodedCommand '$hpEncoded' 2>&1 | Out-String).Trim(); 'BEGIN'; if (`$r) { `$r }; 'END'; Import-Module '$((Join-Path $hpPkg 'utilities.psm1') -replace "'", "''")' -Force -DisableNameChecking 2>`$null; " +
+        "`$before = `$Error.Count; " +
+        "`$text = (Import-Module '$((Join-Path $hpPkg 'utilities.psm1') -replace "'", "''")' -Force -DisableNameChecking *>&1 | Out-String).Trim(); " +
+        "`$added = `$Error.Count - `$before; " +
+        "`$errs = (@(`$Error | Select-Object -First `$added) | ForEach-Object { [string]`$_ } | Where-Object { `$_ -match 'Int32|agentPort|convert' }) -join ' | '; " +
+        "'IMPORT=[' + `$text + ']'; 'NEWERR=[' + `$errs + ']'; " +
         "'MODULE=' + ((${hpPrefix}Agent -Help 6>&1 | Out-String) -split '\r?\n' | Where-Object { `$_ -match 'as configured' }); " +
         "'SCRIPT=' + ((& '$((Join-Path $hpPkg 'Scripts/Start-Agent.ps1') -replace "'", "''")' -Help 6>&1 | Out-String) -split '\r?\n' | Where-Object { `$_ -match 'as configured' })"
     $hpRows = @(@{ J = $null; Want = 4100 }, @{ J = '0'; Want = 4100 }, @{ J = '4100'; Want = 4100 }, @{ J = '4222'; Want = 4222 }, @{ J = '65535'; Want = 65535 },
-        @{ J = '65536'; Want = 4100 }, @{ J = '-5'; Want = 4100 }, @{ J = '4100.5'; Want = 4100 }, @{ J = 'true'; Want = 4100 },
+        @{ J = '65536'; Want = 4100 }, @{ J = '-5'; Want = 4100 }, @{ J = '4100.5'; Want = 4100 }, @{ J = '4100.7'; Want = 4100 }, @{ J = 'true'; Want = 4100 },
         @{ J = '"abc"'; Want = 4100 }, @{ J = '{ "a": 1 }'; Want = 4100 })
     foreach ($row in $hpRows) {
         $body = "{ `"promptsRoot`": `"$hpHubPath`", `"quietStart`": true"
@@ -1505,7 +1528,7 @@ try {
         Invoke-LockRetry 'write of a scratch file' { [System.IO.File]::WriteAllText($hpLocal, $body + ' }', (New-Object System.Text.UTF8Encoding($false))) }
         $out = (Invoke-ConfigChild -Command $hpCommand).Output
         $shown = if ($null -eq $row.J) { 'unset' } else { $row.J }
-        Assert-True "web.agentPort $shown : the import prints nothing" ($out -match '(?m)^BEGIN\r?\nEND\r?$') $out
+        Assert-True "web.agentPort $shown : the import prints nothing" ($out -match '(?m)^IMPORT=\[\]\r?$' -and $out -match '(?m)^NEWERR=\[\]\r?$') $out
         Assert-True "web.agentPort $shown : Agent -Help names port $($row.Want)" ($out -match "(?m)^MODULE=.*\($($row.Want) as configured\)") $out
         Assert-True "web.agentPort $shown : Start-Agent.ps1 -Help names port $($row.Want), the same as Agent -Help" ($out -match "(?m)^SCRIPT=.*\($($row.Want) as configured\)") $out
     }

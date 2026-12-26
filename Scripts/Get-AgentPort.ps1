@@ -1,9 +1,14 @@
 #
-# Which port the agent is on -- ONE resolver, dot-sourced by both launchers.
+# Which port the agent is on -- ONE rule, dot-sourced by both launchers, the
+# script-rendered help (Show-ConfigHelp.ps1) and the module at import.
 #
 #     . (Join-Path $PSScriptRoot 'Get-AgentPort.ps1')
 #     $port = Get-P20AgentPort -RepoRoot $repoRoot
 #     Set-Item -Path "env:$(Get-P20AgentPortEnvName)" -Value $port
+#
+# ConvertTo-P20AgentPortValue reads one value (unset, port or bad). Get-P20AgentPort
+# is the launchers' reader and refuses a bad one; Read-P20ConfiguredAgentPort is the
+# help's and the import's, and never refuses -- both call the one value rule.
 #
 # The port is DATA: web.agentPort in config.default.json, patched by
 # config.local.json, last read wins (Start-Agent.ps1 owns the -Port override for
@@ -28,7 +33,8 @@ if (-not (Get-Command Get-P20Consts -ErrorAction SilentlyContinue)) {
 
 function Test-P20PortNumber {
     # A TCP port a listener can take: a whole number from 1 to 65535. The one
-    # range, read by Config -Set (Get-ConfigSchema.ps1) and by Get-P20AgentPort.
+    # range, read by Config -Set (Get-ConfigSchema.ps1) and, through
+    # ConvertTo-P20AgentPortValue, by Get-P20AgentPort and Read-P20ConfiguredAgentPort.
     param($Value)
     return ($Value -is [int] -and $Value -ge 1 -and $Value -le 65535)
 }
@@ -45,28 +51,51 @@ function Write-P20AgentPortRefusal {
     return $true
 }
 
+function ConvertTo-P20AgentPortValue {
+    # The ONE reading of a web.agentPort value found in a file, whatever its JSON
+    # type. Answers @{ Kind = 'unset' | 'port' | 'bad'; Port; Shown }.
+    # Absent, null, empty and 0 (read as unset since before the range existed;
+    # Config -Set refuses to write one) are 'unset'; a whole number from 1 to 65535,
+    # as a number or as text, is 'port'; anything else is 'bad', with the text a
+    # refusal names in Shown.
+    param($Raw)
+    if ($null -eq $Raw -or [string]$Raw -eq '') { return @{ Kind = 'unset'; Port = 0; Shown = '' } }
+    $n = 0
+    if (-not [int]::TryParse(([string]$Raw).Trim(), [ref]$n)) { return @{ Kind = 'bad'; Port = 0; Shown = [string]$Raw } }
+    if ($n -eq 0) { return @{ Kind = 'unset'; Port = 0; Shown = '' } }
+    if (-not (Test-P20PortNumber $n)) { return @{ Kind = 'bad'; Port = 0; Shown = [string]$Raw } }
+    return @{ Kind = 'port'; Port = $n; Shown = [string]$Raw }
+}
+
 function Read-P20ConfiguredAgentPort {
-    # The port a NON-refusing reader names -- help lines, the module's own help, the
-    # import: web.agentPort from config.default.json, then config.local.json, where
-    # a value that is not a port (0 included) leaves the earlier file's, or 4100.
+    # The port a NON-refusing reader names -- the module's own help, the script-rendered
+    # help and the import: web.agentPort from config.default.json, then config.local.json,
+    # where a value that is not a port (0 included) leaves the earlier file's, or 4100.
     # Never throws and never prints for a bad value; the launchers refuse it.
-    param([Parameter(Mandatory = $true)][string]$RepoRoot)
+    # -Parsed takes the two files already parsed, default first (a $null entry is a file
+    # that is not there), so the import does not read them twice.
+    param([Parameter(Mandatory = $true)][string]$RepoRoot, [object[]]$Parsed)
     $agentPort = 4100
-    foreach ($name in @('config.default.json', 'config.local.json')) {
-        $path = Join-Path $RepoRoot $name
-        if (-not (Test-Path -LiteralPath $path)) { continue }
-        try {
-            $cfg = Get-Content -LiteralPath $path -Raw -Encoding UTF8 | ConvertFrom-Json
-            if ($cfg.web -and $cfg.web.PSObject.Properties['agentPort']) {
-                $n = 0
-                if ([int]::TryParse(([string]$cfg.web.agentPort).Trim(), [ref]$n) -and (Test-P20PortNumber $n)) { $agentPort = $n }
+    $names = @('config.default.json', 'config.local.json')
+    for ($i = 0; $i -lt 2; $i++) {
+        $name = $names[$i]
+        $cfg = $null
+        if ($PSBoundParameters.ContainsKey('Parsed')) { $cfg = $Parsed[$i] }
+        else {
+            $path = Join-Path $RepoRoot $name
+            if (-not (Test-Path -LiteralPath $path)) { continue }
+            try { $cfg = Get-Content -LiteralPath $path -Raw -Encoding UTF8 | ConvertFrom-Json }
+            catch {
+                if ($name -eq 'config.local.json') {
+                    if (-not (Test-Path Function:\Write-P20ConfigParseWarning)) { . (Join-Path $PSScriptRoot 'Write-ConfigParseWarning.ps1') }
+                    $null = Write-P20ConfigParseWarning -Path $path -Message $_.Exception.Message
+                }
+                continue
             }
         }
-        catch {
-            if ($name -eq 'config.local.json') {
-                if (-not (Test-Path Function:\Write-P20ConfigParseWarning)) { . (Join-Path $PSScriptRoot 'Write-ConfigParseWarning.ps1') }
-                $null = Write-P20ConfigParseWarning -Path $path -Message $_.Exception.Message
-            }
+        if ($cfg -and $cfg.web -and $cfg.web.PSObject.Properties['agentPort']) {
+            $v = ConvertTo-P20AgentPortValue $cfg.web.agentPort
+            if ($v.Kind -eq 'port') { $agentPort = $v.Port }
         }
     }
     return $agentPort
@@ -89,13 +118,9 @@ function Get-P20AgentPort {
             if ($cfg.web -and $cfg.web.PSObject.Properties['agentPort']) { $raw = $cfg.web.agentPort }
             # A value that is there is read as it is, however wrong: -5 or "abc" is
             # SET, and refused as a port below rather than misread as absent.
-            # A 0 has always meant unset here (the default's value stands), so reading it
-            # keeps doing that; Config -Set refuses to write one.
-            if ($null -ne $raw -and [string]$raw -ne '') {
-                $n = 0
-                if (-not [int]::TryParse(([string]$raw).Trim(), [ref]$n)) { $seen = $true; $resolved = [int]::MinValue; $shown = [string]$raw }
-                elseif ($n -ne 0) { $seen = $true; $resolved = $n; $shown = [string]$raw }
-            }
+            $v = ConvertTo-P20AgentPortValue $raw
+            if ($v.Kind -eq 'bad') { $seen = $true; $resolved = [int]::MinValue; $shown = $v.Shown }
+            elseif ($v.Kind -eq 'port') { $seen = $true; $resolved = $v.Port; $shown = $v.Shown }
         }
         catch {
             if ($name -eq 'config.local.json') {
