@@ -33,8 +33,9 @@ exist once, in ``Scripts/Read-Releases.ps1``.
 **Behind Team Agile's gate.** The router is the standup's, so the route is 404
 wherever Team Agile is off -- and the verb is not in the command table there
 either. ``?space=<slug>`` reads another declared Space (an unknown one is 404
-naming it, before any verb runs); ``?card=`` narrows ``cards`` to that card,
-filtered here from the whole read (``cards_named``), 404 when none matches.
+naming it, before any verb runs); ``?card=`` narrows ``cards`` to that card
+by the verb's own ``-Card`` (an id or an exact file, never a partial name), and a card that
+names nothing is the verb's stated refusal, 404 with its sentence.
 
 A missing part -- no clone of the Space's repository on this machine, a clone
 with no release tags, a Space that is not on GitHub -- is ``ok`` false and a
@@ -59,8 +60,10 @@ from .standup import api
 ROUTE = rituals_releases_route().removeprefix(API_PREFIX)
 # The verb, by its name in the CLI's command table; the function is the table's.
 RELEASES_COMMAND = "Releases"
-# Its switch for a read that keeps only the cards: no tracker read behind it.
-RELEASES_CARDS_ONLY = "-CardsOnly"
+# Its switch for one card's read: the verb keeps only that card's rows and asks no tracker.
+# Passed as ``-Card:<value>``, one token, so a value that begins with a dash ("-Space") is the
+# card asked for and not read as the next parameter's name.
+RELEASES_CARD = "-Card"
 
 
 class ReleaseCardRef(BaseModel):
@@ -290,26 +293,18 @@ def _json_object(stdout: str) -> dict | None:
     return data if isinstance(data, dict) else None
 
 
-def cards_named(cards: list[dict], card: str) -> list[dict]:
-    """The cards ``?card=`` names, by the verb's own answer: a card is its
-    folder and its file, and ``card`` matches a row whose ``id`` (the CLI's id
-    rule already applied) or whose ``file`` is exactly it -- never a partial
-    name. An id may match more than one row: an archived card's rounds, and a
-    fresh card in current/ beside an archived one of its name, each kept."""
-    return [c for c in cards if card and (c.get("id") == card or c.get("file") == card)]
-
-
-def read_releases(space: str = "", cards_only: bool = False) -> dict:
+def read_releases(space: str = "", card: str = "") -> dict:
     """``Releases -AsJson`` through the bridge's runner, parsed. Blocking:
-    PowerShell runs here. Any failure of the verb is 502. ``cards_only`` passes
-    ``-CardsOnly``: the verb asks the tracker nothing, for a read that keeps only
-    the cards (a card page's "Shipped in" line)."""
+    PowerShell runs here. A stated refusal of the verb is a 404 when ``card`` named
+    one (the verb's sentence says which card it could not find) and a 400 otherwise;
+    any other failure is 502. ``card`` passes ``-Card``: the verb keeps only that
+    card's rows and asks the tracker nothing, for a card page's "Shipped in" line."""
     function = bridge.command_map().get(RELEASES_COMMAND)
     if not function:
         raise HTTPException(status_code=503, detail=f"'{RELEASES_COMMAND}' is not in this CLI's command table.")
     params = ["-AsJson"]
-    if cards_only:
-        params.append(RELEASES_CARDS_ONLY)
+    if card:
+        params.append(f"{RELEASES_CARD}:{card}")
     if space:
         params += ["-Space", space]
     why = bridge.reject_reason(params)
@@ -323,6 +318,8 @@ def read_releases(space: str = "", cards_only: bool = False) -> dict:
     if result.returncode != 0:
         detail = (result.stderr or result.stdout or "").strip() or f"{RELEASES_COMMAND} exited {result.returncode}"
         write_log("ERR", f"Agent/{RELEASES_COMMAND}", detail[:200])
+        if bridge.is_refusal(result):
+            raise HTTPException(status_code=404 if card else 400, detail=detail)
         raise HTTPException(status_code=502, detail=detail)
     data = _json_object(result.stdout or "")
     if data is None:
@@ -336,14 +333,7 @@ async def get_releases(space: str = "", card: str = ""):
     # 404 naming it before any verb runs, as the milestones route's is.
     if space:
         accounting.space_entry(load_config(), space)
-    # A card's line is git's alone: the verb is not asked to read the tracker for it.
-    data = await asyncio.to_thread(read_releases, space, bool(card))
+    # A card's line is git's alone: -Card asks the verb for that card and nothing of the tracker.
+    # A card that names nothing is the verb's own refusal, a 404 with its sentence.
     # A missing part (ok false) is its sentence, 200, with or without a card.
-    if card and data.get("ok"):
-        # Filtered here, not by the verb's -Card, until the bridge can tell a stated refusal from a failure.
-        named = cards_named(data.get("cards") or [], card)
-        if not named:
-            where = data.get("space") or "this Space"
-            raise HTTPException(status_code=404, detail=f"No card {card} in {where}'s current/ or archive/.")
-        data = {**data, "cards": named}
-    return data
+    return await asyncio.to_thread(read_releases, space, card)

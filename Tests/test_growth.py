@@ -37,6 +37,7 @@ try:
     from fastapi.testclient import TestClient
 
     from agent.core import config
+    from agent.core import consts as C
 except Exception as e:  # pragma: no cover - environment without the deps
     skip_module(f"cannot import the app ({type(e).__name__}: {e})")
 
@@ -356,9 +357,14 @@ class ReviewsTests(_RoutesCase):
             "StartDate must be before or equal to EndDate",
         ):
             with self.subTest(sentence=sentence):
-                r = self._generate_through_the_bridge(1, stderr=sentence + "\n")
+                r = self._generate_through_the_bridge(C.bridge_refusal_exit_code(), stderr=sentence + "\n")
                 self.assertEqual(r.status_code, 400)
                 self.assertEqual(r.json()["detail"], sentence)
+
+    def test_generate_answers_a_function_that_threw_as_a_500(self):
+        r = self._generate_through_the_bridge(1, stderr="a bug in the verb\n")
+        self.assertEqual(r.status_code, 500)
+        self.assertIn("a bug in the verb", r.json()["detail"])
 
     def test_generate_keeps_a_500_for_the_bridges_own_failures(self):
         for code in (2, 127):
@@ -366,6 +372,20 @@ class ReviewsTests(_RoutesCase):
                 r = self._generate_through_the_bridge(code, stderr="bridge.ps1: no toolkit manifest\n")
                 self.assertEqual(r.status_code, 500)
                 self.assertIn("bridge.ps1", r.json()["detail"])
+
+    def test_the_preview_answers_a_stated_refusal_as_a_400(self):
+        import subprocess
+
+        from agent.ado import bridge
+
+        done = subprocess.CompletedProcess(["pwsh"], C.bridge_refusal_exit_code(), "", "nothing to publish\n")
+        with (
+            mock.patch.object(bridge, "command_map", return_value={"PublishWorkReview": "Publish-P20WorkReview"}),
+            mock.patch.object(bridge, "_run", return_value=done),
+        ):
+            r = self.client.get("/api/review-preview")
+        self.assertEqual(r.status_code, 400)
+        self.assertEqual(r.json()["detail"], "nothing to publish")
 
     def test_the_preview_keeps_a_500_for_a_throw(self):
         import subprocess

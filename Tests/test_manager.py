@@ -553,6 +553,22 @@ class Create(ManagerRouteTestCase):
         self.assertFalse(self.session("2026-03-05.md").exists(), "a draft was scaffolded beside the closed session")
         self.assertIn("**Closed:**", closed.read_text(encoding="utf-8"))
 
+    def _create_through_a_stubbed_child(self, returncode, stderr):
+        import subprocess
+
+        done = subprocess.CompletedProcess(["pwsh"], returncode, "", stderr)
+        with (
+            mock.patch.object(bridge, "command_map", return_value={"NewMeeting": "New-P20Meeting"}),
+            mock.patch.object(bridge, "_run", return_value=done),
+        ):
+            return self.client.post("/api/manager", json={"date": "2026-03-05"})
+
+    def test_a_stated_refusal_of_the_verb_is_400_and_a_throw_is_500(self):
+        refused = self._create_through_a_stubbed_child(consts.bridge_refusal_exit_code(), "no hub found\n")
+        self.assertEqual((refused.status_code, refused.json()["detail"]), (400, "no hub found"))
+        threw = self._create_through_a_stubbed_child(1, "a bug\n")
+        self.assertEqual(threw.status_code, 500)
+
 
 class Update(ManagerRouteTestCase):
     def test_saves_the_form_fields(self):

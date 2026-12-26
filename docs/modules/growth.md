@@ -240,7 +240,7 @@ start, a hub that is not configured, a range with no work or no readable file (t
 message then names any link the scan left out because it leads out of the hub), a review
 folder that would land outside the hub, and a review that already exists and has been
 edited or written up. Through the bridge each is a non-zero exit with the sentence on
-stderr, which `POST /review/generate` answers as a 400 whose `detail` is that sentence.
+stderr and the bridge's refusal exit code, which `POST /review/generate` answers as a 400 whose `detail` is that sentence (a verb that threw is a 500).
 
 `PROMPTS_REVIEWS_DIR` redirects the physical write while `file_path` stays the
 logical `reviews/...` path. That is how the suite runs it against a scratch hub.

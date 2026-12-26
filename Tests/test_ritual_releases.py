@@ -279,8 +279,18 @@ class TheRoute(unittest.TestCase):
     def _run(self, function, params, timeout, extra_env=None):
         self.calls.append((function, list(params)))
         out = ""
-        if self.code == 0 and self.reply is not None:
-            out = "WARNING: a word on the way up\n" + json.dumps(self.reply, indent=2)
+        reply = self.reply
+        if any(p.startswith("-Card:") for p in params) and reply is not None and reply.get("ok"):
+            # The verb's own -Card: an id or an exact file, never a partial name; none is its stated refusal.
+            card = next(p for p in params if p.startswith("-Card:")).removeprefix("-Card:")
+            named = [c for c in reply.get("cards") or [] if c.get("id") == card or c.get("file") == card]
+            if not named:
+                return subprocess.CompletedProcess(
+                    ["pwsh"], C.bridge_refusal_exit_code(), stdout="", stderr=f"No card {card} in this Space."
+                )
+            reply = {**reply, "cards": named}
+        if self.code == 0 and reply is not None:
+            out = "WARNING: a word on the way up\n" + json.dumps(reply, indent=2)
         return subprocess.CompletedProcess(["pwsh"], self.code, stdout=out, stderr=self.err)
 
     def test_the_route_is_the_contract_path(self):
@@ -852,11 +862,10 @@ class TheRoute(unittest.TestCase):
         )
         self.assertEqual(cards["K7M2"]["alsoIn"], [])
 
-    def test_space_passes_through_and_card_is_filtered_here_not_passed(self):
-        # The card is filtered here; the verb is told only that the cards are all this
-        # read keeps (-CardsOnly), so it asks the tracker nothing.
+    def test_space_and_card_are_passed_to_the_verb(self):
+        # The verb keeps the card's rows (-Card) and asks the tracker nothing.
         self.client.get(f"{self.path}?space=gadgets&card=K7M2")
-        self.assertEqual(self.calls, [("Get-P20Releases", ["-AsJson", "-CardsOnly", "-Space", "gadgets"])])
+        self.assertEqual(self.calls, [("Get-P20Releases", ["-AsJson", "-Card:K7M2", "-Space", "gadgets"])])
 
     def test_a_read_without_a_card_asks_for_the_whole_read(self):
         self.client.get(f"{self.path}?space=gadgets")
@@ -914,12 +923,36 @@ class TheRoute(unittest.TestCase):
             self.assertEqual(res.status_code, 404, asked)
             self.assertIn(f"No card {asked}", res.json()["detail"])
 
-    def test_with_a_card_any_failure_of_the_verb_is_502(self):
-        for code in (1, 2):
+    def test_with_a_card_a_failure_of_the_verb_is_502_and_its_stated_refusal_is_404(self):
+        # exit 1 the function threw, 2 the bridge's own pre-flight, 127 no such function: failures.
+        for code in (1, 2, 127):
             self.code, self.err = code, "Error: it broke"
             res = self.client.get(f"{self.path}?card=K7M2")
             self.assertEqual(res.status_code, 502, code)
             self.assertIn("it broke", res.json()["detail"])
+        self.code, self.err = C.bridge_refusal_exit_code(), "Error: it said no"
+        res = self.client.get(f"{self.path}?card=K7M2")
+        self.assertEqual(res.status_code, 404)
+        self.assertIn("it said no", res.json()["detail"])
+
+    def test_a_card_that_begins_with_a_dash_is_the_cards_value_not_a_parameter(self):
+        res = self.client.get(f"{self.path}?card=-Space")
+        self.assertEqual(res.status_code, 404)
+        self.assertEqual(self.calls, [("Get-P20Releases", ["-AsJson", "-Card:-Space"])])
+
+    def test_a_backlog_card_is_found_with_its_row(self):
+        planned = {**_answer()["cards"][0], "id": "B7B7", "file": "B7B7-planned.prompt.md", "folder": "backlog"}
+        planned = {**planned, "state": "noCommit", "shippedIn": None, "line": "No commit"}
+        self.reply = {**_answer(), "cards": [*_answer()["cards"], planned]}
+        res = self.client.get(f"{self.path}?card=B7B7")
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual([(c["folder"], c["state"]) for c in res.json()["cards"]], [("backlog", "noCommit")])
+
+    def test_a_stated_refusal_without_a_card_is_400_and_a_thrown_failure_502(self):
+        self.code, self.err = C.bridge_refusal_exit_code(), "Error: no such space"
+        self.assertEqual(self.client.get(self.path).status_code, 400)
+        self.code = 1
+        self.assertEqual(self.client.get(self.path).status_code, 502)
 
     def test_with_a_card_a_missing_part_is_still_its_sentence_200(self):
         self.reply = {**_answer(), "ok": False, "reason": "No release tags yet.", "tags": [], "cards": []}
@@ -985,14 +1018,17 @@ class TheRouteWithTheFlagOff(TheRoute):
     test_a_shipped_releases_groups_and_reached_milestones_pass_through_the_shared_table = None
     test_a_shipped_releases_groups_by_tag_time_pass_through_the_shared_table = None
     test_a_verb_that_predates_shipped_groups_still_reads_with_none = None
-    test_space_passes_through_and_card_is_filtered_here_not_passed = None
+    test_space_and_card_are_passed_to_the_verb = None
     test_a_read_without_a_card_asks_for_the_whole_read = None
     test_a_card_found_is_its_rows_by_id_or_exact_file_each_folder_kept = None
     test_with_a_card_a_missing_part_is_still_its_sentence_200 = None
     test_an_unknown_space_is_404_naming_it_and_no_verb_runs = None
     test_a_missing_part_is_the_verbs_sentence_served_200 = None
     test_a_card_that_names_nothing_is_404_never_a_partial_name = None
-    test_with_a_card_any_failure_of_the_verb_is_502 = None
+    test_with_a_card_a_failure_of_the_verb_is_502_and_its_stated_refusal_is_404 = None
+    test_a_stated_refusal_without_a_card_is_400_and_a_thrown_failure_502 = None
+    test_a_card_that_begins_with_a_dash_is_the_cards_value_not_a_parameter = None
+    test_a_backlog_card_is_found_with_its_row = None
     test_a_tags_card_carries_its_folder = None
     test_a_verb_that_fails_is_502_with_what_it_said = None
     test_no_json_is_502 = None

@@ -320,6 +320,9 @@ $expected = [ordered]@{
     'ghReads.repoMissing'       = 'could not resolve to a repository,not found (http 404),http 404'
     # Claude Code usage: /env's flag (and the inventory row's key), and the burn route.
     'usage.envFlag'             = 'claudeUsage'
+    # The bridge's refusal contract: Invoke-CommandScript.ps1 and bridge.ps1 read the id, bridge.ps1 and the agent the exit code.
+    'bridge.refusalErrorId'     = 'P20StatedRefusal'
+    'bridge.refusalExitCode'    = '3'
     # The Azure DevOps sign-in: the one command the hints say, and /env's field for the strip.
     'signIn.azCommand'          = 'az login --allow-no-subscriptions'
     'signIn.envField'           = 'azSignIn'

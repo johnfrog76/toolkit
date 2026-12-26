@@ -179,5 +179,79 @@ class AMistypedNumberIsAnErrorWithItsSentence(unittest.TestCase):
                 self.assertNotIn("Cannot process argument transformation", error)
 
 
+def bridge_ps1():
+    from agent.ado import bridge
+
+    return bridge.BRIDGE_PS1
+
+
+@unittest.skipUnless(HAVE_PWSH, "needs pwsh to run the CLI")
+class AStatedRefusalHasItsOwnExitCode(unittest.TestCase):
+    """A refusal, a throw and the bridge's own pre-flight failure are three exit codes.
+
+    The agent maps the first to a 400 and the others to a 500, so the bridge has
+    to say which it was: the CLI raises a stated refusal with an error id, and
+    bridge.ps1 exits with consts.json ``bridge.refusalExitCode`` for it, where a
+    throw that stated nothing is 1 and its own failures are 2 and 127.
+    """
+
+    def _child(self, function, params):
+        from agent.ado import bridge
+
+        return bridge._run(function, params, 120), bridge
+
+    def test_a_refusal_through_the_route_carries_the_refusal_code(self):
+        from agent.core import consts
+
+        body = client.post("/api/cmd/Archive", json={"params": [NO_SUCH_CARD]}).json()
+        self.assertEqual(body["status"], "error", body)
+        self.assertEqual(body["exit_code"], consts.bridge_refusal_exit_code(), body)
+        self.assertIn(NO_SUCH_CARD, body["error"])
+
+    def test_a_refusal_is_a_refusal_to_the_agent(self):
+        found, bridge = self._child("Move-P20PromptToArchive", [NO_SUCH_CARD])
+        self.assertTrue(bridge.is_refusal(found), (found.returncode, found.stderr))
+        self.assertIn(NO_SUCH_CARD, found.stderr)
+
+    def test_a_wrapper_refusal_is_a_refusal_too(self):
+        found, bridge = self._child("Get-P20ToolkitLog", ["-Days", "abc"])
+        self.assertTrue(bridge.is_refusal(found), (found.returncode, found.stderr))
+        self.assertIn("'abc' is not a number of days.", found.stderr)
+
+    def test_a_throw_is_a_failure_exit_1(self):
+        found, bridge = self._child(
+            "Invoke-ToolkitScript", ["-Path", "/no/such/script.ps1", "-Name", "Boom", "-Prefix", "tk"]
+        )
+        self.assertEqual(found.returncode, 1, found.stderr)
+        self.assertFalse(bridge.is_refusal(found))
+
+    def test_a_value_that_begins_with_a_dash_binds_as_the_value_in_the_colon_form(self):
+        # The form the releases route passes -Card in: one token, so "-Space" is the value.
+        found, bridge = self._child("Get-P20ToolkitLog", ["-Days:-Space"])
+        self.assertTrue(bridge.is_refusal(found), (found.returncode, found.stderr))
+        self.assertIn("'-Space' is not a number of days.", found.stderr)
+
+    def test_no_function_name_is_the_bridges_own_exit_2(self):
+        # bridge.ps1 straight, as _run starts it but with nothing after the script path.
+        import subprocess
+
+        from agent.core.hosts import host_argv
+
+        argv = host_argv(str(bridge_ps1()))
+        found = subprocess.run(argv, capture_output=True, text=True, timeout=120, check=False)
+        self.assertEqual(found.returncode, 2, found.stderr)
+        self.assertIn("no function name", found.stderr)
+
+    def test_a_function_the_bridge_cannot_find_is_127_and_not_a_refusal(self):
+        found, bridge = self._child("No-Such-Function-Here", [])
+        self.assertEqual(found.returncode, 127, found.stderr)
+        self.assertFalse(bridge.is_refusal(found))
+
+    def test_the_refusal_code_is_none_of_the_bridges_own(self):
+        from agent.core import consts
+
+        self.assertNotIn(consts.bridge_refusal_exit_code(), (0, 1, 2, 127))
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

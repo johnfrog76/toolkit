@@ -323,6 +323,67 @@ $bridged = Invoke-Guard $script:statedProbe -Environment @{ TOOLKIT_QUIET_STARTU
 Assert-True "the refusal is re-raised for a non-interactive caller" ($bridged.ExitCode -ne 0)
 Assert-True "the re-raise carries the stated sentence" ($bridged.Output -match 'the card is not in current/')
 
+# And it says WHICH it was: a stated refusal is raised with the error id consts.json
+# names (bridge.refusalErrorId), which bridge.ps1 turns into bridge.refusalExitCode so
+# the agent can answer a caller's mistake with a 400 and a bug with a 500. A throw that
+# stated nothing carries no such id.
+$refusalId = [string]((Get-Content (Join-Path $pkgRoot 'consts.json') -Raw -Encoding UTF8 | ConvertFrom-Json).bridge.refusalErrorId)
+# A child in the host this suite runs in (Invoke-P20TestHost: powershell.exe under 5.1, pwsh under 7), isolated
+# as Invoke-ChildRun is: the scratch hub and the shipped Space, the module path limited to this package.
+function Invoke-HostChild {
+    param([string]$Snippet, [hashtable]$Environment = @{})
+    $ErrorActionPreference = 'Continue'
+    $spaceVar = (Get-Content (Join-Path $pkgRoot 'consts.json') -Raw -Encoding UTF8 | ConvertFrom-Json).env.activeSpace
+    $envMap = @{ $spaceVar = 'azure-demo'; PROMPTS_ROOT = $script:scratchHub }
+    foreach ($k in $Environment.Keys) { $envMap[$k] = $Environment[$k] }
+    $envLines = ''
+    foreach ($k in $envMap.Keys) { $envLines += "`$env:$k = '$(([string]$envMap[$k]) -replace "'", "''")'`n" }
+    $body = "$envLines`n$(Get-IsolationLine)`n$Snippet"
+    $out = (@(Invoke-P20TestHost -NonInteractive -Command $body) | ForEach-Object { "$_" }) -join "`n"
+    return [pscustomobject]@{ Output = $out; ExitCode = $LASTEXITCODE }
+}
+function Get-RaisedErrorId {
+    param([string]$Body)
+    $snippet = @"
+Import-Module '$modPath' -DisableNameChecking -Force *> `$null
+`$m = Get-Module | Where-Object { `$_.Path -eq '$modPath' } | Select-Object -First 1
+try { & `$m { $Body } } catch { Write-Host "RAISEDID=`$(`$_.FullyQualifiedErrorId)" ; Write-Host "RAISEDMSG=`$(`$_.Exception.Message)" }
+exit 0
+"@
+    return (Invoke-HostChild $snippet -Environment @{ TOOLKIT_QUIET_STARTUP = '1' }).Output
+}
+$idStated = Get-RaisedErrorId "Invoke-ToolkitScript -Path '$($script:statedProbe)' -Name 'zzProbe' -Prefix 'zz'"
+Assert-True "a stated refusal is raised with the refusal id" ($idStated -match ('(?m)^RAISEDID=' + [regex]::Escape($refusalId) + '\s*$')) $idStated
+Assert-True "and the raised message is the stated sentence alone" ($idStated -match '(?m)^RAISEDMSG=the card is not in current/\.\s*$') $idStated
+$idThrew = Get-RaisedErrorId "Invoke-ToolkitScript -Path '$($script:throwsProbe)' -Name 'zzProbe' -Prefix 'zz'"
+Assert-True "a throw that stated nothing is raised without it" ($idThrew -match '(?m)^RAISEDID=' -and $idThrew -notmatch [regex]::Escape($refusalId)) $idThrew
+$idSilent = Get-RaisedErrorId "Invoke-ToolkitScript -Path '$($script:silentProbe)' -Name 'zzProbe' -Prefix 'zz'"
+Assert-True "a silent non-zero exit is raised without it" ($idSilent -match '(?m)^RAISEDID=' -and $idSilent -notmatch [regex]::Escape($refusalId)) $idSilent
+$idWrapper = Get-RaisedErrorId "Write-WrapperRefusal -Name 'zzProbe' -Message 'the wrapper says no.' -Hint 'try again.'"
+Assert-True "a wrapper's own refusal is raised with the refusal id" ($idWrapper -match ('(?m)^RAISEDID=' + [regex]::Escape($refusalId) + '\s*$')) $idWrapper
+
+# bridge.ps1 itself, typed as the agent types it: a refusal, a throw, a function it cannot
+# find and a call with no name are four different exit codes, and the refusal's is the one
+# consts.json states.
+$bridgePs1 = Join-Path $pkgRoot 'agent/ado/bridge.ps1'
+$refusalCode = [int]((Get-Content (Join-Path $pkgRoot 'consts.json') -Raw -Encoding UTF8 | ConvertFrom-Json).bridge.refusalExitCode)
+function Invoke-BridgeChild {
+    param([string[]]$Arguments)
+    $argList = (@($Arguments | ForEach-Object { "'" + ($_ -replace "'", "''") + "'" })) -join ' '
+    $run = Invoke-HostChild "& '$($bridgePs1 -replace "'", "''")' $argList; exit `$LASTEXITCODE"
+    return @{ Code = $run.ExitCode; Out = $run.Output }
+}
+$bRefuse = Invoke-BridgeChild @('Move-P20PromptToArchive', 'zz-no-such-card-zz')
+Assert-True "bridge.ps1 exits with the refusal code for a stated refusal (got $($bRefuse.Code))" ($bRefuse.Code -eq $refusalCode) $bRefuse.Out
+Assert-True "and the sentence is on its stderr" ($bRefuse.Out -match 'zz-no-such-card-zz') $bRefuse.Out
+$bThrow = Invoke-BridgeChild @('Invoke-ToolkitScript', '-Path', $script:throwsProbe, '-Name', 'zzProbe', '-Prefix', 'zz')
+Assert-True "bridge.ps1 exits 1 for a function that threw (got $($bThrow.Code))" ($bThrow.Code -eq 1) $bThrow.Out
+$bMissing = Invoke-BridgeChild @('No-Such-Function-Here')
+Assert-True "bridge.ps1 exits 127 for a function it cannot find (got $($bMissing.Code))" ($bMissing.Code -eq 127) $bMissing.Out
+$bNone = Invoke-BridgeChild @()
+Assert-True "bridge.ps1 exits 2 for no function name (got $($bNone.Code))" ($bNone.Code -eq 2) $bNone.Out
+Assert-True "the refusal code is none of bridge.ps1's own" (@(0, 1, 2, 127) -notcontains $refusalCode)
+
 
 # ── The Tier-1 gate is a stated refusal, and -Help is never behind it ────────
 # Every ADO verb asks Test-AdoAvailable first. It used to print a page of one

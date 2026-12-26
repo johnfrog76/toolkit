@@ -540,9 +540,10 @@ async def create_manager_session(req: ManagerCreateRequest):
 
     said = (result.stderr or result.stdout or "").strip()
     if result.returncode != 0:
-        # A stated refusal (exit 2) or a failure. The two refusals were read
-        # above, so this is the race, or a hub the verb could not find.
-        status = 409 if "already" in said else 500
+        # A stated refusal or a failure. The two refusals were read above, so a
+        # refusal here is the race ("already"), or a hub the verb could not find
+        # (the caller's to fix); a thrown failure is a 500.
+        status = 409 if "already" in said else (400 if bridge.is_refusal(result) else 500)
         raise HTTPException(status_code=status, detail=said or f"{NEW_MEETING_COMMAND} exited {result.returncode}")
     if not path.exists():
         # "already exists" is exit 0 from the verb (it returns the card), and

@@ -22,6 +22,20 @@
 # knowing"). A literal inside a function reads the same in every call shape.
 function Get-P20StatedRefusalExitCode { 2 }
 
+# What a non-interactive caller is handed for a STATED refusal: the sentence,
+# raised as an error record whose id (consts.json bridge.refusalErrorId) says
+# "this was a refusal, not a failure". agent/ado/bridge.ps1 reads the id and exits
+# with the refusal's own code, so the agent can answer a caller's mistake with a
+# 400 and a bug with a 500. A string thrown instead carries no id, and reads as a
+# failure -- which is what a throw that is not a refusal is.
+function New-P20RefusalRecord {
+    param([Parameter(Mandatory)][string]$Sentence)
+    if (-not (Test-Path Function:\Get-P20Consts)) { . (Join-Path $PSScriptRoot 'Get-Consts.ps1') }
+    $id = [string](Get-P20Consts).bridge.refusalErrorId
+    $exception = New-Object System.InvalidOperationException($Sentence)
+    return (New-Object System.Management.Automation.ErrorRecord($exception, $id, [System.Management.Automation.ErrorCategory]::InvalidOperation, $null))
+}
+
 # -- One guard for every wrapper -----------------------------------------------
 # Runs a command's script and reads the exit code it left behind:
 #
@@ -37,8 +51,9 @@ function Get-P20StatedRefusalExitCode { 2 }
 # agent/ado/bridge.ps1 exits on whether the FUNCTION threw, deliberately, so a
 # verb that catches its own failure and returns cleanly reports `success` to the
 # web UI. For one of those -- TOOLKIT_QUIET_STARTUP, which the agent sets -- the
-# stated refusal is re-raised AFTER the guard, unreported, so the bridge exits
-# non-zero with the stated sentence on stderr and the browser is told `error`.
+# stated refusal is re-raised AFTER the guard, unreported, as an error record
+# carrying the refusal id, so the bridge exits with the refusal code and the stated
+# sentence on stderr, and the browser is told `error` (a failure is a plain throw).
 # It is never re-raised in a terminal: there the exit code is readable and a
 # raw error record is exactly what this contract exists to remove.
 function Invoke-ToolkitScript {
@@ -90,13 +105,14 @@ function Invoke-ToolkitScript {
         # non-interactive caller is told the same way a stated refusal tells it.
         if ($code) { $global:LASTEXITCODE = $code }
         else { $global:LASTEXITCODE = (Get-P20StatedRefusalExitCode) }
+        # A throw that said nothing of its own is a failure: no refusal id.
         if ($env:TOOLKIT_QUIET_STARTUP) { throw $failure }
         return
     }
 
     if ($refusal) {
         $global:LASTEXITCODE = (Get-P20StatedRefusalExitCode)
-        if ($env:TOOLKIT_QUIET_STARTUP) { throw $refusal }
+        if ($env:TOOLKIT_QUIET_STARTUP) { throw (New-P20RefusalRecord -Sentence $refusal) }
     }
 }
 
@@ -115,7 +131,7 @@ function Write-WrapperRefusal {
     if (-not $sentence) { $sentence = "$Name refused the request." }
     Write-ToolkitLog -Type ERR -Source $Name -Detail $sentence
     $global:LASTEXITCODE = (Get-P20StatedRefusalExitCode)
-    if ($env:TOOLKIT_QUIET_STARTUP) { throw $sentence }
+    if ($env:TOOLKIT_QUIET_STARTUP) { throw (New-P20RefusalRecord -Sentence $sentence) }
 }
 
 # -- A number a person types ----------------------------------------------------

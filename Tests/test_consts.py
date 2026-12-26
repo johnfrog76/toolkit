@@ -460,6 +460,9 @@ EXPECTED = {
     ("ghReads", "repoMissing"): ["could not resolve to a repository", "not found (http 404)", "http 404"],
     # Claude Code usage: /env's flag (the inventory row's key) and the burn route.
     ("usage", "envFlag"): "claudeUsage",
+    # The bridge's refusal contract: the id the CLI raises a stated refusal with, and bridge.ps1's exit code for it.
+    ("bridge", "refusalErrorId"): "P20StatedRefusal",
+    ("bridge", "refusalExitCode"): 3,
     ("usage", "burnRoute"): "/api/usage/burn",
     # The Azure DevOps sign-in: the one command all three halves name, and /env's field for the strip.
     ("signIn", "azCommand"): "az login --allow-no-subscriptions",
@@ -822,6 +825,7 @@ class ThisHalfReadsIt(unittest.TestCase):
                 "{why}", EXPECTED[("signIn", "refusalTierWhy")].replace("{space}", "'x'").replace("{code}", "TF400813")
             ),
         )
+        self.assertEqual(C.bridge_refusal_exit_code(), EXPECTED[("bridge", "refusalExitCode")])
         self.assertEqual(C.usage_env_flag(), EXPECTED[("usage", "envFlag")])
         self.assertEqual(C.usage_burn_route(), EXPECTED[("usage", "burnRoute")])
         self.assertEqual(list(C.card_backup_suffixes()), EXPECTED[("cardFiles", "backupSuffixes")])

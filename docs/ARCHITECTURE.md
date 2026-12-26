@@ -199,7 +199,10 @@ callable on the next request too. Parameters travel as process argv -- no comman
 or parsed on either side -- and a reply is always a `CommandResponse` with one of four statuses
 (`success`, `error`, `rejected` -- nothing ran, `timeout`). `agent/README.md`, "The bridge" has the
 rest: which PowerShell it picks, the size limits, per-verb timeouts, and the exit-code contract a
-verb that catches its own failure still honours.
+verb that catches its own failure still honours. A verb's stated refusal reaches the bridge marked
+(an error id, `consts.json` `bridge.refusalErrorId`) and `bridge.ps1` exits with its own code for it
+(`bridge.refusalExitCode`, 3; a function that threw is 1, its pre-flight failures 2 and 127), so a route that
+calls a verb answers a refusal as a 400 and a failure as a 500 or 502.
 
 ## The web UI
 
