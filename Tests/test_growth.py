@@ -333,7 +333,8 @@ class ReviewsTests(_RoutesCase):
             self.assertEqual(r.status_code, 400)
             self.assertEqual(r.json()["detail"], f"{flag} {bad} is not a date on the calendar.")
 
-    def test_generate_passes_the_first_and_last_day_of_the_calendar_to_the_verb(self):
+    def test_generate_hands_the_calendars_first_and_last_day_to_the_verb(self):
+        # The route only checks the dates; the git window is the verb's, pinned in its own suite.
         import subprocess
 
         from agent.ado import bridge
