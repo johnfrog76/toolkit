@@ -650,9 +650,24 @@ catch {
 }
 finally { }
 
-# The same stand-in for a card linked to an issue: the pull request is made and the comment on the issue is refused.
+# A card linked to an issue: the pull request is made and the comment on the issue is refused.
 $amIssueCard = $ghCard -replace '\*\*ADO Link:\*\* \(not linked\)', '**ADO Link:** https://github.com/acme/widgets/issues/7' -replace 'Task K7M2', 'Task 7'
-$amIssueSnippet = "$ghTier`n$amPath`nSet-Location '$outside'`n${cfgPrefix}NewPR 7`n'LASTEXITCODE=' + `$LASTEXITCODE`nexit `$LASTEXITCODE"
+# Here gh is a function, not the shim: the pull request's body and the comment
+# carry a line break, which a .cmd stand-in on Windows could never be handed
+# (the reader refuses it before cmd.exe reads it), while the real gh, an
+# executable, takes it. The reader answers a function before a program.
+$amIssueGh = @'
+function global:gh {
+    $a = @($args)
+    $global:LASTEXITCODE = 0
+    if ($a[0] -eq 'api' -and "$($a[1])" -like 'repos/*/branches/*') { return }
+    if ($a[0] -eq 'repo') { return 'main' }
+    if ($a[0] -eq 'pr' -and $a[1] -eq 'create') { return 'https://github.com/acme/widgets/pull/55' }
+    if ($a[0] -eq 'issue' -and $a[1] -eq 'comment') { [Console]::Error.WriteLine('gh: HTTP 403'); $global:LASTEXITCODE = 1; return }
+    [Console]::Error.WriteLine('gh: unexpected call'); $global:LASTEXITCODE = 1
+}
+'@
+$amIssueSnippet = "$ghTier`n$amPath`n$amIssueGh`nSet-Location '$outside'`n${cfgPrefix}NewPR 7`n'LASTEXITCODE=' + `$LASTEXITCODE`nexit `$LASTEXITCODE"
 try {
     foreach ($sh in $shells) {
         Remove-Item (Join-Path $amHub 'widgets/current/*') -Force -ErrorAction SilentlyContinue
