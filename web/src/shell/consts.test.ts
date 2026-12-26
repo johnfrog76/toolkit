@@ -37,6 +37,7 @@ import {
   REPLY_STATUSES_BY_TRACKER,
   SIGN_IN,
   USAGE,
+  BRIDGE,
   VISIBILITY,
   toRegExp,
 } from "./consts";
@@ -576,6 +577,10 @@ describe("consts.json", () => {
       kinds: [".prompt.md", ".md"],
       notSuffixes: [".notes.md"],
     });
+    // The bridge's refusal contract: the error id the CLI raises a stated refusal with, and bridge.ps1's exit code for it.
+    const { _: bridgeDoc, ...bridgeKeys } = BRIDGE as typeof BRIDGE & { _: string };
+    expect(bridgeDoc).toMatch(/pre-flight/);
+    expect(bridgeKeys).toEqual({ refusalErrorId: "P20StatedRefusal", refusalExitCode: 3 });
     // Claude Code usage: /env's flag (the CLI inventory row's key) and the burn route.
     const { _: usageDoc, ...usageKeys } = USAGE as typeof USAGE & { _: string };
     expect(usageDoc).toMatch(/Burn -AsJson/);
@@ -709,6 +714,7 @@ describe("consts.json", () => {
         "agent",
         "assets",
         "billing",
+        "bridge",
         "cardFiles",
         "communication",
         "design",

@@ -967,6 +967,12 @@ def ado_refusal_tier_why(space: str, code: str) -> str:
     return consts()["signIn"]["refusalTierWhy"].replace("{space}", space).replace("{code}", code)
 
 
+def bridge_refusal_exit_code() -> int:
+    """``3`` -- the code bridge.ps1 exits with for a verb's stated refusal. Not 1 (the
+    function threw), 2 (its pre-flight failed) or 127 (no such function)."""
+    return int(consts()["bridge"]["refusalExitCode"])
+
+
 def usage_env_flag() -> str:
     """``claudeUsage`` -- the name of the top-level boolean ``GET /api/env`` carries for
     Claude Code usage on this machine, and the inventory row's key; the System page's

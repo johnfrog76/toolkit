@@ -84,20 +84,12 @@ class ReviewGenerateResponse(BaseModel):
 # ---------------------------------------------------------------------------
 
 
-# bridge.ps1's exit code for "the function threw"; its own pre-flight failures are other codes.
-_FUNCTION_THREW = 1
-
-
-async def run_cli_json(command: str, params: list[str], *, refusal_status: int = 500) -> dict:
+async def run_cli_json(command: str, params: list[str]) -> dict:
     """Run one CLI verb through the bridge and parse its JSON.
 
-    ``refusal_status`` is the HTTP status for a verb that threw: bridge.ps1
-    exits 1 when the function threw, with the message on stderr, and a stated
-    refusal reaches it that way. The bridge cannot yet tell a refusal from a
-    bug, so on a route that passes 400 a throw of either answers 400 with the
-    message as the detail. Any other non-zero code is the bridge's own
-    pre-flight failure (2 for the manifest or import, 127 for a function it
-    cannot find) and is always a 500, as is a route that passes nothing.
+    A verb's stated refusal (bridge.ps1's refusal exit code) is a 400 carrying its
+    sentence: the caller's to fix. Any other failure -- the function threw, or
+    the bridge's own pre-flight failed -- is a 500.
 
     The bridge's allowlist is the CLI's own command table, so a verb this
     module contributes is callable here the moment its module is switched on --
@@ -118,8 +110,7 @@ async def run_cli_json(command: str, params: list[str], *, refusal_status: int =
 
     if result.returncode != 0:
         detail = (result.stderr or result.stdout or "").strip() or f"{command} exited {result.returncode}"
-        status = refusal_status if result.returncode == _FUNCTION_THREW else 500
-        raise HTTPException(status_code=status, detail=detail)
+        raise HTTPException(status_code=400 if bridge.is_refusal(result) else 500, detail=detail)
 
     data = _json_object(result.stdout or "")
     if data is None:
@@ -203,9 +194,6 @@ async def generate_review(req: ReviewGenerateRequest):
             "-Slugs",
             ",".join(sorted_slugs),
         ],
-        # The verb refuses a range it cannot review, or one already written up,
-        # with its sentence on stderr and a non-zero exit: the caller's to fix.
-        refusal_status=400,
     )
 
     missing = {"review", "file_path", "files_scanned", "files_included"} - data.keys()
