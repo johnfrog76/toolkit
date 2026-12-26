@@ -1413,7 +1413,8 @@ try {
             $file = Join-Path $tableDir $pair.File
             Remove-Item $file -ErrorAction SilentlyContinue
             if ($row.PSObject.Properties[$pair.Key]) {
-                $valueJson = ConvertTo-Json -InputObject $row.($pair.Key) -Compress
+                # Windows PowerShell 5.1 writes a $null as nothing at all, which would leave the file unreadable.
+                $valueJson = if ($null -eq $row.($pair.Key)) { 'null' } else { ConvertTo-Json -InputObject $row.($pair.Key) -Compress }
                 [System.IO.File]::WriteAllText($file, "{ `"web`": { `"agentPort`": $valueJson } }", $noBom)
             }
             elseif ($pair.Key -eq 'default') { [System.IO.File]::WriteAllText($file, '{ }', $noBom) }
