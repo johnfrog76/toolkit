@@ -368,20 +368,34 @@ Assert-True "a wrapper's own refusal is raised with the refusal id" ($idWrapper 
 $bridgePs1 = Join-Path $pkgRoot 'agent/ado/bridge.ps1'
 $refusalCode = [int]((Get-Content (Join-Path $pkgRoot 'consts.json') -Raw -Encoding UTF8 | ConvertFrom-Json).bridge.refusalExitCode)
 function Invoke-BridgeChild {
+    # The child gets the argv the agent sends: <host> -NoProfile -File bridge.ps1 <tokens>, every token its own
+    # argument. A token written into a -Command string would be quoted, and a quoted '-Path' is a value, not a name.
     param([string[]]$Arguments)
-    $argList = (@($Arguments | ForEach-Object { "'" + ($_ -replace "'", "''") + "'" })) -join ' '
-    $run = Invoke-HostChild "& '$($bridgePs1 -replace "'", "''")' $argList; exit `$LASTEXITCODE"
-    return @{ Code = $run.ExitCode; Out = $run.Output }
+    $spaceVar = (Get-Content (Join-Path $pkgRoot 'consts.json') -Raw -Encoding UTF8 | ConvertFrom-Json).env.activeSpace
+    $envMap = @{ $spaceVar = 'azure-demo'; PROMPTS_ROOT = $script:scratchHub; PSModulePath = $pkgRoot }
+    $saved = @{}
+    foreach ($k in $envMap.Keys) { $saved[$k] = [Environment]::GetEnvironmentVariable($k); [Environment]::SetEnvironmentVariable($k, [string]$envMap[$k]) }
+    try {
+        $out = (@(Invoke-P20TestHost -NonInteractive -File $bridgePs1 -Arguments @($Arguments)) | ForEach-Object { "$_" }) -join "`n"
+        $code = $LASTEXITCODE
+    }
+    finally {
+        foreach ($k in $envMap.Keys) { [Environment]::SetEnvironmentVariable($k, $saved[$k]) }
+    }
+    return @{ Code = $code; Out = $out }
 }
 $bRefuse = Invoke-BridgeChild @('Move-P20PromptToArchive', 'zz-no-such-card-zz')
 Assert-True "bridge.ps1 exits with the refusal code for a stated refusal (got $($bRefuse.Code))" ($bRefuse.Code -eq $refusalCode) $bRefuse.Out
 Assert-True "and the sentence is on its stderr" ($bRefuse.Out -match 'zz-no-such-card-zz') $bRefuse.Out
 $bThrow = Invoke-BridgeChild @('Invoke-ToolkitScript', '-Path', $script:throwsProbe, '-Name', 'zzProbe', '-Prefix', 'zz')
 Assert-True "bridge.ps1 exits 1 for a function that threw (got $($bThrow.Code))" ($bThrow.Code -eq 1) $bThrow.Out
+Assert-True "and it is the probe's own message on stderr, not a binding error" ($bThrow.Out -match 'An object at the specified path' -and $bThrow.Out -notmatch 'Cannot (process|convert)') $bThrow.Out
 $bMissing = Invoke-BridgeChild @('No-Such-Function-Here')
 Assert-True "bridge.ps1 exits 127 for a function it cannot find (got $($bMissing.Code))" ($bMissing.Code -eq 127) $bMissing.Out
+Assert-True "and it names the function it could not find" ($bMissing.Out -match 'No-Such-Function-Here') $bMissing.Out
 $bNone = Invoke-BridgeChild @()
 Assert-True "bridge.ps1 exits 2 for no function name (got $($bNone.Code))" ($bNone.Code -eq 2) $bNone.Out
+Assert-True "and it says no function name was given" ($bNone.Out -match 'no function name given') $bNone.Out
 Assert-True "the refusal code is none of bridge.ps1's own" (@(0, 1, 2, 127) -notcontains $refusalCode)
 
 # -- A leftover native exit code is not a failure ------------------------------
