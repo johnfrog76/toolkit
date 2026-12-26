@@ -247,6 +247,8 @@ try {
     # The other refusals of the verb, typed, each one Error and its Hint at exit 2 with nothing on stdout as JSON.
     $dateRefusals = @(
         @{ Name = 'a date that is not ISO'; Args = '-StartDate May1 -EndDate May31'; Want = 'Dates must be YYYY-MM-DD format'; Hint = 'For example: tkNewWorkReview' }
+        @{ Name = 'a start date that is not on the calendar'; Args = '-StartDate 2026-02-30 -EndDate 2026-03-31'; Want = '-StartDate 2026-02-30 is not a date on the calendar.'; Hint = 'For example: tkNewWorkReview' }
+        @{ Name = 'an end date that is not on the calendar'; Args = '-StartDate 2026-02-01 -EndDate 2026-04-31'; Want = '-EndDate 2026-04-31 is not a date on the calendar.'; Hint = 'For example: tkNewWorkReview' }
         @{ Name = 'an end date before the start'; Args = '-StartDate 2026-05-31 -EndDate 2026-05-01'; Want = 'StartDate must be before or equal to EndDate'; Hint = 'Swap the two dates' }
     )
     foreach ($r in $dateRefusals) {

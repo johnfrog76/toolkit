@@ -235,7 +235,7 @@ Answers in JSON on stdout -- `{ review, file_path, files_scanned, files_included
 -- because the agent parses it. It therefore never prints prose on the success path.
 Every refusal is the contract's: one `Error:` and a `Hint:`, exit 2, logged as an error
 and not as a success, no JSON on stdout and nothing written. They are a date left out
-(the hint gives an example), a date that is not `YYYY-MM-DD`, an end date before the
+(the hint gives an example), a date that is not `YYYY-MM-DD`, a date that is not on the calendar (`2026-02-30`; the agent's route answers 400 with the same sentence), an end date before the
 start, a hub that is not configured, a range with no work or no readable file (the
 message then names any link the scan left out because it leads out of the hub), a review
 folder that would land outside the hub, and a review that already exists and has been

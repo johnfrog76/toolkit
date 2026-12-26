@@ -237,6 +237,8 @@ try {
 
     Assert-Refused 'reversed dates are refused, exit 2' (Invoke-ReviewChild "-StartDate 2026-05-13 -EndDate 2026-05-01") 'StartDate must be before or equal to EndDate' 'Swap the two dates'
     Assert-Refused 'a non-ISO date is refused, exit 2' (Invoke-ReviewChild "-StartDate May1 -EndDate May13") 'Dates must be YYYY-MM-DD format' 'For example: '
+    Assert-Refused 'a start date not on the calendar is refused, exit 2' (Invoke-ReviewChild "-StartDate 2026-02-30 -EndDate 2026-03-31") '-StartDate 2026-02-30 is not a date on the calendar.' 'For example: '
+    Assert-Refused 'an end date not on the calendar is refused, exit 2' (Invoke-ReviewChild "-StartDate 2026-02-01 -EndDate 2026-04-31") '-EndDate 2026-04-31 is not a date on the calendar.' 'For example: '
     $emptyOut = Invoke-ReviewChild "-StartDate 2020-01-01 -EndDate 2020-01-31"
     Assert-Refused 'a range with no work says so rather than writing an empty file, exit 2' $emptyOut 'No work artifacts found between 2020-01-01 and 2020-01-31' 'Widen the date range'
     $missingHub = Join-Path $hub 'no-such-hub'
@@ -388,6 +390,23 @@ try {
         $env:PROMPTS_ROOT = $hub
         Remove-Item -Recurse -Force $renamedHub -ErrorAction SilentlyContinue
     }
+
+    # -- 6c. A culture whose own calendar is not Gregorian ---------------------
+    Write-Host ""
+    Write-Host "  A non-Gregorian culture" -ForegroundColor Magenta
+
+    # th-TH counts years from 543 BC. The window git reads and the dates the review
+    # names are still the ones typed, so the cards are found and the year reads 2026.
+    $savedCulture = [System.Threading.Thread]::CurrentThread.CurrentCulture
+    try {
+        [System.Threading.Thread]::CurrentThread.CurrentCulture = [System.Globalization.CultureInfo]::GetCultureInfo('th-TH')
+        $thaiRun = & $reviewScript -StartDate '2026-05-12' -EndDate '2026-05-13' | ConvertFrom-Json
+    }
+    finally { [System.Threading.Thread]::CurrentThread.CurrentCulture = $savedCulture }
+    Assert-True 'under th-TH the window still finds the cards' ($thaiRun.files_included -gt 0) "files_included=$($thaiRun.files_included)"
+    Assert-True 'under th-TH the heading and the period name the year as typed' (
+        $thaiRun.review -match '(?m)^# .*2026' -and $thaiRun.review -match '(?m)^\*\*Period:\*\*.*2026' -and
+        $thaiRun.review -notmatch '(?m)^(# |\*\*Period:\*\*).*2569') $thaiRun.review
 
     # -- 7. The wrapper forwards what the script accepts ------------------------
     Write-Host ""
