@@ -269,7 +269,10 @@ config file, and a build that asked for the port would refuse.
   `current/` and `archive/` beneath it.
 - **`activeSpace`** -- which Space every command scopes to: any declared slug, whether `config.default.json`
   ships it or the hub's `hub.json` declares it ([The hub declares its orgs](#the-hub-declares-its-orgs)). Change it
-  with `tkSwitchSpace <slug>`; check it with `tkSwitchSpace Status`.
+  with `tkSwitchSpace <slug>`; check it with `tkSwitchSpace Status`. `tkConfig -Set activeSpace=<slug>` for a
+  slug this machine does not know is refused with exit 2, naming the Spaces it does know and how to add one;
+  `-Schema` still lists those Spaces as the values the key takes. With no Spaces declared at all, any value is
+  accepted as typed.
 - **`isDemoDismissed`** -- `false` shipped. Every org that SHIPS is marked `"example": true` -- a
   property, not its slug: `azure-demo` / "Azure demo" (once "Example", and slug `test`) in `config.default.json`, and the sample hub's
   `demo` / "Demo" and `github-demo` / "GitHub demo" in `samples/hub/hub.json` (the owner:
