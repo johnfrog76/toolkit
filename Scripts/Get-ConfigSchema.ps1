@@ -759,10 +759,11 @@ function Test-P20ConfigValue {
             # The value is written as the schema spells it: a reader that
             # compares exactly (the engine's recipient type) must find it.
             if ($hit.Count -eq 1) { $result.Ok = $true; $result.Value = [string]$hit[0]; return $result }
-            # activeSpace lists the Spaces for the settings form, but a value that is
-            # not one is refused by the writer, which names the Spaces and how to add
-            # one. The list stays; only this check defers to it.
-            if ($Row.key -eq 'activeSpace') { $result.Ok = $true; $result.Value = $trimmed; return $result }
+            # activeSpace lists the Spaces for the settings form, but when none of them
+            # matches, this check leaves the refusal to the writer, which names the
+            # Spaces and how to add one. Two or more matches (slugs that differ only
+            # in case) are still refused here.
+            if ($hit.Count -eq 0 -and $Row.key -eq 'activeSpace') { $result.Ok = $true; $result.Value = $trimmed; return $result }
             $result.Reason = "$($Row.key) is one of: $($allowed -join ', ') -- got '$trimmed'."
             return $result
         }

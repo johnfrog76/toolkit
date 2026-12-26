@@ -1109,6 +1109,33 @@ try {
     Assert-Equal 'activeSpace, no Spaces declared: any value is accepted' 0 $noSpace.ExitCode
     Assert-Equal 'activeSpace, no Spaces declared: written as typed' 'nowhere' (Get-LocalConfigText $noSpBox | ConvertFrom-Json).activeSpace
     Assert-True 'activeSpace, no Spaces declared: no empty Available list is printed' ($noSpace.Output -notlike '*Available:*') $noSpace.Output
+    # The other paths an unknown slug can take are refused the same way, and
+    # write nothing -- not even the other pair of a batch.
+    [void](Invoke-Config $spBox @('-Set', 'activeSpace=azure-demo'))
+    $hubPath = Invoke-Config $spBox @('-Set', 'activeSpace=nowhere', '-Hub')
+    Assert-Equal 'activeSpace=nowhere with -Hub: refused with exit 2' 2 $hubPath.ExitCode
+    Assert-Equal 'activeSpace=nowhere with -Hub: nothing written' 'azure-demo' (Get-LocalConfigText $spBox | ConvertFrom-Json).activeSpace
+    $pairsRun = Invoke-ConfigChild -NonInteractive -Command ("& '" + ($spBox.Script -replace "'", "''") + "' -Set 'email=x@example.com','activeSpace=nowhere'; exit `$LASTEXITCODE")
+    $pairs = @{ Output = $pairsRun.Output; ExitCode = $pairsRun.ExitCode }
+    Assert-Equal 'a two-pair -Set with an unknown Space: refused with exit 2' 2 $pairs.ExitCode
+    Assert-True '...and the email was not written either' ((Get-LocalConfigText $spBox | ConvertFrom-Json).PSObject.Properties['email'] -eq $null) (Get-LocalConfigText $spBox)
+    $jsonForm = Invoke-Config $spBox @('-Set', '{"activeSpace":"nowhere"}')
+    Assert-Equal 'the JSON-object form with an unknown Space: refused with exit 2' 2 $jsonForm.ExitCode
+    Assert-Equal '...and nothing written' 'azure-demo' (Get-LocalConfigText $spBox | ConvertFrom-Json).activeSpace
+
+    # Two Spaces whose slugs differ only in case: a value matching both is
+    # ambiguous and refused, as it always was.
+    $dupBox = New-ConfigSandbox
+    $dupPath = Join-Path $dupBox.Pkg 'config.default.json'
+    $dupCfg = Invoke-LockRetry 'read of a scratch file' { Get-Content $dupPath -Raw -Encoding UTF8 | ConvertFrom-Json }
+    $dupSecond = ($dupCfg.spaces[0] | ConvertTo-Json -Depth 30 | ConvertFrom-Json)
+    $dupSecond.slug = 'Azure-Demo'
+    $dupCfg.spaces = @($dupCfg.spaces[0], $dupSecond)
+    Invoke-LockRetry 'write of a scratch file' { [System.IO.File]::WriteAllText($dupPath, ($dupCfg | ConvertTo-Json -Depth 30)) }
+    Set-HubRoot $dupBox
+    $dup = Invoke-Config $dupBox @('-Set', 'activeSpace=AZURE-DEMO')
+    Assert-Equal 'activeSpace matching two slugs that differ in case: refused with exit 2' 2 $dup.ExitCode
+    Assert-True '...and nothing written' ((Get-LocalConfigText $dupBox) -notlike '*activeSpace*') (Get-LocalConfigText $dupBox)
     $schemaActive = @((Invoke-Config $spBox @('-Schema', '-AsJson')).Output | ConvertFrom-Json | Where-Object { $_.key -eq 'activeSpace' })
     Assert-True 'the schema still lists the Spaces as the values activeSpace takes' ($schemaActive.Count -eq 1 -and (@($schemaActive[0].allowed) -contains 'hubonly') -and (@($schemaActive[0].allowed) -contains 'azure-demo')) ($schemaActive | ConvertTo-Json -Compress)
 
