@@ -224,7 +224,7 @@ the output folder is the **sorted** set joined by `+`, so `"b,a"` and `"a,b"`
 write to the same place. Omitted, it uses the active Space.
 
 **It never writes over a review.** The prose pass writes into this same `review.md`, so a
-second run for a range answers `{ error }`, a 400 from the route, and the file is left as
+second run for a range is a stated refusal (exit 2; a 400 from the route), and the file is left as
 it is -- unless it is still the scaffold this verb wrote, untouched: the frontmatter carries
 `generator: scaffold` and a `scaffold:` fingerprint of the body, and a file whose body still
 matches is written again with the history as it reads now. An edit, a write-up, or a scaffold
@@ -232,11 +232,15 @@ from before the fingerprint is refused. There is no switch: to start an edited r
 move or delete the file, as with a card.
 
 Answers in JSON on stdout -- `{ review, file_path, files_scanned, files_included }`
-or `{ error }` -- because the agent parses it. It therefore never prints prose
-on the success path. A date left out is the one refusal that is not JSON: `Error:
--StartDate and -EndDate are required.` with a `Hint:` giving an example, exit 2, logged
-as an error and not as a success, and no help printed after it. A bad format, reversed
-dates and an empty range still answer `{ error }` and exit 0.
+-- because the agent parses it. It therefore never prints prose on the success path.
+Every refusal is the contract's: one `Error:` and a `Hint:`, exit 2, logged as an error
+and not as a success, no JSON on stdout and nothing written. They are a date left out
+(the hint gives an example), a date that is not `YYYY-MM-DD`, an end date before the
+start, a hub that is not configured, a range with no work or no readable file (the
+message then names any link the scan left out because it leads out of the hub), a review
+folder that would land outside the hub, and a review that already exists and has been
+edited or written up. Through the bridge each is a non-zero exit with the sentence on
+stderr, which `POST /review/generate` answers as a 400 whose `detail` is that sentence.
 
 `PROMPTS_REVIEWS_DIR` redirects the physical write while `file_path` stays the
 logical `reviews/...` path. That is how the suite runs it against a scratch hub.
@@ -363,7 +367,7 @@ order, and how to add a module -- is
 
 ## The routes
 
-**Every hub route reads a file the same way.** The growth, review and resume routes take each hub file from its folder's own listing, so a link in the hub that leads out of the hub -- to a file or to a folder -- is not served: it answers as a file that is not there, and a list does not show it ([`agent/README.md`](../../agent/README.md), "Every hub route reads a file the same way"). The verbs read by the same rule: `NewGrowth -Close` and `-Complete` do not find such an item and name it, and `NewGrowth` does not create one there; `WorkReview` does not find a review whose `review.md` leads out of the hub, or whose slug-set, year or range folder is a link at all -- the Reviews page's listing never enters one -- so it is never archived or deleted from here, and `-Delete` refuses a review folder that holds a link, `-WhatIf` too, since a recursive remove on Windows PowerShell 5.1 would empty what the link points at; `NewWorkReview` reads a Space's card into the review only where the rule takes it, names each one it leaves out in its answer's `outside_hub` list, and refuses (in its JSON) to write a review whose folder leads out of the hub; `PublishWorkReview -Preview` and `UpdateResume -Preview` show no file that leads out of the hub, and `UpdateResume` refuses a `resume.md` that does. `NewGrowth -Close` and `WorkReview -Archive` refuse to move into an archive folder that leads out of the hub, or is a broken link, before they move anything ([the hub](../hub/README.md), "The hub's folders are read in place, by one rule in both halves").
+**Every hub route reads a file the same way.** The growth, review and resume routes take each hub file from its folder's own listing, so a link in the hub that leads out of the hub -- to a file or to a folder -- is not served: it answers as a file that is not there, and a list does not show it ([`agent/README.md`](../../agent/README.md), "Every hub route reads a file the same way"). The verbs read by the same rule: `NewGrowth -Close` and `-Complete` do not find such an item and name it, and `NewGrowth` does not create one there; `WorkReview` does not find a review whose `review.md` leads out of the hub, or whose slug-set, year or range folder is a link at all -- the Reviews page's listing never enters one -- so it is never archived or deleted from here, and `-Delete` refuses a review folder that holds a link, `-WhatIf` too, since a recursive remove on Windows PowerShell 5.1 would empty what the link points at; `NewWorkReview` reads a Space's card into the review only where the rule takes it, names each one it leaves out in its answer's `outside_hub` list (in the refusal's message, when nothing is left to review), and refuses (`Error:`, exit 2) to write a review whose folder leads out of the hub; `PublishWorkReview -Preview` and `UpdateResume -Preview` show no file that leads out of the hub, and `UpdateResume` refuses a `resume.md` that does. `NewGrowth -Close` and `WorkReview -Archive` refuse to move into an archive folder that leads out of the hub, or is a broken link, before they move anything ([the hub](../hub/README.md), "The hub's folders are read in place, by one rule in both halves").
 
 Mounted by `agent/growth/__init__.py`'s `growth_router()`, which declares the
 gate once on the router rather than repeating it per route -- a route added
