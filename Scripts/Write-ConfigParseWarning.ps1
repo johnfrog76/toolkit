@@ -7,7 +7,7 @@
 
     The module's loader reads config.local.json first and warns when it cannot
     parse it. Six other readers (Get-P20PromptsRoot, Test-P20HubConfigured,
-    Resolve-P20ConfigPrefix, Get-P20AgenticExtensionPath, Get-P20HelpPorts, and
+    Resolve-P20ConfigPrefix, Get-P20AgenticExtensionPath, Read-P20ConfiguredAgentPort, and
     the module's Get-P20CommandScores and Get-RecentErrors) read the same file
     and used to swallow the failure, so a typo turned the machine back into an
     unconfigured one with no hint why. They keep their fallback; they

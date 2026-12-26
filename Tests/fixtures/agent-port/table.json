@@ -100,6 +100,13 @@
       }
     },
     {
+      "id": "a fraction rounding up",
+      "default": 4100.7,
+      "expect": {
+        "refused": "4100.7"
+      }
+    },
+    {
       "id": "an exponent number",
       "default": 1e3,
       "decimalPoint": true,
@@ -243,6 +250,21 @@
     {
       "id": "local only",
       "local": 4222,
+      "expect": {
+        "port": 4222
+      }
+    },
+    {
+      "id": "good default other than 4100, bad local",
+      "default": 4200,
+      "local": "abc",
+      "expect": {
+        "refused": "abc"
+      }
+    },
+    {
+      "id": "a port as text, not 4100",
+      "default": "4222",
       "expect": {
         "port": 4222
       }

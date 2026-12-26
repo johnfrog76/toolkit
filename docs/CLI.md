@@ -1379,7 +1379,7 @@ bad value still loads -- the module imports -- and `Agent` (and `Web`, which res
 refuses when a mode needs the port, naming the key and the value it read, with the configured prefix in the hint: a negative number,
 one above 65535, or anything that is not a whole number. A `0` already in a file is read as unset, as it always was: the shipped
 default stands. `-Stop` never needs the port -- it ends the agent the PID file names, so a bad configured port cannot leave one
-running. `SendTeams` refuses such a value the same way -- `Agent`'s sentence and hint, exit 2, before gate 2 and before any request, `-WhatIf` included -- while the inventory (`Menu -All`, `Env`) shows the Web UI row as `off` with that same sentence instead of refusing, and the script-rendered help keeps the shipped default. A port that is nowhere in configuration is still `web.agentPort is not set in config.default.json or config.local.json`.
+running. `SendTeams` refuses such a value the same way -- `Agent`'s sentence and hint, exit 2, before gate 2 and before any request, `-WhatIf` included -- while the inventory (`Menu -All`, `Env`) shows the Web UI row as `off` with that same sentence instead of refusing, and the help -- `Agent -Help` and the script-rendered one alike, both read through one rule -- names the shipped default. Reading such a value at import prints nothing: no error, no warning, and the module's own help does not name it. A port that is nowhere in configuration is still `web.agentPort is not set in config.default.json or config.local.json`.
 
 ```text
 Error: web.agentPort is 70000, which is not a port.

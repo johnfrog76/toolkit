@@ -25,7 +25,7 @@
     PowerShell 5.1 compatible (ASCII dashes only).
 #>
 
-if (-not (Test-Path Function:\Test-P20PortNumber)) { . (Join-Path $PSScriptRoot 'Get-AgentPort.ps1') }
+if (-not (Test-Path Function:\Read-P20ConfiguredAgentPort)) { . (Join-Path $PSScriptRoot 'Get-AgentPort.ps1') }
 if (-not (Get-Command Write-P20ConfigParseWarning -ErrorAction SilentlyContinue)) { . (Join-Path $PSScriptRoot 'Write-ConfigParseWarning.ps1') }
 
 function Get-P20HelpPorts {
@@ -37,21 +37,7 @@ function Get-P20HelpPorts {
     #>
     param([Parameter(Mandatory = $true)][string]$RepoRoot)
 
-    $agentPort = 4100
-    foreach ($name in @('config.default.json', 'config.local.json')) {
-        $path = Join-Path $RepoRoot $name
-        if (-not (Test-Path -LiteralPath $path)) { continue }
-        try {
-            $cfg = Get-Content -LiteralPath $path -Raw -Encoding UTF8 | ConvertFrom-Json
-            # Help never refuses: a value that is not a port (0 included) leaves
-            # the port the earlier file, or the default, gave.
-            if ($cfg.web -and $cfg.web.PSObject.Properties['agentPort']) {
-                $n = 0
-                if ([int]::TryParse(([string]$cfg.web.agentPort).Trim(), [ref]$n) -and (Test-P20PortNumber $n)) { $agentPort = $n }
-            }
-        }
-        catch { if ($name -eq 'config.local.json') { $null = Write-P20ConfigParseWarning -Path $path -Message $_.Exception.Message } }
-    }
+    $agentPort = Read-P20ConfiguredAgentPort -RepoRoot $RepoRoot
 
     $devPort = 5174
     $viteConfig = Join-Path $RepoRoot 'web/vite.config.ts'
