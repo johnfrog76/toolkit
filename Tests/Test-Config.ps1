@@ -1489,8 +1489,11 @@ try {
     $hpLocal = Join-Path $hpPkg 'config.local.json'
     $hpHubPath = $hpHub -replace '\\', '/'
     $hpPrefix = ((Invoke-LockRetry 'read of a scratch file' { Get-Content (Join-Path $hpPkg 'config.default.json') -Raw -Encoding UTF8 }) | ConvertFrom-Json).commandPrefix
+    # The import's own error goes to the console, not to the command's streams, so it is read from a nested shell's captured output.
+    $hpInner = "Import-Module '$((Join-Path $hpPkg 'utilities.psm1') -replace "'", "''")' -Force -DisableNameChecking"
+    $hpEncoded = [Convert]::ToBase64String([System.Text.Encoding]::Unicode.GetBytes($hpInner))
     $hpCommand = "`$env:PSModulePath = '$($hpPkg -replace "'", "''")'; `$env:PROMPTS_ROOT = '$hpHubPath'; " +
-        "'BEGIN'; Import-Module '$((Join-Path $hpPkg 'utilities.psm1') -replace "'", "''")' -Force -DisableNameChecking; 'END'; " +
+        "`$r = (& (Get-Process -Id `$PID).Path -NoProfile -EncodedCommand '$hpEncoded' 2>&1 | Out-String).Trim(); 'BEGIN'; `$r; 'END'; Import-Module '$((Join-Path $hpPkg 'utilities.psm1') -replace "'", "''")' -Force -DisableNameChecking 2>`$null; " +
         "'MODULE=' + ((${hpPrefix}Agent -Help 6>&1 | Out-String) -split '\r?\n' | Where-Object { `$_ -match 'as configured' }); " +
         "'SCRIPT=' + ((& '$((Join-Path $hpPkg 'Scripts/Start-Agent.ps1') -replace "'", "''")' -Help 6>&1 | Out-String) -split '\r?\n' | Where-Object { `$_ -match 'as configured' })"
     $hpRows = @(@{ J = $null; Want = 4100 }, @{ J = '0'; Want = 4100 }, @{ J = '4100'; Want = 4100 }, @{ J = '4222'; Want = 4222 }, @{ J = '65535'; Want = 65535 },
