@@ -198,6 +198,7 @@ $localConfigPath = Join-Path $toolkitRoot 'config.local.json'
 # The one warning for a config.local.json that will not parse, said once per
 # process; the readers below and in Scripts/ call it too.
 . (Join-Path $toolkitRoot 'Scripts/Write-ConfigParseWarning.ps1')
+if (-not (Test-Path Function:\Read-P20ConfiguredAgentPort)) { . (Join-Path $toolkitRoot 'Scripts/Get-AgentPort.ps1') }
 
 if (Test-Path -LiteralPath $localConfigPath) {
     try {
@@ -476,9 +477,7 @@ $script:ModuleState.Config = @{
     # imported); this is the same value for anything that does have the module,
     # which today is the help renderer -- a URL in a help line is read, never
     # typed.
-    AgentPort = if ($localConfig.web -and $localConfig.web.agentPort) { [int]$localConfig.web.agentPort }
-    elseif ($defaultConfig.web -and $defaultConfig.web.agentPort) { [int]$defaultConfig.web.agentPort }
-    else { 4100 }
+    AgentPort = Read-P20ConfiguredAgentPort -RepoRoot $toolkitRoot
     # The WIP limit: how many cards in play before Status and the board say so
     # (limits.inPlay, machine-scoped, unset = no line). A line, never a gate.
     InPlayLimit = if ($localConfig.limits -and $localConfig.limits.inPlay -and ([string]$localConfig.limits.inPlay -match '^\s*[1-9][0-9]*\s*$')) { [int]$localConfig.limits.inPlay }

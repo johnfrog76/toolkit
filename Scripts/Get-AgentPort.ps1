@@ -45,6 +45,33 @@ function Write-P20AgentPortRefusal {
     return $true
 }
 
+function Read-P20ConfiguredAgentPort {
+    # The port a NON-refusing reader names -- help lines, the module's own help, the
+    # import: web.agentPort from config.default.json, then config.local.json, where
+    # a value that is not a port (0 included) leaves the earlier file's, or 4100.
+    # Never throws and never prints for a bad value; the launchers refuse it.
+    param([Parameter(Mandatory = $true)][string]$RepoRoot)
+    $agentPort = 4100
+    foreach ($name in @('config.default.json', 'config.local.json')) {
+        $path = Join-Path $RepoRoot $name
+        if (-not (Test-Path -LiteralPath $path)) { continue }
+        try {
+            $cfg = Get-Content -LiteralPath $path -Raw -Encoding UTF8 | ConvertFrom-Json
+            if ($cfg.web -and $cfg.web.PSObject.Properties['agentPort']) {
+                $n = 0
+                if ([int]::TryParse(([string]$cfg.web.agentPort).Trim(), [ref]$n) -and (Test-P20PortNumber $n)) { $agentPort = $n }
+            }
+        }
+        catch {
+            if ($name -eq 'config.local.json') {
+                if (-not (Test-Path Function:\Write-P20ConfigParseWarning)) { . (Join-Path $PSScriptRoot 'Write-ConfigParseWarning.ps1') }
+                $null = Write-P20ConfigParseWarning -Path $path -Message $_.Exception.Message
+            }
+        }
+    }
+    return $agentPort
+}
+
 function Get-P20AgentPort {
     [CmdletBinding()]
     param(
