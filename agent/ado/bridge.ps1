@@ -40,7 +40,8 @@
        quoting to get wrong and nothing to inject into.
 
     Exit code is the contract. 0 is success; anything else is the failure the
-    caller reports. A terminating error becomes exit 1 with its message on
+    caller reports: 1 the function threw, 3 (consts.json bridge.refusalExitCode) it
+    stated a refusal, 2 this file's own pre-flight failed, 127 no such function. A terminating error becomes exit 1 with its message on
     stderr, because an unhandled exception's stack trace is not an error
     message.
 
@@ -123,11 +124,20 @@ if (-not $resolved) {
 # The consequence, and it is the CLI's rather than the bridge's: a verb that
 # CATCHES its own failure, prints `Error: ...` via Write-CliError and returns
 # normally exits 0 here too. The text is in the reply's `output` either way.
+#
+# One more distinction: a verb's STATED refusal reaches here as an error record
+# carrying consts.json bridge.refusalErrorId (the guard and Write-WrapperRefusal
+# raise it), and exits with bridge.refusalExitCode instead of 1, so the agent can
+# tell a caller's mistake from a function that threw. Neither is 2 or 127, which
+# are this file's own.
 try {
     & $fn @fnArgs
 }
 catch {
     [Console]::Error.WriteLine($_.Exception.Message)
+    . (Join-Path (Join-Path $repoRoot 'Scripts') 'Get-Consts.ps1')
+    $bridgeConsts = (Get-P20Consts).bridge
+    if ($_.FullyQualifiedErrorId -eq [string]$bridgeConsts.refusalErrorId) { exit ([int]$bridgeConsts.refusalExitCode) }
     exit 1
 }
 

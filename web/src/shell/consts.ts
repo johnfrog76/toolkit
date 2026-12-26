@@ -521,6 +521,16 @@ export function toRegExp(pattern: string, extraFlags = ""): RegExp {
 }
 
 /**
+ * The bridge's refusal contract (docs/ARCHITECTURE.md, "The bridge"): the code
+ * bridge.ps1 exits with for a verb's stated refusal, and the error id the CLI
+ * raises it with. The browser never sees either; the agent maps the code to 400.
+ */
+export const BRIDGE = consts.bridge as {
+  refusalErrorId: string;
+  refusalExitCode: number;
+};
+
+/**
  * Claude Code usage (docs/hub/usage.md, "Today and this week"): the name of /env's
  * top-level boolean -- true where this machine has Claude Code session files, the
  * CLI inventory row's rule -- and the agent's route for the current burn. The

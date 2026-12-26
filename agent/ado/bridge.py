@@ -55,7 +55,7 @@ from fastapi import APIRouter
 from pydantic import BaseModel, Field
 
 from ..core import config as _config
-from ..core import hub_sync
+from ..core import consts, hub_sync
 from ..core.assets import remove_upload
 from ..core.child import run_tree
 from ..core.config import ACTIVE_LEDGER_KEY, REPO_ROOT, TRACKER_WRITE_VERBS, load_config
@@ -309,6 +309,14 @@ def reject_reason(params: list[str]) -> str | None:
 # --------------------------------------------------------------------------
 # The route
 # --------------------------------------------------------------------------
+
+
+def is_refusal(result: subprocess.CompletedProcess) -> bool:
+    """True when the child exited with bridge.ps1's refusal code: the verb STATED a
+    refusal (its sentence is on stderr), which is the caller's to fix. Exit 1 is a
+    function that threw, 2 and 127 are bridge.ps1's own pre-flight; none of those
+    is a refusal. The code is consts.json ``bridge.refusalExitCode``."""
+    return result.returncode == consts.bridge_refusal_exit_code()
 
 
 def _run(
