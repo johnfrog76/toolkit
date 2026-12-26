@@ -1247,6 +1247,7 @@ listings than its count is stale.
 row of the command table in `utilities.psm1`, or of a module's `Config/*.commands.psd1` `Commands` table. Such a parameter fails
 at binding, where a function cannot state a refusal; the wrapper takes a `[string]` and `Resolve-P20NumberArguments` checks
 it. An internal helper, a local variable and a `[string]` parameter are not hits.
+`Test-ExitCodes` also drives the real guard with a script that tolerates a failing native call and ends without an `exit`: exit 0 for the caller, no `Error:` block and a `WARN` line naming the script, while `exit 2` stays a stated refusal and `exit 5` stays a failure. A scratch copy of the guard with its `$?` read removed must fail that row, and `bridge.ps1` must exit 0 for it.
 `Test-ExitCodes` proves the verbs typed in a fresh shell, once in `pwsh` and once more in `powershell` (Windows PowerShell 5.1) wherever `powershell.exe` exists, each row naming its shell: each of the fifteen numbers a person types refuses `abc` and a value
 past the type's range with one `Error:` line naming the noun, one `Hint:`, exit 2 and a logged `ERR`; `' 5 '`, `0x10`, `+5`,
 `3.5` and `-5` reach the script as the same typed value a typed parameter gave, through a stub at the guard; the bounds are
