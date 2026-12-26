@@ -638,7 +638,7 @@ Assert-True '-Help describes each switch' ($r.Output -match 'Switches:') $r.Outp
 Assert-True '-Help describes -Status in words' ($r.Output -match '(?m)^\s+-Status\s+\S') $r.Output
 Assert-True '-Help carries the notes' ($r.Output -match 'Notes:') $r.Output
 Assert-True '-Help names a URL to open' ($r.Output -match 'http://localhost:\d+') $r.Output
-Assert-True '-Help leaves no port token unresolved' ($r.Output -notmatch '\{agentPort\}' -and $r.Output -notmatch '\{devPort\}') $r.Output
+Assert-True '-Help leaves no port token unresolved' ($r.Output -notmatch '\{(agentPort\w*|devPort)\}') $r.Output
 Assert-True '-Help starts nothing' ($r.Output -notmatch 'Starting the Vite dev server') $r.Output
 
 Write-Host ""

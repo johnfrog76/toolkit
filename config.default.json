@@ -869,7 +869,7 @@
         "-Help": "This"
       },
       "notes": [
-        "URLs:  production http://localhost:{devPort}   dev http://localhost:{devPort} (Vite HMR)   health http://localhost:{agentPort}/api/health",
+        "URLs:  production http://localhost:{devPort}   dev http://localhost:{devPort} (Vite HMR)   health http://localhost:{agentPort}/api/health{agentPortUrlNote}",
         "Vite takes the next free port if {devPort} is busy, so -Status reads the real URL out of web.log.",
         "-Stop and -Restart handle the agent too. Use {cliPrefix}Agent when you want the API without the UI.",
         "After a -Fixture run, {cliPrefix}Web -Dev puts the agent back on your own hub: it sees the fixture hub and restarts."
@@ -885,7 +885,7 @@
         "{cliPrefix}Agent -Dev"
       ],
       "switches": {
-        "(none)": "Start the agent on web.agentPort ({agentPort} as configured)",
+        "(none)": "Start the agent on web.agentPort {agentPortStatus}",
         "-Dev": "Start with auto-reload -- uvicorn --reload, for editing the agent itself",
         "-Stop": "Stop the agent this command started",
         "-Status": "Is it running, is it healthy, and which hub it serves -- plus any listener that is not ours",
@@ -893,7 +893,7 @@
         "-Help": "This"
       },
       "notes": [
-        "URLs:  health http://localhost:{agentPort}/api/health   env http://localhost:{agentPort}/api/env",
+        "{agentPortUrls}  health http://localhost:{agentPort}/api/health   env http://localhost:{agentPort}/api/env",
         "{cliPrefix}Web starts and stops this for you; reach for {cliPrefix}Agent when you want the API without the UI.",
         "It refuses to start beside a listener that is not this package's agent, and names what is there.",
         "It binds web.agentPort: the web UI's read layer, and the bridge back into this CLI (POST /api/cmd/{name})."

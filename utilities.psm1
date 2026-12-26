@@ -276,6 +276,7 @@ $script:ModuleState.SpaceScopedFeatures = @(& { . (Join-Path $toolkitRoot 'Scrip
 # name; the writer still writes the old spelling until the next step.
 $defaultConfig = ConvertTo-P20SpaceKeys $defaultConfig
 $localConfig = ConvertTo-P20SpaceKeys $localConfig
+$agentPortState = Read-P20ConfiguredAgentPortState -RepoRoot $toolkitRoot -Parsed @($defaultConfig, $localConfig)
 
 # The contract file, consts.json -- the literals all three halves parse. Loaded
 # once here beside the config merge, and dot-sourceable by a standalone script
@@ -474,10 +475,13 @@ $script:ModuleState.Config = @{
     SuppressDeprecationHints = [bool]$localConfig.suppressDeprecationHints
     # The port the agent listens on and the web half proxies to, read through the
     # one rule the script-rendered help and the launchers share
-    # (Scripts/Get-AgentPort.ps1): a value that is not a port is not named here, it
-    # leaves the default's, and the launchers are what refuse it. The module's help
-    # renderer is the reader -- a URL in a help line is read, never typed.
-    AgentPort = Read-P20ConfiguredAgentPort -RepoRoot $toolkitRoot -Parsed @($defaultConfig, $localConfig)
+    # (Scripts/Get-AgentPort.ps1): AgentPort is the port a URL in a help line names (a value
+    # that is not a port leaves the default's), AgentPortState says whether the last value
+    # set is not a port and what it reads as, for the help to say so; the launchers are what
+    # refuse it. The module's help renderer is the reader -- a URL in a help line is read,
+    # never typed.
+    AgentPort = $agentPortState.Port
+    AgentPortState = $agentPortState
     # The WIP limit: how many cards in play before Status and the board say so
     # (limits.inPlay, machine-scoped, unset = no line). A line, never a gate.
     InPlayLimit = if ($localConfig.limits -and $localConfig.limits.inPlay -and ([string]$localConfig.limits.inPlay -match '^\s*[1-9][0-9]*\s*$')) { [int]$localConfig.limits.inPlay }
@@ -1232,7 +1236,9 @@ function script:Get-HelpPorts {
         $m = [regex]::Match((Get-Content -LiteralPath $viteConfig -Raw -ErrorAction SilentlyContinue -Encoding UTF8), 'port:\s*(\d+)')
         if ($m.Success) { $devPort = [int]$m.Groups[1].Value }
     }
-    return @{ AgentPort = $agentPort; DevPort = $devPort }
+    $state = @{ Port = $agentPort; Bad = $false; Shown = '' }
+    if ($script:ModuleState.Config -and $script:ModuleState.Config.AgentPortState) { $state = $script:ModuleState.Config.AgentPortState }
+    return @{ AgentPort = $agentPort; DevPort = $devPort; AgentState = $state }
 }
 
 function script:Expand-HelpTokens {
@@ -1240,7 +1246,18 @@ function script:Expand-HelpTokens {
     if (-not $Text) { return $Text }
     $ports = Get-HelpPorts
     $out = Expand-CliPrefix $Text $Prefix
-    return ($out -replace '\{agentPort\}', $ports.AgentPort -replace '\{devPort\}', $ports.DevPort)
+    # One pass: a value shown in a line is never read again for tokens of its own.
+    $w = Get-P20AgentPortHelpWords -State $ports.AgentState -Prefix $Prefix
+    return [regex]::Replace($out, '\{(agentPortStatus|agentPortUrls|agentPortUrlNote|agentPort|devPort)\}', [System.Text.RegularExpressions.MatchEvaluator]{
+            param($m)
+            switch ($m.Groups[1].Value) {
+                'agentPortStatus'  { $w.Status }
+                'agentPortUrls'    { $w.Urls }
+                'agentPortUrlNote' { $w.UrlNote }
+                'agentPort'        { [string]$ports.AgentPort }
+                'devPort'          { [string]$ports.DevPort }
+            }
+        })
 }
 
 # -- Shared -Help handler -----------------------------------------------------

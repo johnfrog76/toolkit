@@ -67,15 +67,19 @@ function ConvertTo-P20AgentPortValue {
     return @{ Kind = 'port'; Port = $n; Shown = [string]$Raw }
 }
 
-function Read-P20ConfiguredAgentPort {
-    # The port a NON-refusing reader names -- the module's own help, the script-rendered
-    # help and the import: web.agentPort from config.default.json, then config.local.json,
-    # where a value that is not a port (0 included) leaves the earlier file's, or 4100.
-    # Never throws and never prints for a bad value; the launchers refuse it.
+function Read-P20ConfiguredAgentPortState {
+    # What a NON-refusing reader knows about web.agentPort -- the module's own help, the
+    # script-rendered help and the import: @{ Port; Bad; Shown }. Port is the one the files
+    # name (config.default.json, then config.local.json), where a value that is not a port
+    # (0 included) leaves the earlier file's, or 4100. Bad is $true when the LAST value set
+    # is not a port -- the one the launchers refuse -- and Shown is that value as read -- the parsed value's text, the one the launcher's refusal names.
+    # Never throws and never prints for a bad value.
     # -Parsed takes the two files already parsed, default first (a $null entry is a file
     # that is not there), so the import does not read them twice.
     param([Parameter(Mandatory = $true)][string]$RepoRoot, [object[]]$Parsed)
     $agentPort = 4100
+    $bad = $false
+    $shown = ''
     $names = @('config.default.json', 'config.local.json')
     for ($i = 0; $i -lt 2; $i++) {
         $name = $names[$i]
@@ -95,10 +99,35 @@ function Read-P20ConfiguredAgentPort {
         }
         if ($cfg -and $cfg.web -and $cfg.web.PSObject.Properties['agentPort']) {
             $v = ConvertTo-P20AgentPortValue $cfg.web.agentPort
-            if ($v.Kind -eq 'port') { $agentPort = $v.Port }
+            if ($v.Kind -eq 'port') { $agentPort = $v.Port; $bad = $false; $shown = '' }
+            elseif ($v.Kind -eq 'bad') { $bad = $true; $shown = $v.Shown }
         }
     }
-    return $agentPort
+    return @{ Port = $agentPort; Bad = $bad; Shown = $shown }
+}
+
+function Read-P20ConfiguredAgentPort {
+    # Just the port of Read-P20ConfiguredAgentPortState, for a caller that only needs a number.
+    param([Parameter(Mandatory = $true)][string]$RepoRoot, [object[]]$Parsed)
+    if ($PSBoundParameters.ContainsKey('Parsed')) { return (Read-P20ConfiguredAgentPortState -RepoRoot $RepoRoot -Parsed $Parsed).Port }
+    return (Read-P20ConfiguredAgentPortState -RepoRoot $RepoRoot).Port
+}
+
+function Get-P20AgentPortHelpWords {
+    # The words a help entry's port tokens expand to, from the one state both renderers read:
+    #   {agentPortStatus}   the (none) switch's tail   {agentPortUrls}  the Agent URLs label
+    #   {agentPortUrlNote}  what follows a URL on the agent's port
+    # A port, or no value, keeps the wording a help line always had; a value that is not a
+    # port says so instead of calling the default configured.
+    param([Parameter(Mandatory = $true)]$State, [string]$Prefix = 'tk')
+    if ($State.Bad) {
+        return @{
+            Status  = "-- '$($State.Shown)' is not a port, so ${Prefix}Agent will not start until one is set"
+            Urls    = 'URLs (default port):'
+            UrlNote = " (default port; '$($State.Shown)' is not a port)"
+        }
+    }
+    return @{ Status = "($($State.Port) as configured)"; Urls = 'URLs:'; UrlNote = '' }
 }
 
 function Get-P20AgentPort {
