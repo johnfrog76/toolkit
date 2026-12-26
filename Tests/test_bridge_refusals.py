@@ -179,6 +179,12 @@ class AMistypedNumberIsAnErrorWithItsSentence(unittest.TestCase):
                 self.assertNotIn("Cannot process argument transformation", error)
 
 
+def bridge_ps1():
+    from agent.ado import bridge
+
+    return bridge.BRIDGE_PS1
+
+
 @unittest.skipUnless(HAVE_PWSH, "needs pwsh to run the CLI")
 class AStatedRefusalHasItsOwnExitCode(unittest.TestCase):
     """A refusal, a throw and the bridge's own pre-flight failure are three exit codes.
@@ -218,6 +224,23 @@ class AStatedRefusalHasItsOwnExitCode(unittest.TestCase):
         )
         self.assertEqual(found.returncode, 1, found.stderr)
         self.assertFalse(bridge.is_refusal(found))
+
+    def test_a_value_that_begins_with_a_dash_binds_as_the_value_in_the_colon_form(self):
+        # The form the releases route passes -Card in: one token, so "-Space" is the value.
+        found, bridge = self._child("Get-P20ToolkitLog", ["-Days:-Space"])
+        self.assertTrue(bridge.is_refusal(found), (found.returncode, found.stderr))
+        self.assertIn("'-Space' is not a number of days.", found.stderr)
+
+    def test_no_function_name_is_the_bridges_own_exit_2(self):
+        # bridge.ps1 straight, as _run starts it but with nothing after the script path.
+        import subprocess
+
+        from agent.core.hosts import host_argv
+
+        argv = host_argv(str(bridge_ps1()))
+        found = subprocess.run(argv, capture_output=True, text=True, timeout=120, check=False)
+        self.assertEqual(found.returncode, 2, found.stderr)
+        self.assertIn("no function name", found.stderr)
 
     def test_a_function_the_bridge_cannot_find_is_127_and_not_a_refusal(self):
         found, bridge = self._child("No-Such-Function-Here", [])

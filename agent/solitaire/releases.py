@@ -61,6 +61,8 @@ ROUTE = rituals_releases_route().removeprefix(API_PREFIX)
 # The verb, by its name in the CLI's command table; the function is the table's.
 RELEASES_COMMAND = "Releases"
 # Its switch for one card's read: the verb keeps only that card's rows and asks no tracker.
+# Passed as ``-Card:<value>``, one token, so a value that begins with a dash ("-Space") is the
+# card asked for and not read as the next parameter's name.
 RELEASES_CARD = "-Card"
 
 
@@ -302,7 +304,7 @@ def read_releases(space: str = "", card: str = "") -> dict:
         raise HTTPException(status_code=503, detail=f"'{RELEASES_COMMAND}' is not in this CLI's command table.")
     params = ["-AsJson"]
     if card:
-        params += [RELEASES_CARD, card]
+        params.append(f"{RELEASES_CARD}:{card}")
     if space:
         params += ["-Space", space]
     why = bridge.reject_reason(params)

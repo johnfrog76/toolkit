@@ -328,14 +328,29 @@ Assert-True "the re-raise carries the stated sentence" ($bridged.Output -match '
 # the agent can answer a caller's mistake with a 400 and a bug with a 500. A throw that
 # stated nothing carries no such id.
 $refusalId = [string]((Get-Content (Join-Path $pkgRoot 'consts.json') -Raw -Encoding UTF8 | ConvertFrom-Json).bridge.refusalErrorId)
+# A child in the host this suite runs in (Invoke-P20TestHost: powershell.exe under 5.1, pwsh under 7), isolated
+# as Invoke-ChildRun is: the scratch hub and the shipped Space, the module path limited to this package.
+function Invoke-HostChild {
+    param([string]$Snippet, [hashtable]$Environment = @{})
+    $ErrorActionPreference = 'Continue'
+    $spaceVar = (Get-Content (Join-Path $pkgRoot 'consts.json') -Raw -Encoding UTF8 | ConvertFrom-Json).env.activeSpace
+    $envMap = @{ $spaceVar = 'azure-demo'; PROMPTS_ROOT = $script:scratchHub }
+    foreach ($k in $Environment.Keys) { $envMap[$k] = $Environment[$k] }
+    $envLines = ''
+    foreach ($k in $envMap.Keys) { $envLines += "`$env:$k = '$(([string]$envMap[$k]) -replace "'", "''")'`n" }
+    $body = "$envLines`n$(Get-IsolationLine)`n$Snippet"
+    $out = (@(Invoke-P20TestHost -NonInteractive -Command $body) | ForEach-Object { "$_" }) -join "`n"
+    return [pscustomobject]@{ Output = $out; ExitCode = $LASTEXITCODE }
+}
 function Get-RaisedErrorId {
     param([string]$Body)
     $snippet = @"
+Import-Module '$modPath' -DisableNameChecking -Force *> `$null
 `$m = Get-Module | Where-Object { `$_.Path -eq '$modPath' } | Select-Object -First 1
 try { & `$m { $Body } } catch { Write-Host "RAISEDID=`$(`$_.FullyQualifiedErrorId)" ; Write-Host "RAISEDMSG=`$(`$_.Exception.Message)" }
 exit 0
 "@
-    return (Invoke-ChildRun $snippet -Environment @{ TOOLKIT_QUIET_STARTUP = '1' }).Output
+    return (Invoke-HostChild $snippet -Environment @{ TOOLKIT_QUIET_STARTUP = '1' }).Output
 }
 $idStated = Get-RaisedErrorId "Invoke-ToolkitScript -Path '$($script:statedProbe)' -Name 'zzProbe' -Prefix 'zz'"
 Assert-True "a stated refusal is raised with the refusal id" ($idStated -match ('(?m)^RAISEDID=' + [regex]::Escape($refusalId) + '\s*$')) $idStated
@@ -354,12 +369,9 @@ $bridgePs1 = Join-Path $pkgRoot 'agent/ado/bridge.ps1'
 $refusalCode = [int]((Get-Content (Join-Path $pkgRoot 'consts.json') -Raw -Encoding UTF8 | ConvertFrom-Json).bridge.refusalExitCode)
 function Invoke-BridgeChild {
     param([string[]]$Arguments)
-    $ErrorActionPreference = 'Continue'
-    $mp = $pkgRoot -replace "'", "''"
     $argList = (@($Arguments | ForEach-Object { "'" + ($_ -replace "'", "''") + "'" })) -join ' '
-    $line = "`$env:PSModulePath = '$mp'; & '$bridgePs1' $argList; exit `$LASTEXITCODE"
-    $out = & pwsh -NoProfile -EncodedCommand ([Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($line))) 2>&1
-    return @{ Code = $LASTEXITCODE; Out = (@($out) -join "`n") }
+    $run = Invoke-HostChild "& '$($bridgePs1 -replace "'", "''")' $argList; exit `$LASTEXITCODE"
+    return @{ Code = $run.ExitCode; Out = $run.Output }
 }
 $bRefuse = Invoke-BridgeChild @('Move-P20PromptToArchive', 'zz-no-such-card-zz')
 Assert-True "bridge.ps1 exits with the refusal code for a stated refusal (got $($bRefuse.Code))" ($bRefuse.Code -eq $refusalCode) $bRefuse.Out

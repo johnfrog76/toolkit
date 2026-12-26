@@ -280,9 +280,9 @@ class TheRoute(unittest.TestCase):
         self.calls.append((function, list(params)))
         out = ""
         reply = self.reply
-        if "-Card" in params and reply is not None and reply.get("ok"):
+        if any(p.startswith("-Card:") for p in params) and reply is not None and reply.get("ok"):
             # The verb's own -Card: an id or an exact file, never a partial name; none is its stated refusal.
-            card = params[params.index("-Card") + 1]
+            card = next(p for p in params if p.startswith("-Card:")).removeprefix("-Card:")
             named = [c for c in reply.get("cards") or [] if c.get("id") == card or c.get("file") == card]
             if not named:
                 return subprocess.CompletedProcess(
@@ -865,7 +865,7 @@ class TheRoute(unittest.TestCase):
     def test_space_and_card_are_passed_to_the_verb(self):
         # The verb keeps the card's rows (-Card) and asks the tracker nothing.
         self.client.get(f"{self.path}?space=gadgets&card=K7M2")
-        self.assertEqual(self.calls, [("Get-P20Releases", ["-AsJson", "-Card", "K7M2", "-Space", "gadgets"])])
+        self.assertEqual(self.calls, [("Get-P20Releases", ["-AsJson", "-Card:K7M2", "-Space", "gadgets"])])
 
     def test_a_read_without_a_card_asks_for_the_whole_read(self):
         self.client.get(f"{self.path}?space=gadgets")
@@ -934,6 +934,19 @@ class TheRoute(unittest.TestCase):
         res = self.client.get(f"{self.path}?card=K7M2")
         self.assertEqual(res.status_code, 404)
         self.assertIn("it said no", res.json()["detail"])
+
+    def test_a_card_that_begins_with_a_dash_is_the_cards_value_not_a_parameter(self):
+        res = self.client.get(f"{self.path}?card=-Space")
+        self.assertEqual(res.status_code, 404)
+        self.assertEqual(self.calls, [("Get-P20Releases", ["-AsJson", "-Card:-Space"])])
+
+    def test_a_backlog_card_is_found_with_its_row(self):
+        planned = {**_answer()["cards"][0], "id": "B7B7", "file": "B7B7-planned.prompt.md", "folder": "backlog"}
+        planned = {**planned, "state": "noCommit", "shippedIn": None, "line": "No commit"}
+        self.reply = {**_answer(), "cards": [*_answer()["cards"], planned]}
+        res = self.client.get(f"{self.path}?card=B7B7")
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual([(c["folder"], c["state"]) for c in res.json()["cards"]], [("backlog", "noCommit")])
 
     def test_a_stated_refusal_without_a_card_is_400_and_a_thrown_failure_502(self):
         self.code, self.err = C.bridge_refusal_exit_code(), "Error: no such space"
@@ -1014,6 +1027,8 @@ class TheRouteWithTheFlagOff(TheRoute):
     test_a_card_that_names_nothing_is_404_never_a_partial_name = None
     test_with_a_card_a_failure_of_the_verb_is_502_and_its_stated_refusal_is_404 = None
     test_a_stated_refusal_without_a_card_is_400_and_a_thrown_failure_502 = None
+    test_a_card_that_begins_with_a_dash_is_the_cards_value_not_a_parameter = None
+    test_a_backlog_card_is_found_with_its_row = None
     test_a_tags_card_carries_its_folder = None
     test_a_verb_that_fails_is_502_with_what_it_said = None
     test_no_json_is_502 = None
