@@ -433,6 +433,7 @@ Assert-True "a leftover code is logged as a WARN line naming the script and the 
 Assert-True "a leftover code still writes the CMD line" ($leftoverLog -match '(?m)\tCMD\t[^\t]*\tzzProbe\t')
 
 # The wrappers join a script's path with backslashes; the line names the file alone, on every host.
+# Only a host whose separator is / can show the old reading: elsewhere the row guards against a return.
 Reset-ScratchUsageLog
 $script:bsProbe = "$($script:probeDir)\bsdir\leftover-bs.ps1"
 New-Item -ItemType File -Path $script:bsProbe -Force | Out-Null
