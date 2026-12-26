@@ -239,6 +239,15 @@ try {
     Assert-Refused 'a non-ISO date is refused, exit 2' (Invoke-ReviewChild "-StartDate May1 -EndDate May13") 'Dates must be YYYY-MM-DD format' 'For example: '
     Assert-Refused 'a start date not on the calendar is refused, exit 2' (Invoke-ReviewChild "-StartDate 2026-02-30 -EndDate 2026-03-31") '-StartDate 2026-02-30 is not a date on the calendar.' 'For example: '
     Assert-Refused 'an end date not on the calendar is refused, exit 2' (Invoke-ReviewChild "-StartDate 2026-02-01 -EndDate 2026-04-31") '-EndDate 2026-04-31 is not a date on the calendar.' 'For example: '
+    # The first and last days the calendar holds: the git window cannot step a day outside them, so it stops at their own edge.
+    foreach ($edge in @(
+            @{ N = 'a start on the first day of the calendar'; A = '-StartDate 0001-01-01 -EndDate 2026-05-13' },
+            @{ N = 'an end on the last day of the calendar'; A = '-StartDate 2026-05-01 -EndDate 9999-12-31' })) {
+        $edgeOut = Invoke-ReviewChild $edge.A
+        $edgeJson = (($edgeOut -split "`n" | Where-Object { $_ -notmatch '^X=' }) -join "`n")
+        $edgeAnswer = try { $edgeJson | ConvertFrom-Json } catch { $null }
+        Assert-True "$($edge.N) writes a review, exit 0, no Error:" ($edgeOut -match 'X=0' -and $edgeOut -notmatch '(?m)^Error: ' -and $edgeOut -notmatch 'Exception' -and $edgeAnswer -and $edgeAnswer.files_scanned -ge 1 -and (Test-Path -LiteralPath (Join-Path $hub $edgeAnswer.file_path))) $edgeOut
+    }
     $emptyOut = Invoke-ReviewChild "-StartDate 2020-01-01 -EndDate 2020-01-31"
     Assert-Refused 'a range with no work says so rather than writing an empty file, exit 2' $emptyOut 'No work artifacts found between 2020-01-01 and 2020-01-31' 'Widen the date range'
     $missingHub = Join-Path $hub 'no-such-hub'

@@ -276,8 +276,14 @@ try {
     # NOT midnight. Use explicit T00:00:00 / T23:59:59 for deterministic results.
     # Written in the invariant culture: a culture whose own calendar is not
     # Gregorian (th-TH, fa-IR) would otherwise write a year git does not mean.
-    $afterDate = $parsedDates['-StartDate'].AddDays(-1).ToString("yyyy-MM-dd", [System.Globalization.CultureInfo]::InvariantCulture) + "T23:59:59"
-    $beforeDate = $parsedDates['-EndDate'].AddDays(1).ToString("yyyy-MM-dd", [System.Globalization.CultureInfo]::InvariantCulture) + "T00:00:00"
+    # The day before the start and the day after the end are outside what a
+    # DateTime can hold at the calendar's two ends, and git has no commits there
+    # either, so at an end the window simply stops at the end's own edge.
+    $invariant = [System.Globalization.CultureInfo]::InvariantCulture
+    $startDay = $parsedDates['-StartDate']
+    $endDay = $parsedDates['-EndDate']
+    $afterDate = if ($startDay.Date -le [datetime]::MinValue.Date) { $startDay.ToString("yyyy-MM-dd", $invariant) + "T00:00:00" } else { $startDay.AddDays(-1).ToString("yyyy-MM-dd", $invariant) + "T23:59:59" }
+    $beforeDate = if ($endDay.Date -ge [datetime]::MaxValue.Date) { $endDay.ToString("yyyy-MM-dd", $invariant) + "T23:59:59" } else { $endDay.AddDays(1).ToString("yyyy-MM-dd", $invariant) + "T00:00:00" }
 
     $allPaths = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
     # Each card or folder not read because it is a link leading out of the

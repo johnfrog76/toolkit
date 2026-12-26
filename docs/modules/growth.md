@@ -242,6 +242,8 @@ folder that would land outside the hub, and a review that already exists and has
 edited or written up. Through the bridge each is a non-zero exit with the sentence on
 stderr and the bridge's refusal exit code, which `POST /review/generate` answers as a 400 whose `detail` is that sentence (a verb that threw is a 500).
 
+The calendar's first day (`0001-01-01`) and last day (`9999-12-31`) are accepted: the git window stops at that edge instead of stepping a day past it, so a range that starts or ends there writes its review like any other.
+
 `PROMPTS_REVIEWS_DIR` redirects the physical write while `file_path` stays the
 logical `reviews/...` path. That is how the suite runs it against a scratch hub.
 Script: `Scripts/Generate-Review.ps1`.
