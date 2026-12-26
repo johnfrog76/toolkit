@@ -1060,7 +1060,44 @@ try {
 
     $badOrg = Invoke-Config $box @('-Set', 'activeOrg=nowhere')
     Assert-Equal 'an unknown activeOrg is refused' 2 $badOrg.ExitCode
-    Assert-Contains 'listing the Spaces this machine knows' $badOrg.Output 'activeSpace is one of: azure-demo'
+    Assert-Contains 'naming the value it could not place' $badOrg.Output "'nowhere' is not a Space this machine knows."
+    Assert-Contains 'listing the Spaces this machine knows' $badOrg.Output 'Available: azure-demo'
+    Assert-Contains 'and how to add one' $badOrg.Output 'Config -Set spaces.<slug>.name=<name>'
+
+    # One row per input the activeSpace check distinguishes. Every value the
+    # schema's own list check refused is still refused with exit 2, and every
+    # one it accepted is still accepted; only the sentence is the writer's.
+    $spBox = New-ConfigSandbox
+    Set-HubRoot $spBox
+    [void](Invoke-Config $spBox @('-Set', 'spaces.hubonly.name=Hub Only', '-Hub'))
+    $spaceRows = @(
+        @{ Name = 'a shipped Space'; Value = 'azure-demo'; Ok = $true; Written = 'azure-demo' }
+        @{ Name = 'a Space only the hub declares'; Value = 'hubonly'; Ok = $true; Written = 'hubonly' }
+        @{ Name = 'a different case of a shipped slug'; Value = 'Azure-Demo'; Ok = $true; Written = 'azure-demo' }
+        @{ Name = 'a different case of a hub slug'; Value = 'HubOnly'; Ok = $true; Written = 'hubonly' }
+        @{ Name = 'a slug with spaces around it'; Value = ' azure-demo '; Ok = $true; Written = 'azure-demo' }
+        @{ Name = 'an unknown slug'; Value = 'nowhere'; Ok = $false; Shown = 'nowhere' }
+        @{ Name = 'an empty value'; Value = ''; Ok = $false; Shown = '' }
+        @{ Name = 'a value of spaces only'; Value = '   '; Ok = $false; Shown = '' }
+        @{ Name = 'a slug with a space inside'; Value = 'azure demo'; Ok = $false; Shown = 'azure demo' }
+        @{ Name = 'a value of odd characters'; Value = 'a/b;c$d'; Ok = $false; Shown = 'a/b;c$d' }
+    )
+    foreach ($row in $spaceRows) {
+        [void](Invoke-Config $spBox @('-Set', 'activeSpace=azure-demo'))
+        $r = Invoke-Config $spBox @('-Set', "activeSpace=$($row.Value)")
+        if ($row.Ok) {
+            Assert-Equal "activeSpace, $($row.Name): accepted" 0 $r.ExitCode
+            Assert-Equal "activeSpace, $($row.Name): written as the Space spells it" $row.Written (Get-LocalConfigText $spBox | ConvertFrom-Json).activeSpace
+        }
+        else {
+            Assert-Equal "activeSpace, $($row.Name): refused with exit 2" 2 $r.ExitCode
+            Assert-Contains "activeSpace, $($row.Name): in the writer's sentence" $r.Output "'$($row.Shown)' is not a Space this machine knows."
+            Assert-Contains "activeSpace, $($row.Name): the hint names the Spaces" $r.Output 'Available: azure-demo, hubonly.'
+            Assert-Equal "activeSpace, $($row.Name): nothing written" 'azure-demo' (Get-LocalConfigText $spBox | ConvertFrom-Json).activeSpace
+        }
+    }
+    $schemaActive = @((Invoke-Config $spBox @('-Schema', '-AsJson')).Output | ConvertFrom-Json | Where-Object { $_.key -eq 'activeSpace' })
+    Assert-True 'the schema still lists the Spaces as the values activeSpace takes' ($schemaActive.Count -eq 1 -and (@($schemaActive[0].allowed) -contains 'hubonly') -and (@($schemaActive[0].allowed) -contains 'azure-demo')) ($schemaActive | ConvertTo-Json -Compress)
 
     $badPair = Invoke-Config $box @('-Set', 'emailyou@example.com')
     Assert-Equal 'something that is not key=value is refused' 2 $badPair.ExitCode
@@ -1117,8 +1154,6 @@ try {
     Assert-True 'and the good pair was not written either' (-not (Test-Path (Join-Path $box.Pkg 'config.local.json')))
 
     # The no-hub hint names the verb with the configured prefix: default, then p20.
-    # (The unknown-Space hint after -Set activeSpace is behind the schema's own
-    # enum check, which refuses first, so no input reaches it from here.)
     Assert-Contains 'default prefix: the no-hub hint names tkConfig' $noHub.Output 'Set promptsRoot first: tkConfig -Set promptsRoot=<path to your hub>.'
     [void](Invoke-Config $box @('-Set', 'commandPrefix=p20'))
     $noHub20 = Invoke-Config $box @('-Set', 'spaces.acme.status=archive')
