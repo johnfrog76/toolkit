@@ -1316,6 +1316,7 @@ that across the boundary between a script and the wrapper that ran it:
 | `0` | it worked | nothing; one `CMD` line in the log |
 | `2` | a **stated refusal** -- the script has already printed its own `Error:`/`Hint:` block | **nothing.** The log records the stated reason, not "exit code 2", and `$LASTEXITCODE` stays `2` so a script that checks it sees the failure |
 | any other non-zero | a failure that said nothing | the generic `Error: exit code <n>` block and the hint that points at `tkLog -Errors` |
+| none -- the script ended **without an `exit`**, with a non-zero `$LASTEXITCODE` left by a native call it tolerated | a success, not a failure: only an `exit` with a non-zero code is a verdict | nothing printed. The wrapper resets `$LASTEXITCODE` to `0`, writes a `WARN` line to the log naming the script and the leftover code (`tkLog -Type WARN`), then the one `CMD` line |
 | none -- the script **threw** | a terminating error the script did not catch | one `Error:` block with the error's own message and the same hint, and `$LASTEXITCODE = 2`: the wrapper has stated it now. Left at `0`, it once let `tkNewSpace` print an error and report success |
 
 Through the agent (`TOOLKIT_QUIET_STARTUP`), every row but the first is `status: error` with the
@@ -1337,14 +1338,23 @@ the guard and a wrapper's own refusal read the code `2` from one function, `Get-
 leaving `$LASTEXITCODE` blank after a wrapper refusal and printing a second `Error: exit code 2` block after a
 script's own. `tkTestToolkit -Environment` drives a refusing verb in both call shapes.
 
-**A script that tolerates a failed `git`, `gh` or `az` call resets the code straight after it.** The wrapper reads
-`$LASTEXITCODE` when the script ends, and a native call (directly, or through `Invoke-P20TrackerRead`, which leaves the
-tool's code behind) that failed and was carried on from -- a warning, a notice, an `unknown` -- leaves that code for the
-wrapper to read as a silent failure: `Error: exit code 1` printed after the work succeeded, and through the agent
-`status: error`. So the script sets `$global:LASTEXITCODE = 0` right after the call, with a line saying why. A call whose
-failure the script refuses on does not: that path ends in `exit 2`. The repository-visibility read
+**A script that tolerates a failed `git`, `gh` or `az` call resets the code straight after it, and the wrapper backs that up.**
+The wrapper reads `$?` on the statement right after it runs the script, before it reads the code. `$?` is false when the
+script ran `exit <n>` with a non-zero `n` itself (inside a function and under `[CmdletBinding()]` too), so a clean `$?`
+with a non-zero `$LASTEXITCODE` is a leftover from a tolerated native call: it is treated as success, the code is reset
+and a `WARN` line names the script and the code (`tkLog -Type WARN`). Before this, such a leftover was read as a silent
+failure, `Error: exit code 1` printed after the work succeeded and, through the agent, `status: error`.
+
+The per-script reset stays the rule all the same: a script that tolerates a native failure sets
+`$global:LASTEXITCODE = 0` right after the call, with a line saying why, which keeps the log free of `WARN` lines. A call
+whose failure the script refuses on does not: that path ends in `exit 2`. The repository-visibility read
 (`Get-P20RepoVisibility`, behind the one line a write to a public repository prints) does it for its callers, because a
 failed read is an answer there -- `unknown` -- and no caller reads the tool's code after it.
+
+**One limit: a script that runs another script and means its code passes it on.** `$?` stays true when the code came
+from a child script run with `& child.ps1`, or from a dot-sourced file whose top level ran `exit`, because it is the
+outer script that finished cleanly. A script that delegates this way and means the child's verdict ends with
+`exit $LASTEXITCODE`, or checks the code; otherwise the guard reads the code as a leftover and reports success.
 
 **A number a person types is checked by the wrapper, with one stated refusal.** A `[int]` or `[long]`
 parameter handed `abc` fails at parameter binding, which a function cannot catch: the shell would get one raw
