@@ -273,7 +273,7 @@ the examples). A verb with real switch surface carries `switches` -- `Web` and `
 module verbs too -- because a script's comment-based help is not where `-Help` looks.
 Two more tokens are expanded alongside `{cliPrefix}`: **`{agentPort}`** and **`{devPort}`**, read
 from `web.agentPort` and `web/vite.config.ts`, so a URL in a help line is right on a machine that
-moved the port. The `Menu` suite asserts that every switch the script declares is described, that
+moved the port. Three more name what a port that is not one reads as: **`{agentPortStatus}`** (the Agent `(none)` switch's tail: `(<port> as configured)`, or, for a value that is not a port, that it is not one and the agent will not start), **`{agentPortUrls}`** (`URLs:`, or `URLs (default port):`) and **`{agentPortUrlNote}`** (empty, or ` (default port; '<value>' is not a port)` after Web's health URL). The `Menu` suite asserts that every switch the script declares is described, that
 nothing is described that it does not declare, and that `docs/CLI.md`'s row for the verb names the
 same switches.
 

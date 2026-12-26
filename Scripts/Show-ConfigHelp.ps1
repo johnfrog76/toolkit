@@ -55,10 +55,18 @@ function Expand-P20HelpTokens {
     if (-not $Text) { return $Text }
     $out = $Text -replace '\{cliPrefix\}', $Prefix -replace '\{p\}', $Prefix
     if ($Ports) {
-        # .Replace, not -replace: a value shown as written may hold a `$` or a brace.
+        # One pass: a value shown in a line is never read again for tokens of its own.
         $w = Get-P20AgentPortHelpWords -State $Ports.AgentState -Prefix $Prefix
-        $out = $out.Replace('{agentPortStatus}', $w.Status).Replace('{agentPortUrls}', $w.Urls).Replace('{agentPortUrlNote}', $w.UrlNote)
-        $out = $out -replace '\{agentPort\}', $Ports.AgentPort -replace '\{devPort\}', $Ports.DevPort
+        $out = [regex]::Replace($out, '\{(agentPortStatus|agentPortUrls|agentPortUrlNote|agentPort|devPort)\}', [System.Text.RegularExpressions.MatchEvaluator]{
+            param($m)
+            switch ($m.Groups[1].Value) {
+                'agentPortStatus'  { $w.Status }
+                'agentPortUrls'    { $w.Urls }
+                'agentPortUrlNote' { $w.UrlNote }
+                'agentPort'        { [string]$Ports.AgentPort }
+                'devPort'          { [string]$Ports.DevPort }
+            }
+        })
     }
     return $out
 }

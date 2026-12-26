@@ -72,7 +72,7 @@ function Read-P20ConfiguredAgentPortState {
     # script-rendered help and the import: @{ Port; Bad; Shown }. Port is the one the files
     # name (config.default.json, then config.local.json), where a value that is not a port
     # (0 included) leaves the earlier file's, or 4100. Bad is $true when the LAST value set
-    # is not a port -- the one the launchers refuse -- and Shown is that value as written.
+    # is not a port -- the one the launchers refuse -- and Shown is that value as read -- the parsed value's text, the one the launcher's refusal names.
     # Never throws and never prints for a bad value.
     # -Parsed takes the two files already parsed, default first (a $null entry is a file
     # that is not there), so the import does not read them twice.

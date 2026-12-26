@@ -1448,6 +1448,12 @@ try {
         }
         catch { $gotRead = "threw: $($_.Exception.Message)" }
         Assert-True "shared port table, $($row.id): the help and import reader names $wantRead, read or handed parsed" ($gotRead -eq $wantRead -and $gotParsed -eq $wantRead) "got '$gotRead' / '$gotParsed'"
+        # The help's state and the launcher's refusal agree: Bad is true exactly when the launcher refuses, and Shown is the value its sentence names.
+        $state = & { . $tableScript; Read-P20ConfiguredAgentPortState -RepoRoot $tableDir }
+        $refusedWith = $null
+        if ($got -like 'web.agentPort is * which is not a port.') { $refusedWith = $got.Substring('web.agentPort is '.Length, $got.Length - 'web.agentPort is '.Length - ', which is not a port.'.Length) }
+        Assert-True "shared port table, $($row.id): the help's Bad is true exactly when the launcher refuses, and Shown is the value it names" (
+            ([bool]$state.Bad -eq ($null -ne $refusedWith)) -and ($null -eq $refusedWith -or $state.Shown -ceq $refusedWith)) "Bad=$($state.Bad) Shown='$($state.Shown)' launcher said '$got'"
     }
 }
 catch { Assert-True 'the shared port table rows ran to the end' $false $_.Exception.Message }
@@ -1523,10 +1529,10 @@ try {
         "'MODULE=' + (Get-HelpLine `$am 'Start the agent'); 'SCRIPT=' + (Get-HelpLine `$as 'Start the agent'); " +
         "'MODULEURLS=' + (Get-HelpLine `$am 'health http'); 'SCRIPTURLS=' + (Get-HelpLine `$as 'health http'); " +
         "'WEBMODULE=' + (Get-HelpLine `$wm 'health http'); 'WEBSCRIPT=' + (Get-HelpLine `$ws 'health http')"
-    # Bad is what a value that is not a port is shown as, as written in the file; a port or no value is Bad = $null.
+    # Bad is what a value that is not a port is shown as, as read (the parsed value's text, the one the launcher's refusal names); a port or no value is Bad = $null.
     $hpRows = @(@{ J = $null; Want = 4100 }, @{ J = '0'; Want = 4100 }, @{ J = '4100'; Want = 4100 }, @{ J = '4222'; Want = 4222 }, @{ J = '"4222"'; Want = 4222 }, @{ J = '65535'; Want = 65535 },
         @{ J = '65536'; Want = 4100; Bad = '65536' }, @{ J = '-5'; Want = 4100; Bad = '-5' }, @{ J = '4100.5'; Want = 4100; Bad = '4100.5' }, @{ J = '4100.7'; Want = 4100; Bad = '4100.7' }, @{ J = 'true'; Want = 4100; Bad = 'True' },
-        @{ J = '"abc"'; Want = 4100; Bad = 'abc' }, @{ J = '{ "a": 1 }'; Want = 4100; Bad = '@{a=1}' })
+        @{ J = '"abc"'; Want = 4100; Bad = 'abc' }, @{ J = '"{devPort}/{agentPortUrlNote}"'; Want = 4100; Bad = '{devPort}/{agentPortUrlNote}' }, @{ J = '{ "a": 1 }'; Want = 4100; Bad = '@{a=1}' })
     foreach ($row in $hpRows) {
         $body = "{ `"promptsRoot`": `"$hpHubPath`", `"quietStart`": true"
         if ($null -ne $row.J) { $body += ", `"web`": { `"agentPort`": $($row.J) }" }
