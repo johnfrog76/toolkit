@@ -391,6 +391,23 @@ try {
         Remove-Item -Recurse -Force $renamedHub -ErrorAction SilentlyContinue
     }
 
+    # -- 6c. A culture whose own calendar is not Gregorian ---------------------
+    Write-Host ""
+    Write-Host "  A non-Gregorian culture" -ForegroundColor Magenta
+
+    # th-TH counts years from 543 BC. The window git reads and the dates the review
+    # names are still the ones typed, so the cards are found and the year reads 2026.
+    $savedCulture = [System.Threading.Thread]::CurrentThread.CurrentCulture
+    try {
+        [System.Threading.Thread]::CurrentThread.CurrentCulture = [System.Globalization.CultureInfo]::GetCultureInfo('th-TH')
+        $thaiRun = & $reviewScript -StartDate '2026-05-12' -EndDate '2026-05-13' | ConvertFrom-Json
+    }
+    finally { [System.Threading.Thread]::CurrentThread.CurrentCulture = $savedCulture }
+    Assert-True 'under th-TH the window still finds the cards' ($thaiRun.files_included -gt 0) "files_included=$($thaiRun.files_included)"
+    Assert-True 'under th-TH the heading and the period name the year as typed' (
+        $thaiRun.review -match '(?m)^# .*2026' -and $thaiRun.review -match '(?m)^\*\*Period:\*\*.*2026' -and
+        $thaiRun.review -notmatch '(?m)^(# |\*\*Period:\*\*).*2569') $thaiRun.review
+
     # -- 7. The wrapper forwards what the script accepts ------------------------
     Write-Host ""
     Write-Host "  The wrapper" -ForegroundColor Magenta
