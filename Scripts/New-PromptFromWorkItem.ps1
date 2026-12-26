@@ -1307,6 +1307,8 @@ try {
             Write-Host ""
             Write-Host "[>] Assigning unassigned work item to $AssignTo..." -ForegroundColor Yellow
             $updateRead = Invoke-P20TrackerRead 'az' @('boards', 'work-item', 'update', '--id', "$WorkItemId", '--assigned-to', $AssignTo, '--org', $org, '--output', 'none')
+            # A failed assign or state change only warns; its code is not this command's.
+            $global:LASTEXITCODE = 0
             if ($updateRead.Code -eq 0) {
                 Write-Host "[+] Assigned work item $WorkItemId to $AssignTo" -ForegroundColor Green
             }
@@ -1325,6 +1327,8 @@ try {
             Write-Host ""
             Write-Host "[>] Reassigning work item from $assignedTo to $AssignTo..." -ForegroundColor Yellow
             $updateRead = Invoke-P20TrackerRead 'az' @('boards', 'work-item', 'update', '--id', "$WorkItemId", '--assigned-to', $AssignTo, '--org', $org, '--output', 'none')
+            # A failed assign or state change only warns; its code is not this command's.
+            $global:LASTEXITCODE = 0
             if ($updateRead.Code -eq 0) {
                 Write-Host "[+] Reassigned work item $WorkItemId to $AssignTo" -ForegroundColor Green
             }
@@ -1341,6 +1345,8 @@ try {
             Write-Host ""
             Write-Host "[>] Setting work item state to Active..." -ForegroundColor Yellow
             $updateRead = Invoke-P20TrackerRead 'az' @('boards', 'work-item', 'update', '--id', "$WorkItemId", '--state', 'Active', '--org', $org, '--output', 'none')
+            # A failed assign or state change only warns; its code is not this command's.
+            $global:LASTEXITCODE = 0
             if ($updateRead.Code -eq 0) {
                 Write-Host "[+] Set work item $WorkItemId state to Active" -ForegroundColor Green
             }
@@ -1355,6 +1361,8 @@ try {
             $answer = Read-Host "    Set to Active? [Y/N]"
             if ($answer -match '^[Yy]') {
                 $updateRead = Invoke-P20TrackerRead 'az' @('boards', 'work-item', 'update', '--id', "$WorkItemId", '--state', 'Active', '--org', $org, '--output', 'none')
+                # A failed assign or state change only warns; its code is not this command's.
+                $global:LASTEXITCODE = 0
                 if ($updateRead.Code -eq 0) {
                     Write-Host "[+] Set work item $WorkItemId state to Active" -ForegroundColor Green
                 }

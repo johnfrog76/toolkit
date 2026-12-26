@@ -670,6 +670,8 @@ if ($trackerKind -eq 'github') {
 
     if ($AutoComplete -and $prUrl) {
         $mergeRead = Invoke-P20TrackerRead 'gh' @('pr', 'merge', '--auto', '--squash', '--delete-branch', $prUrl)
+        # A refused auto-merge only warns; its code is not this command's.
+        $global:LASTEXITCODE = 0
         if ($mergeRead.Code -eq 0) { Write-Host "[+] Auto-merge enabled (squash, delete branch)" -ForegroundColor Green }
         else {
             Write-Host "[~] PR created but auto-merge could not be enabled -- the repo may not allow it." -ForegroundColor Yellow
@@ -690,6 +692,8 @@ if ($trackerKind -eq 'github') {
             $ghCommentLines += $describedChanges
         }
         $commentRead = Invoke-P20TrackerRead 'gh' @('issue', 'comment', "$workItemId", '--repo', $ghRepoFull, '--body', ($ghCommentLines -join "`n"))
+        # A comment that failed only warns; its code is not this command's.
+        $global:LASTEXITCODE = 0
         if ($commentRead.Code -eq 0) { Write-Host "[+] Comment posted to the issue" -ForegroundColor Green }
         else {
             Write-Host "[~] Failed to comment on issue #$workItemId -- the PR exists; add the link on GitHub." -ForegroundColor Yellow

@@ -606,6 +606,81 @@ catch {
 }
 finally { Remove-Item $ghHub -Recurse -Force -ErrorAction SilentlyContinue }
 
+# -- NewPR -AutoComplete on a GitHub Space: a refused auto-merge only warns ----
+# gh is a real executable again, a shim over a script that answers each call the
+# way a repository that allows no auto-merge does: the branch is there, the pull
+# request is made, the auto-merge and the repository read are refused.
+Write-Host "-- NewPR -AutoComplete on a GitHub Space: the refused auto-merge --" -ForegroundColor Cyan
+
+$amHub = Join-Path ([System.IO.Path]::GetTempPath()) "exitcode-amhub-$([guid]::NewGuid())"
+$amBin = Join-Path $amHub 'bin'
+New-Item -ItemType Directory -Path (Join-Path $amHub 'widgets/current'), $amBin -Force | Out-Null
+[System.IO.File]::WriteAllText((Join-Path $amHub 'hub.json'), $ghHubJson)
+$amCardPath = Join-Path $amHub 'widgets/current/TaskK7M2-a-widget.prompt.md'
+$amStub = @'
+$a = @($args)
+if ($a[0] -eq 'api' -and "$($a[1])" -like 'repos/*/branches/*') { exit 0 }
+if ($a[0] -eq 'api') { [Console]::Error.WriteLine('gh: HTTP 502'); exit 1 }
+if ($a[0] -eq 'repo') { 'main'; exit 0 }
+if ($a[0] -eq 'pr' -and $a[1] -eq 'create') { 'https://github.com/acme/widgets/pull/55'; exit 0 }
+if ($a[0] -eq 'pr' -and $a[1] -eq 'merge') { [Console]::Error.WriteLine('gh: auto-merge is not allowed for this repository'); exit 1 }
+[Console]::Error.WriteLine('gh: unexpected call'); exit 1
+'@
+[System.IO.File]::WriteAllText((Join-Path $amBin 'gh.ps1'), $amStub)
+if ($onWindows) { [System.IO.File]::WriteAllText((Join-Path $amBin 'gh.cmd'), "@echo off`r`npwsh -NoProfile -File `"%~dp0gh.ps1`" %*`r`nexit /b %ERRORLEVEL%`r`n") }
+else {
+    $amShim = Join-Path $amBin 'gh'
+    [System.IO.File]::WriteAllText($amShim, "#!/bin/sh`nexec pwsh -NoProfile -File `"`$(dirname `"`$0`")/gh.ps1`" `"`$@`"`n")
+    & chmod +x $amShim
+}
+$amEnv = @{ PROMPTS_ROOT = $amHub }
+$amEnv[(Get-Content (Join-Path $pkgRoot 'consts.json') -Raw | ConvertFrom-Json).env.activeSpace] = 'widgets'
+$amPath = "`$env:PATH = '$($amBin -replace "'", "''")' + [System.IO.Path]::PathSeparator + `$env:PATH"
+$amSnippet = "$ghTier`n$amPath`nSet-Location '$outside'`n${cfgPrefix}NewPR K7M2 -AutoComplete`n'LASTEXITCODE=' + `$LASTEXITCODE`nexit `$LASTEXITCODE"
+try {
+    foreach ($sh in $shells) {
+        [System.IO.File]::WriteAllText($amCardPath, $ghCard)
+        $am = Invoke-ChildRun $amSnippet -Environment $amEnv -Shell $sh
+        Assert-True "[$sh] NewPR -AutoComplete with the auto-merge refused: the warning, the PR is live, exit 0 (got $($am.ExitCode))" ($am.ExitCode -eq 0 -and $am.Output -match 'auto-merge could not be enabled' -and $am.Output -match 'PR #55 is live' -and $am.Output -match 'LASTEXITCODE=0') $am.Output
+        Assert-True "[$sh] and no Error: and no exit code block" ($am.Output -notmatch '(?m)^Error: ' -and $am.Output -notmatch 'exit code') $am.Output
+    }
+}
+catch {
+    Assert-True "the NewPR -AutoComplete cases ran to the end without a terminating error -- $($_.Exception.Message)" $false
+}
+finally { }
+
+# A card linked to an issue: the pull request is made and the comment on the issue is refused.
+$amIssueCard = $ghCard -replace '\*\*ADO Link:\*\* \(not linked\)', '**ADO Link:** https://github.com/acme/widgets/issues/7' -replace 'Task K7M2', 'Task 7'
+# Here gh is a function, not the shim: the pull request's body and the comment
+# carry a line break, which a .cmd stand-in on Windows could never be handed
+# (the reader refuses it before cmd.exe reads it), while the real gh, an
+# executable, takes it. The reader answers a function before a program.
+$amIssueGh = @'
+function global:gh {
+    $a = @($args)
+    $global:LASTEXITCODE = 0
+    if ($a[0] -eq 'api' -and "$($a[1])" -like 'repos/*/branches/*') { return }
+    if ($a[0] -eq 'repo') { return 'main' }
+    if ($a[0] -eq 'pr' -and $a[1] -eq 'create') { return 'https://github.com/acme/widgets/pull/55' }
+    if ($a[0] -eq 'issue' -and $a[1] -eq 'comment') { [Console]::Error.WriteLine('gh: HTTP 403'); $global:LASTEXITCODE = 1; return }
+    [Console]::Error.WriteLine('gh: unexpected call'); $global:LASTEXITCODE = 1
+}
+'@
+$amIssueSnippet = "$ghTier`n$amPath`n$amIssueGh`nSet-Location '$outside'`n${cfgPrefix}NewPR 7`n'LASTEXITCODE=' + `$LASTEXITCODE`nexit `$LASTEXITCODE"
+try {
+    foreach ($sh in $shells) {
+        Remove-Item (Join-Path $amHub 'widgets/current/*') -Force -ErrorAction SilentlyContinue
+        [System.IO.File]::WriteAllText((Join-Path $amHub 'widgets/current/Task7-a-widget.prompt.md'), $amIssueCard)
+        $ic = Invoke-ChildRun $amIssueSnippet -Environment $amEnv -Shell $sh
+        Assert-True "[$sh] NewPR on a card linked to an issue, the comment on the issue refused: the warning, the PR is live, exit 0 (got $($ic.ExitCode))" ($ic.ExitCode -eq 0 -and $ic.Output -match 'Failed to comment on issue #7' -and $ic.Output -match 'PR #55 is live' -and $ic.Output -match 'LASTEXITCODE=0' -and $ic.Output -notmatch '(?m)^Error: ' -and $ic.Output -notmatch 'exit code') $ic.Output
+    }
+}
+catch {
+    Assert-True "the NewPR issue-comment case ran to the end without a terminating error -- $($_.Exception.Message)" $false
+}
+Remove-Item $amHub -Recurse -Force -ErrorAction SilentlyContinue
+
 Write-Host ""
 
 # -- NewPR from the Toolkit's folder finds the card's own checkout ------------
@@ -743,6 +818,13 @@ try {
         Assert-True "[$sh] the card's Reply: slot carries the reply" ($after -match '(?m)^Reply: Done in abc1234\.$')
         Assert-True "[$sh] the card's Status: line carries the status" ($after -match '(?m)^Status: fixed$' -and $after -notmatch '(?m)^Status: active$')
         Assert-True "[$sh] the card says it recorded the reply" ($ok.Output -match 'Recorded in US-119-import-flow\.prompt\.md')
+        # A pull request no card names, run outside a git repository: the branch lookup fails and is a handled case.
+        $noRepo = Join-Path ([System.IO.Path]::GetTempPath()) "exitcode-norepo-$([guid]::NewGuid())"
+        New-Item -ItemType Directory -Path $noRepo -Force | Out-Null
+        $noRepoQ = $noRepo -replace "'", "''"
+        $nr = Invoke-ChildRun "$tier1Env`n$replyStub`nSet-Location -LiteralPath '$noRepoQ'`n${cfgPrefix}ReplyPR 9999 777 -Reply 'Done.' -Status fixed$replyTail" -Environment @{ PROMPTS_ROOT = $replyHub } -Shell $sh
+        Remove-Item $noRepo -Recurse -Force -ErrorAction SilentlyContinue
+        Assert-True "[$sh] ReplyPR for a pull request no card names, outside a git repository: posted, exit 0, no Error:" ($nr.ExitCode -eq 0 -and $nr.Output -match 'LASTEXITCODE=0' -and $nr.Output -match 'no card in current/ names PR #9999' -and $nr.Output -notmatch '(?m)^Error: ' -and $nr.Output -notmatch 'exit code') $nr.Output
     }
     # -Comment, typed: a thread that appears in two rounds, the reply stamped into the named block.
     & {

@@ -1334,6 +1334,15 @@ the guard and a wrapper's own refusal read the code `2` from one function, `Get-
 leaving `$LASTEXITCODE` blank after a wrapper refusal and printing a second `Error: exit code 2` block after a
 script's own. `tkTestToolkit -Environment` drives a refusing verb in both call shapes.
 
+**A script that tolerates a failed `git`, `gh` or `az` call resets the code straight after it.** The wrapper reads
+`$LASTEXITCODE` when the script ends, and a native call (directly, or through `Invoke-P20TrackerRead`, which leaves the
+tool's code behind) that failed and was carried on from -- a warning, a notice, an `unknown` -- leaves that code for the
+wrapper to read as a silent failure: `Error: exit code 1` printed after the work succeeded, and through the agent
+`status: error`. So the script sets `$global:LASTEXITCODE = 0` right after the call, with a line saying why. A call whose
+failure the script refuses on does not: that path ends in `exit 2`. The repository-visibility read
+(`Get-P20RepoVisibility`, behind the one line a write to a public repository prints) does it for its callers, because a
+failed read is an answer there -- `unknown` -- and no caller reads the tool's code after it.
+
 **A number a person types is checked by the wrapper, with one stated refusal.** A `[int]` or `[long]`
 parameter handed `abc` fails at parameter binding, which a function cannot catch: the shell would get one raw
 "Cannot process argument transformation" line, nothing logged, and `$LASTEXITCODE` still `0`; through the
