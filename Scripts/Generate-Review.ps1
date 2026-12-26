@@ -85,6 +85,16 @@ if ($StartDate -notmatch $datePattern -or $EndDate -notmatch $datePattern) {
         -Hint "For example: $(Get-CliPrefix)NewWorkReview -StartDate 2026-01-01 -EndDate 2026-04-18"
     exit 2
 }
+$parsedDates = @{}
+foreach ($pair in @(@('-StartDate', $StartDate), @('-EndDate', $EndDate))) {
+    $parsed = [datetime]::MinValue
+    if (-not [datetime]::TryParseExact($pair[1], 'yyyy-MM-dd', [System.Globalization.CultureInfo]::InvariantCulture, [System.Globalization.DateTimeStyles]::None, [ref]$parsed)) {
+        Write-CliError -Message "$($pair[0]) $($pair[1]) is not a date on the calendar." `
+            -Hint "For example: $(Get-CliPrefix)NewWorkReview -StartDate 2026-01-01 -EndDate 2026-04-18"
+        exit 2
+    }
+    $parsedDates[$pair[0]] = $parsed
+}
 if ($StartDate -gt $EndDate) {
     Write-CliError -Message 'StartDate must be before or equal to EndDate' `
         -Hint 'Swap the two dates, or give an end date on or after the start.'
@@ -264,8 +274,8 @@ try {
 
     # IMPORTANT: git interprets bare dates using the current wall-clock time,
     # NOT midnight. Use explicit T00:00:00 / T23:59:59 for deterministic results.
-    $afterDate = ([datetime]::Parse($StartDate)).AddDays(-1).ToString("yyyy-MM-dd") + "T23:59:59"
-    $beforeDate = ([datetime]::Parse($EndDate)).AddDays(1).ToString("yyyy-MM-dd") + "T00:00:00"
+    $afterDate = $parsedDates['-StartDate'].AddDays(-1).ToString("yyyy-MM-dd") + "T23:59:59"
+    $beforeDate = $parsedDates['-EndDate'].AddDays(1).ToString("yyyy-MM-dd") + "T00:00:00"
 
     $allPaths = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
     # Each card or folder not read because it is a link leading out of the
@@ -509,10 +519,10 @@ try {
 
     # -- Build review markdown -----------------------------------------------
 
-    $startDisplay = ([datetime]::Parse($StartDate)).ToString("MMMM d, yyyy")
-    $endDisplay = ([datetime]::Parse($EndDate)).ToString("MMMM d, yyyy")
-    $startShort = ([datetime]::Parse($StartDate)).ToString("MMMM d")
-    $endShort = ([datetime]::Parse($EndDate)).ToString("MMMM d, yyyy")
+    $startDisplay = $parsedDates['-StartDate'].ToString("MMMM d, yyyy")
+    $endDisplay = $parsedDates['-EndDate'].ToString("MMMM d, yyyy")
+    $startShort = $parsedDates['-StartDate'].ToString("MMMM d")
+    $endShort = $parsedDates['-EndDate'].ToString("MMMM d, yyyy")
 
     # Emoji by code point, never as a literal: a PS 5.1 shell on a Windows-1252
     # code page mangles a pasted emoji inside a double-quoted string.
