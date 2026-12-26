@@ -1493,7 +1493,7 @@ try {
     $hpInner = "Import-Module '$((Join-Path $hpPkg 'utilities.psm1') -replace "'", "''")' -Force -DisableNameChecking"
     $hpEncoded = [Convert]::ToBase64String([System.Text.Encoding]::Unicode.GetBytes($hpInner))
     $hpCommand = "`$env:PSModulePath = '$($hpPkg -replace "'", "''")'; `$env:PROMPTS_ROOT = '$hpHubPath'; " +
-        "`$r = (& (Get-Process -Id `$PID).Path -NoProfile -EncodedCommand '$hpEncoded' 2>&1 | Out-String).Trim(); 'BEGIN'; if (`) { ` }; 'END'; Import-Module '$((Join-Path $hpPkg 'utilities.psm1') -replace "'", "''")' -Force -DisableNameChecking 2>`$null; " +
+        "`$r = (& (Get-Process -Id `$PID).Path -NoProfile -EncodedCommand '$hpEncoded' 2>&1 | Out-String).Trim(); 'BEGIN'; if (`$r) { `$r }; 'END'; Import-Module '$((Join-Path $hpPkg 'utilities.psm1') -replace "'", "''")' -Force -DisableNameChecking 2>`$null; " +
         "'MODULE=' + ((${hpPrefix}Agent -Help 6>&1 | Out-String) -split '\r?\n' | Where-Object { `$_ -match 'as configured' }); " +
         "'SCRIPT=' + ((& '$((Join-Path $hpPkg 'Scripts/Start-Agent.ps1') -replace "'", "''")' -Help 6>&1 | Out-String) -split '\r?\n' | Where-Object { `$_ -match 'as configured' })"
     $hpRows = @(@{ J = $null; Want = 4100 }, @{ J = '0'; Want = 4100 }, @{ J = '4100'; Want = 4100 }, @{ J = '4222'; Want = 4222 }, @{ J = '65535'; Want = 65535 },
