@@ -67,6 +67,8 @@ function Get-P20RepoVisibility {
     try {
         $read = Invoke-P20TrackerRead 'gh' @('api', "repos/$Repo")
         $raw = $read.Out
+        # A failed read IS the answer (unknown), and every caller reads that value; the tool's code is not theirs.
+        $global:LASTEXITCODE = 0
         if ($read.Code -ne 0 -or -not ($raw -join '').Trim()) { return ConvertTo-P20Visibility '' }
         $obj = (@($raw) -join "`n") | ConvertFrom-Json -ErrorAction Stop
     }

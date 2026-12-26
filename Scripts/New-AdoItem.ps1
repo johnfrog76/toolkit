@@ -470,6 +470,8 @@ if ((Resolve-P20Tracker -OrgUrl $org) -eq 'github') {
         . (Join-Path $PSScriptRoot 'Invoke-TrackerRead.ps1')
         $promoteLabel = [string]$studio.promoteLabel
         $labelRead = Invoke-P20TrackerRead 'gh' @('api', "repos/$repoFull/labels/$([uri]::EscapeDataString($promoteLabel))")
+        # The read is answered by .Code below and a failure is tolerated; its code is not this command's.
+        $global:LASTEXITCODE = 0
         # Only a label that is not there is dropped; any other failure leaves
         # it on, and the create says what GitHub refused.
         if ($labelRead.Code -ne 0 -and "$(@($labelRead.Lines) -join ' ')" -match '404|Not Found') {
