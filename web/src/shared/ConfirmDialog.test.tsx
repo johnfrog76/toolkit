@@ -97,6 +97,45 @@ describe("ConfirmDialog", () => {
     expect(screen.getByRole("status").textContent).toBe("");
   });
 
+  it("sets the note off from the question and the buttons, and an empty status region takes no room", () => {
+    const { rerender } = render(
+      <ConfirmDialog
+        open
+        what="Retire it."
+        confirmLabel="Retire"
+        onConfirm={() => {}}
+        onCancel={() => {}}
+      />,
+    );
+    const empty = screen.getByRole("status");
+    expect(empty.style.marginTop).toBe("0px");
+    expect(empty.style.marginBottom).toBe("0px");
+    rerender(
+      <ConfirmDialog
+        open
+        what="Retire it."
+        confirmLabel="Retire"
+        message={{ text: "No.", refused: true }}
+        onConfirm={() => {}}
+        onCancel={() => {}}
+      />,
+    );
+    const stated = screen.getByRole("status");
+    expect(stated.style.marginTop).toContain("spacingVerticalS");
+    expect(stated.style.marginBottom).toContain("spacingVerticalS");
+    rerender(
+      <ConfirmDialog
+        open
+        what="Retire it."
+        confirmLabel="Retire"
+        message="Failed."
+        onConfirm={() => {}}
+        onCancel={() => {}}
+      />,
+    );
+    expect(screen.getByRole("alert").style.marginBottom).toContain("spacingVerticalS");
+  });
+
   it("says nothing extra when there is no refusal", () => {
     render(
       <ConfirmDialog

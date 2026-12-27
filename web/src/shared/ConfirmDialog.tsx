@@ -111,6 +111,7 @@ export function ConfirmDialog({
               style={{
                 display: "block",
                 marginTop: stated ? tokens.spacingVerticalS : 0,
+                marginBottom: stated ? tokens.spacingVerticalS : 0,
                 color: tokens.colorNeutralForeground2,
                 whiteSpace: "pre-wrap",
               }}
@@ -123,6 +124,7 @@ export function ConfirmDialog({
                 style={{
                   display: "block",
                   marginTop: tokens.spacingVerticalS,
+                  marginBottom: tokens.spacingVerticalS,
                   color: tokens.colorPaletteRedForeground1,
                   whiteSpace: "pre-wrap",
                 }}
