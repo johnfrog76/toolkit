@@ -1162,6 +1162,30 @@ class ThePromote(unittest.TestCase):
         self.assertNotIn("ask Pat", out)
         self.assertEqual([c for c in calls if "create" in c], [])
 
+    def test_a_failed_label_read_in_the_dry_run_leaves_no_exit_code_behind(self):
+        # The dry run ends on the label read, so gh's code is the last thing left in
+        # $LASTEXITCODE unless the read is reset. The guard would read a leftover as a
+        # success and log a WARN line, so the log is what shows the reset is there.
+        for no_label in (True, "down"):
+            with self.subTest(no_label=no_label):
+                for old in self.log.glob("usage.*.log"):
+                    old.unlink()
+                out, calls = self.promote("tkNewItem -FromDesign board-ideas.md -WhatIf", no_label=no_label)
+                self.assertIn("EXIT=0", out)
+                self.assertNotIn("Error:", out)
+                self.assertIn("Nothing was created or written", out)
+                self.assertTrue([c for c in calls if "/labels/" in c], "the label was asked for")
+                logged = "".join(f.read_text(encoding="utf-8") for f in self.log.glob("usage.*.log"))
+                self.assertNotIn("\tWARN\t", logged)
+        # The control: a refusal in the same harness logs ERR where the row reads, so an
+        # empty log above means nothing was left behind, not that the log went elsewhere.
+        for old in self.log.glob("usage.*.log"):
+            old.unlink()
+        out, _calls = self.promote("tkNewItem -FromDesign no-such-note.md -WhatIf", no_label=True)
+        self.assertIn("Error:", out)
+        logged = "".join(f.read_text(encoding="utf-8") for f in self.log.glob("usage.*.log"))
+        self.assertIn("\tERR\t", logged, "a refusal is logged where the row reads")
+
     def test_a_note_that_opens_with_its_lead_gets_the_thread_under_the_lead(self):
         # The lead stays the first thing after the title: the thread line goes under its paragraph.
         self.note.write_bytes(

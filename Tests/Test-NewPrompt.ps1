@@ -1177,7 +1177,8 @@ try {
     $trackerPkg = Join-Path $trackerRoot 'pkg'
     $trackerHub = Join-Path $trackerRoot 'hub'
     $trackerCalls = Join-Path $trackerRoot 'calls.log'
-    New-Item -ItemType Directory -Path $trackerPkg, (Join-Path $trackerHub 'widgets/current'), (Join-Path $trackerHub 'board/current') -Force | Out-Null
+    $trackerLog = Join-Path $trackerRoot 'usage-log'
+    New-Item -ItemType Directory -Path $trackerPkg, (Join-Path $trackerHub 'widgets/current'), (Join-Path $trackerHub 'board/current'), $trackerLog -Force | Out-Null
     foreach ($item in @('Prompt20Toolkit', 'Scripts', 'Config', 'templates', 'utilities.psm1', 'config.default.json', 'consts.json')) {
         Copy-Item -LiteralPath (Join-Path $pkgRoot $item) -Destination $trackerPkg -Recurse
     }
@@ -1190,9 +1191,11 @@ try {
         param([string]$Space, [string]$Verb)
         Write-FixtureText (Join-Path $trackerPkg 'config.local.json') (@{ quietStart = $true; promptsRoot = $trackerHub; activeSpace = $Space; email = 'you@example.test' } | ConvertTo-Json)
         Remove-Item -LiteralPath $trackerCalls -ErrorAction SilentlyContinue
+        Get-ChildItem -LiteralPath $trackerLog -Filter 'usage.*.log' -ErrorAction SilentlyContinue | Remove-Item -ErrorAction SilentlyContinue
         $preamble = @"
 `$env:PSModulePath = '$($trackerPkg -replace "'", "''")'
 `$env:PROMPTS_ROOT = '$($trackerHub -replace "'", "''")'
+`$env:P20_USAGE_LOG_DIR = '$($trackerLog -replace "'", "''")'
 Get-ChildItem Env: | Where-Object { `$_.Name -like 'TEAMS_WEBHOOK_*' } | ForEach-Object { Remove-Item "Env:\`$(`$_.Name)" -ErrorAction SilentlyContinue }
 function global:gh {
     Add-Content -LiteralPath '$($trackerCalls -replace "'", "''")' -Value ("gh " + (`$args -join ' '))
@@ -1205,8 +1208,16 @@ function global:az {
     `$global:LASTEXITCODE = 0
     if (`$args[0] -eq 'account' -and `$args[1] -eq 'get-access-token') { return 'stub-token' }
     if (`$args[0] -eq 'boards' -and `$args[2] -eq 'update' -and `$env:P20_TEST_AZ_UPDATE_FAIL) { `$global:LASTEXITCODE = 1; return 'ERROR: the work item could not be updated' }
-    if (`$args[0] -eq 'boards' -and `$args[2] -eq 'show') { return '$itemJson' }
+    if (`$args[0] -eq 'boards' -and `$args[2] -eq 'show') {
+        # The item's state and assignee are the child's to choose: unset, it is Active and unassigned.
+        `$shown = '$itemJson'
+        if (`$env:P20_TEST_AZ_STATE) { `$shown = `$shown -replace '"System.State":"Active"', ('"System.State":"' + `$env:P20_TEST_AZ_STATE + '"') }
+        if (`$env:P20_TEST_AZ_ASSIGNEE) { `$shown = `$shown -replace '"System.TeamProject"', ('"System.AssignedTo":{"uniqueName":"' + `$env:P20_TEST_AZ_ASSIGNEE + '"},"System.TeamProject"') }
+        return `$shown
+    }
 }
+# A state other than New or Active asks whether to set it; the answer is yes.
+function global:Read-Host { return 'y' }
 function global:Invoke-RestMethod {
     param(`$Uri, `$Headers, `$Method, `$Body)
     Add-Content -LiteralPath '$($trackerCalls -replace "'", "''")' -Value "REST `$Method `$Uri"
@@ -1221,7 +1232,9 @@ Import-Module '$($trackerPkg -replace "'", "''")/utilities.psm1' -Force -Disable
         $text = (Invoke-P20TestHost -NonInteractive -File $child | ForEach-Object { "$_" }) -join "`n"
         $calls = @()
         if (Test-Path -LiteralPath $trackerCalls) { $calls = @(Get-Content -LiteralPath $trackerCalls) }
-        return [pscustomobject]@{ Text = $text; Calls = $calls }
+        $usage = ''
+        foreach ($f in @(Get-ChildItem -LiteralPath $trackerLog -Filter 'usage.*.log' -ErrorAction SilentlyContinue)) { $usage += [System.IO.File]::ReadAllText($f.FullName) }
+        return [pscustomobject]@{ Text = $text; Calls = $calls; Usage = $usage }
     }
 
     foreach ($row in @(
@@ -1244,6 +1257,19 @@ Import-Module '$($trackerPkg -replace "'", "''")/utilities.psm1' -Force -Disable
     # An assignment the tracker refuses only warns: the card is written and the verb succeeded.
     $warned = & $runTracker 'board' "`$env:P20_TEST_AZ_UPDATE_FAIL = '1'; tkNewPrompt 3030"
     Assert-True 'Azure DevOps: NewPrompt <id> with the assignment refused: the warning, the card, exit 0, no Error:' ($warned.Text -match 'Could not assign work item' -and $warned.Text -match 'Created prompt file' -and $warned.Text -match 'EXIT=0' -and $warned.Text -notmatch '(?m)^Error: ' -and $warned.Text -notmatch 'exit code') $warned.Text
+
+    # Each tolerated update that fails leaves az's code behind; none of them is the verb's own. A
+    # leftover code is read as success by the guard, with a WARN line, so the row also asserts
+    # that no such line was written: it is what a missing reset costs.
+    foreach ($row in @(
+            @{ Name = 'the reassign'; Env = "`$env:P20_TEST_AZ_ASSIGNEE = 'other@example.test'; "; Args = ' -Force'; Said = 'Could not reassign work item'; Id = 3031 }
+            @{ Name = 'the move to Active from New'; Env = "`$env:P20_TEST_AZ_STATE = 'New'; "; Args = ''; Said = 'Could not update work item state'; Id = 3032 }
+            @{ Name = 'the move to Active after the prompt'; Env = "`$env:P20_TEST_AZ_STATE = 'Resolved'; "; Args = ''; Said = 'Could not update work item state'; Id = 3033 }
+        )) {
+        $refused = & $runTracker 'board' ("`$env:P20_TEST_AZ_UPDATE_FAIL = '1'; " + $row.Env + "tkNewPrompt $($row.Id)" + $row.Args)
+        Assert-True "Azure DevOps: NewPrompt <id> with $($row.Name) refused: the warning, the card, exit 0, no Error:" ($refused.Text -match [regex]::Escape($row.Said) -and $refused.Text -match 'Created prompt file' -and $refused.Text -match 'EXIT=0' -and $refused.Text -notmatch '(?m)^Error: ' -and $refused.Text -notmatch 'exit code') $refused.Text
+        Assert-True "Azure DevOps: and $($row.Name) leaves no leftover exit code for the guard to log" ($refused.Usage -notmatch '(?m)\tWARN\t' -and $refused.Usage -match '(?m)\tCMD\t') $refused.Usage
+    }
 }
 catch {
     Assert-True 'the tracker cases ran to the end without a terminating error' $false $_.Exception.Message
