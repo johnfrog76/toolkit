@@ -419,12 +419,12 @@ def _log_refusal(log: dict, active: str, repo: str | None) -> str | None:
     otherwise serve under the asked name."""
     log_org = _text(log.get("org"))
     if not log_org:
-        return "view-only — the live log on this machine names no Space"
+        return "view-only — the hub's stress log names no Space"
     if log_org != active:
-        return f"view-only — live log on this machine is for '{log_org}'"
+        return f"view-only — the hub's stress log is for '{log_org}'"
     log_repo = _log_repo(log)
     if repo and log_repo and log_repo != repo:
-        return f"view-only — live log on this machine is for '{log_repo}', not '{repo}'"
+        return f"view-only — the hub's stress log is for '{log_repo}', not '{repo}'"
     return None
 
 

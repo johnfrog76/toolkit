@@ -407,13 +407,13 @@ class ASprintLogReadsOneWay(unittest.TestCase):
         self.history([{"date": "2026-11-20", "sprint": "S-widget", "mine": 1, "team": 2}])
         frame = {"name": "S-other", "endDate": "2026-12-09", "daysRemaining": 2}
         for fields, sentence in (
-            ({"org": "elsewhere"}, "view-only \u2014 live log on this machine is for 'elsewhere'"),
-            ({"org": None}, "view-only \u2014 the live log on this machine names no Space"),
-            ({"org": ""}, "view-only \u2014 the live log on this machine names no Space"),
-            ({"repoKey": "other"}, "view-only \u2014 live log on this machine is for 'other', not 'widget'"),
+            ({"org": "elsewhere"}, "view-only \u2014 the hub's stress log is for 'elsewhere'"),
+            ({"org": None}, "view-only \u2014 the hub's stress log names no Space"),
+            ({"org": ""}, "view-only \u2014 the hub's stress log names no Space"),
+            ({"repoKey": "other"}, "view-only \u2014 the hub's stress log is for 'other', not 'widget'"),
             (
                 {"repoKey": None, "sourceRepo": "https://example.com/acme/other.git"},
-                "view-only \u2014 live log on this machine is for 'other', not 'widget'",
+                "view-only \u2014 the hub's stress log is for 'other', not 'widget'",
             ),
         ):
             with self.subTest(fields=fields):
