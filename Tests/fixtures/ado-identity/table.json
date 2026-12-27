@@ -1,0 +1,149 @@
+{
+  "_comment": "find_my_reviewer: which reviewer entry is the signed-in user -- the ids equal, or the unique name equal to the email. expect_vote is that entry's vote, null when none is you.",
+  "rows": [
+    {
+      "name": "email match, no ids anywhere",
+      "email": "pat@example.com",
+      "my_id": "",
+      "reviewers": [
+        {
+          "displayName": "Pat",
+          "uniqueName": "PAT@example.com",
+          "vote": 10
+        }
+      ],
+      "expect_vote": 10
+    },
+    {
+      "name": "alias: another unique name, same id",
+      "email": "pat@example.com",
+      "my_id": "11111111-1111-1111-1111-111111111111",
+      "reviewers": [
+        {
+          "id": "11111111-1111-1111-1111-111111111111",
+          "displayName": "Pat",
+          "uniqueName": "pat.lee@example.com",
+          "vote": 10
+        }
+      ],
+      "expect_vote": 10
+    },
+    {
+      "name": "DOMAIN\\user: same id",
+      "email": "pat@example.com",
+      "my_id": "11111111-1111-1111-1111-111111111111",
+      "reviewers": [
+        {
+          "id": "11111111-1111-1111-1111-111111111111",
+          "displayName": "Pat",
+          "uniqueName": "CONTOSO\\pat",
+          "vote": 10
+        }
+      ],
+      "expect_vote": 10
+    },
+    {
+      "name": "id only: no email known",
+      "email": "",
+      "my_id": "11111111-1111-1111-1111-111111111111",
+      "reviewers": [
+        {
+          "id": "11111111-1111-1111-1111-111111111111",
+          "displayName": "Pat",
+          "uniqueName": "CONTOSO\\pat",
+          "vote": 5
+        }
+      ],
+      "expect_vote": 5
+    },
+    {
+      "name": "same display name, different id and unique name: not you",
+      "email": "pat@example.com",
+      "my_id": "11111111-1111-1111-1111-111111111111",
+      "reviewers": [
+        {
+          "id": "22222222-2222-2222-2222-222222222222",
+          "displayName": "Pat",
+          "uniqueName": "pat.other@example.com",
+          "vote": 10
+        }
+      ],
+      "expect_vote": null
+    },
+    {
+      "name": "my id is the signed-in account's, the unique name is the email: you",
+      "email": "pat@example.com",
+      "my_id": "22222222-2222-2222-2222-222222222222",
+      "reviewers": [
+        {
+          "id": "11111111-1111-1111-1111-111111111111",
+          "displayName": "Pat",
+          "uniqueName": "pat@example.com",
+          "vote": 10
+        }
+      ],
+      "expect_vote": 10
+    },
+    {
+      "name": "my id unknown: falls back to the email",
+      "email": "pat@example.com",
+      "my_id": "",
+      "reviewers": [
+        {
+          "id": "22222222-2222-2222-2222-222222222222",
+          "displayName": "Pat",
+          "uniqueName": "pat@example.com",
+          "vote": -5
+        }
+      ],
+      "expect_vote": -5
+    },
+    {
+      "name": "reviewer carries no id: falls back to the email",
+      "email": "pat@example.com",
+      "my_id": "11111111-1111-1111-1111-111111111111",
+      "reviewers": [
+        {
+          "displayName": "Pat",
+          "uniqueName": "pat@example.com",
+          "vote": 10
+        }
+      ],
+      "expect_vote": 10
+    },
+    {
+      "name": "a team reviewer is never you",
+      "email": "pat@example.com",
+      "my_id": "11111111-1111-1111-1111-111111111111",
+      "reviewers": [
+        {
+          "id": "22222222-2222-2222-2222-222222222222",
+          "displayName": "[Demo]\\Team",
+          "uniqueName": "vstfs:///Classification/TeamProject/x",
+          "vote": 0
+        }
+      ],
+      "expect_vote": null
+    },
+    {
+      "name": "the right one among several",
+      "email": "pat@example.com",
+      "my_id": "11111111-1111-1111-1111-111111111111",
+      "reviewers": [
+        {
+          "id": "22222222-2222-2222-2222-222222222222",
+          "displayName": "Sam",
+          "uniqueName": "sam@example.com",
+          "vote": -10
+        },
+        {
+          "id": "11111111-1111-1111-1111-111111111111",
+          "displayName": "Pat",
+          "uniqueName": "CONTOSO\\pat",
+          "vote": 10
+        }
+      ],
+      "expect_vote": 10
+    }
+  ]
+}
