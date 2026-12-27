@@ -121,7 +121,7 @@ describe("ConfirmDialog", () => {
       />,
     );
     const stated = screen.getByRole("status");
-    expect(stated.style.marginTop).toContain("spacingVerticalS");
+    expect(stated.style.marginTop).toContain("spacingVerticalM");
     expect(stated.style.marginBottom).toContain("spacingVerticalS");
     rerender(
       <ConfirmDialog
@@ -133,6 +133,7 @@ describe("ConfirmDialog", () => {
         onCancel={() => {}}
       />,
     );
+    expect(screen.getByRole("alert").style.marginTop).toContain("spacingVerticalM");
     expect(screen.getByRole("alert").style.marginBottom).toContain("spacingVerticalS");
   });
 
