@@ -333,6 +333,32 @@ class ReviewsTests(_RoutesCase):
             self.assertEqual(r.status_code, 400)
             self.assertEqual(r.json()["detail"], f"{flag} {bad} is not a date on the calendar.")
 
+    def test_generate_hands_the_calendars_first_and_last_day_to_the_verb(self):
+        # The route only checks the dates; the git window is the verb's, pinned in its own suite.
+        import subprocess
+
+        from agent.ado import bridge
+
+        done = subprocess.CompletedProcess(
+            ["pwsh"],
+            0,
+            json.dumps(
+                {"review": "# R", "file_path": "reviews/test/x/review.md", "files_scanned": 1, "files_included": 1}
+            ),
+            "",
+        )
+        for start, end in (("0001-01-01", "2026-04-30"), ("2026-04-01", "9999-12-31")):
+            with (
+                mock.patch.object(bridge, "command_map", return_value={"NewWorkReview": "New-P20WorkReview"}),
+                mock.patch.object(bridge, "_run", return_value=done) as run,
+            ):
+                r = self.client.post(
+                    "/api/review/generate",
+                    json={"start_date": start, "end_date": end, "slugs": ["test"]},
+                )
+            self.assertEqual(r.status_code, 200, (start, end))
+            self.assertTrue(run.called)
+
     def test_generate_refuses_an_org_this_install_does_not_have(self):
         r = self.client.post(
             "/api/review/generate",
