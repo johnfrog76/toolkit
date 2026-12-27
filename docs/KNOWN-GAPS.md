@@ -449,12 +449,14 @@ the items it was handed, not the process's own list, so it cannot tell "this pro
 
 **Issue:** [#818](https://github.com/johnfrog76/toolkit/issues/818)
 
-### Needs you knows your vote only when your sign-in is the reviewer's unique name
+### Needs you falls back to the unique name where your identity id cannot be read
 
-**What you see:** My Pull Requests' Needs you finds your own vote by matching the identity My Pull Requests
-asks Azure DevOps with (`email`, else `az`'s signed-in user) against each reviewer's unique name. Where they
-differ -- an alias, or Azure DevOps Server's `DOMAIN\user` -- no reviewer is you, so a pull request you
-review stays under Needs you after you vote. Nothing guesses at a looser match.
+**What you see:** My Pull Requests' Needs you finds your own vote by identity id, taken from a pull request of
+yours in the same reads, else from one read of Azure DevOps's connection data per organisation. Where no pull
+request of yours carries your id and that read is refused or unavailable (a Server without that version), it
+matches the identity My Pull Requests asks with (`email`, else `az`'s signed-in user) against each reviewer's unique
+name, as before: an alias or `DOMAIN\user` is then not you, and a pull request you voted on stays under Needs you.
+One `WARN` line in the log says the read failed.
 
 **Where you meet it:** [Azure DevOps](modules/ado.md#the-web-ui), "The web UI"
 

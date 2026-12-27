@@ -256,7 +256,7 @@ export interface PRInfo {
   url: string;
   /** Every reviewer and their vote, Azure DevOps's own number (needsYou.ts names them). */
   reviewers?: PRReviewer[];
-  /** The signed-in user's own vote; null when they are not among the reviewers by name. */
+  /** The signed-in user's own vote; null when none of the reviewers is them (matched by identity id, else unique name). */
   my_vote?: number | null;
   /** The signed-in user declined to review it. */
   my_declined?: boolean;

@@ -35,6 +35,7 @@ event loop -- ``await asyncio.to_thread(resolve_identity)`` -- exactly as
 rather than just itself.
 """
 
+import re
 import subprocess  # noqa: F401 -- the suites patch identity.subprocess.run; run_read calls the same module
 import threading
 import time
@@ -70,6 +71,7 @@ def identity_cache_clear() -> None:
     global _cache
     with _lock:
         _cache = None
+        _id_cache.clear()
 
 
 def _az_account_email() -> str:
@@ -117,6 +119,87 @@ def resolve_identity(refresh: bool = False) -> tuple[str, str]:
     with _lock:
         _cache = (time.monotonic(), email, source)
     return email, source
+
+
+# An Azure DevOps identity id is a GUID; anything else a read answers is not one.
+_IDENTITY_ID = re.compile(r"^[0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}$")
+
+# org -> (monotonic timestamp or None, id or ""). One read per organisation. An
+# answer is held for the TTL; a read that was REFUSED (non-zero exit, or no GUID)
+# is held for the session (timestamp None), until identity_cache_clear; one that
+# did not run (az missing, timed out) is held for the TTL only.
+_id_cache: dict[str, tuple[float | None, str]] = {}
+
+# The pinned api version: connectionData has no released one, and invoke
+# otherwise sends a plain 5.0.
+IDENTITY_API_VERSION = "5.0-preview"
+
+
+def identity_id_cache_clear() -> None:
+    """Forget the cached identity ids (the tests, and /switch-mode, as for the address)."""
+    with _lock:
+        _id_cache.clear()
+
+
+def clean_identity_id(value: object) -> str:
+    """``value`` lower-cased when it is a GUID, else "" -- ids compare ignoring case."""
+    text = str(value or "").strip()
+    return text.lower() if _IDENTITY_ID.match(text) else ""
+
+
+def resolve_identity_id(org: str) -> str:
+    """The signed-in user's Azure DevOps identity id for ``org``, "" when it cannot be read.
+
+    The id is what a reviewer entry carries beside its display and unique names,
+    and it is the same for an alias or a ``DOMAIN\\user``. Read once per
+    organisation: an answer for the TTL, a refused read for the session, a read
+    that did not run (no az, timed out) for the TTL. Each failed read writes one
+    WARN, once per cached outcome. BLOCKS -- call it with ``asyncio.to_thread``.
+    """
+    with _lock:
+        hit = _id_cache.get(org)
+    if hit is not None and (hit[0] is None or (time.monotonic() - hit[0]) < ADO_PROBE_TTL_SECONDS):
+        return hit[1]
+    found = ""
+    refused = False
+    why = ""
+    try:
+        result = run_read(
+            [
+                "az",
+                "devops",
+                "invoke",
+                "--area",
+                "Location",
+                "--resource",
+                "ConnectionData",
+                "--api-version",
+                IDENTITY_API_VERSION,
+                "--org",
+                org,
+                "--query",
+                "authenticatedUser.id",
+                "-o",
+                "tsv",
+            ],
+            15,
+        )
+        found = clean_identity_id(result.stdout) if result.returncode == 0 else ""
+        if not found:
+            refused = True
+            lines = result.stderr.strip().splitlines() if result.returncode else []
+            why = lines[0][:200] if lines else f"exit code {result.returncode}, no identity id in the answer"
+    except Exception as e:  # noqa: BLE001 -- az missing or timed out: no id, the name match stands
+        why = f"{type(e).__name__}: {e}"[:200]
+    if why:
+        log_writer.write_log(
+            "WARN",
+            "agent/prs",
+            f"`az devops invoke` connection data failed for {org}: {why}; matching reviewers by unique name",
+        )
+    with _lock:
+        _id_cache[org] = (None if refused else time.monotonic(), found)
+    return found
 
 
 def identity_block(refresh: bool = False) -> dict:
