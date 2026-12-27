@@ -23,7 +23,6 @@ const DASHBOARD: DashboardResponse = {
   repo: { last_commit: null, unpushed: 0, uncommitted: 0, recent_errors: 0 },
   pr_count: 0,
   work_item_count: 0,
-  prompt_count: 0,
 };
 let pipelines: ProjectPipelines = { project: "Demo", repo: "WebApp", runs: [] };
 jest.mock("./api.ado", () => ({

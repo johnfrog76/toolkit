@@ -791,7 +791,6 @@ export interface DashboardResponse {
   repo: RepoHealth;
   pr_count: number;
   work_item_count: number;
-  prompt_count: number;
   /** See PRsResponse.reason. */
   reason?: string | null;
   /** See PRsResponse.ok: false when both counts are zero because Azure DevOps did not answer. */
