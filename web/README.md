@@ -2227,6 +2227,9 @@ degrades the panel and loses nothing, and the error tone is kept for a serious f
 *Could not load the dashboard*, when the agent did not answer, keeps it). The command and its exit code are
 the agent's log, never the card's. An answer with nothing in it is the plain empty state -- on the Build
 panel, *No builds yet* -- and never a chart of "0 runs". `Dashboard.test.tsx` holds the Build panel's three.
+The Build panel reads none of `/dashboard`'s own `ok` and `reason`. They describe its pull-request and
+work-item reads, whose failure `MyPRs` and `MyWork` draw from their own routes, so the panel does not
+tell it a second time; `pr_count` and `work_item_count` are drawn nowhere (`docs/modules/ado.md`).
 **A short list says what it is short of.** When some of the Space's repositories answered with rows and
 others did not, `/prs` names those projects in `unanswered`, and `MyPRs` draws the rows with one quiet line
 under the list -- `UnansweredLine.tsx`, first in the notes under the rows and above the open-threads note

@@ -296,7 +296,10 @@ the first named). One failed project could not be told apart, so its read either
 both halves assert it; `Tests/test_ado_read.py` runs all four routes over it. The Build panel draws a failed
 pipelines read as *Could not load the builds* with the agent's sentence, plainly rather than in the error
 tone, since a read that answered nothing degrades the panel and loses nothing; an answer with no runs is
-*No builds yet*. Where the tier dropped because Azure DevOps refused the sign-in, all four routes also carry
+*No builds yet*. The Build panel reads none of `/dashboard`'s own `ok`, `reason`, `pr_count` and
+`work_item_count`: they come from the pull-request and work-item reads, not from the builds, and `MyPRs` and
+`MyWork` already draw those reads' failure from their own routes. The two counts are drawn nowhere; they are
+the route's parity with `tkDashboard`'s counts, which `VERIFY.md` compares. Where the tier dropped because Azure DevOps refused the sign-in, all four routes also carry
 `refusal: {code, nextStep}` -- the shape of `/env`'s `checks.adoReachable.refusal`, through one path,
 `resolve_tier_refusal` (`agent/core/tier.py`) -- and `null` otherwise; `Tests/test_ado_refusal.py` runs
 each over the refused rows of `Tests/fixtures/ado-refusal/table.json`. `GET /api/env` serves
