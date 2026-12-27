@@ -353,7 +353,7 @@ same change, from an environment with the requirements installed.
 
 <!-- notices:pip begin -->
 
-From `agent/requirements.txt`, with the packages they pull in: 27 packages, as resolved from the installed packages on Python 3.15.2 (Linux) on 2026-12-17. The requirements are lower bounds, so a later install may resolve newer versions, and a package behind a platform marker is listed as it resolved on that platform.
+From `agent/requirements.txt`, with the packages they pull in: 27 packages, as resolved from the installed packages on Python 3.15.3 (Linux) on 2026-12-18. The requirements are lower bounds, so a later install may resolve newer versions, and a package behind a platform marker is listed as it resolved on that platform.
 
 | License | Package | Version |
 | --- | --- | --- |
@@ -361,7 +361,7 @@ From `agent/requirements.txt`, with the packages they pull in: 27 packages, as r
 | MIT | `annotated-types` | 0.8.0 |
 | MIT | `anyio` | 4.16.0 |
 | MIT | `docstring_parser` | 0.18.0 |
-| MIT | `fastapi` | 0.168.2 |
+| MIT | `fastapi` | 0.168.3 |
 | MIT | `h11` | 0.16.0 |
 | MIT | `httptools` | 0.9.0 |
 | MIT | `jiter` | 0.21.0 |
@@ -376,10 +376,10 @@ From `agent/requirements.txt`, with the packages they pull in: 27 packages, as r
 | BSD-3-Clause | `httpx2` | 2.18.1 |
 | BSD-3-Clause | `idna` | 3.22 |
 | BSD-3-Clause | `python-dotenv` | 1.2.4 |
-| BSD-3-Clause | `starlette` | 1.10.0 |
+| BSD-3-Clause | `starlette` | 1.11.1 |
 | BSD-3-Clause | `uvicorn` | 0.58.0 |
 | BSD-3-Clause | `websockets` | 17.4 |
-| Apache-2.0 | `anthropic` | 2.22.0 |
+| Apache-2.0 | `anthropic` | 2.23.0 |
 | Apache-2.0 | `opentelemetry-api` | 1.46.2 |
 | MIT OR Apache-2.0 | `sniffio` | 1.3.1 |
 | MIT OR Apache-2.0 | `uvloop` | 0.24.0 |
