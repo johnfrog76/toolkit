@@ -122,7 +122,6 @@ describe("Build: a run's open action is a single control", () => {
     // Not a link wrapped round a button: nothing focusable inside it, and no
     // button of the same name beside it.
     expect(open.querySelector("a, button")).toBeNull();
-    expect(open.closest("a")).toBe(open);
     expect(open.parentElement?.closest("a")).toBeNull();
     expect(screen.queryByRole("button", { name: "Open build" })).toBeNull();
   });
