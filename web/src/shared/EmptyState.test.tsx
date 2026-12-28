@@ -2,6 +2,7 @@ import { render, screen } from "@testing-library/react";
 import { rulesOf } from "../shell/kinds/panelShapeAssert";
 import { renderToStaticMarkup } from "react-dom/server";
 import {
+  CloudOffRegular,
   DocumentTextRegular,
   ErrorCircleRegular,
   FilterDismissRegular,
@@ -25,7 +26,8 @@ describe("EmptyState", () => {
 
   // The tone is the one place the colour is chosen. A read that failed is not an
   // emergency -- nothing was lost, and the next read will most likely work -- so
-  // only a failed write, a refused act or lost data is red. Both are announced.
+  // only a failed write, a refused act or lost data is red. A failed read is
+  // announced too: politely where the tracker answered nothing.
   const RED = /colorPaletteRedForeground1/;
   // An icon is known by its drawing: the svg's paths, whatever classes it carries.
   const paths = (html: string) => Array.from(html.matchAll(/ d="([^"]+)"/g), (m) => m[1]).join();
@@ -33,24 +35,26 @@ describe("EmptyState", () => {
     own: paths(renderToStaticMarkup(<DocumentTextRegular />)),
     filter: paths(renderToStaticMarkup(<FilterDismissRegular />)),
     error: paths(renderToStaticMarkup(<ErrorCircleRegular />)),
+    cloudOff: paths(renderToStaticMarkup(<CloudOffRegular />)),
   };
   const iconOf = (root: HTMLElement) => {
     const drawn = paths(root.querySelector("span[aria-hidden]")?.innerHTML ?? "");
     return (Object.keys(ICONS) as (keyof typeof ICONS)[]).find((k) => ICONS[k] === drawn);
   };
   const TONES: {
-    tone: "empty" | "filtered" | "unread" | "error";
-    icon: "own" | "filter" | "error";
+    tone: "empty" | "filtered" | "unanswered" | "unread" | "error";
+    icon: "own" | "filter" | "error" | "cloudOff";
     red: boolean;
-    alert: boolean;
+    role: "alert" | "status" | null;
   }[] = [
-    { tone: "empty", icon: "own", red: false, alert: false },
-    { tone: "filtered", icon: "filter", red: false, alert: false },
-    { tone: "unread", icon: "error", red: false, alert: true },
-    { tone: "error", icon: "error", red: true, alert: true },
+    { tone: "empty", icon: "own", red: false, role: null },
+    { tone: "filtered", icon: "filter", red: false, role: null },
+    { tone: "unanswered", icon: "cloudOff", red: false, role: "status" },
+    { tone: "unread", icon: "error", red: false, role: "alert" },
+    { tone: "error", icon: "error", red: true, role: "alert" },
   ];
 
-  it.each(TONES)("$tone: the $icon icon, red $red, announced $alert", (row) => {
+  it.each(TONES)("$tone: the $icon icon, red $red, role $role", (row) => {
     const { container } = render(
       <EmptyState
         icon={<DocumentTextRegular />}
@@ -64,9 +68,9 @@ describe("EmptyState", () => {
       tone: row.tone,
       icon: iconOf(root),
       red: RED.test(rulesOf(root)),
-      alert: root.getAttribute("role") === "alert",
+      role: root.getAttribute("role"),
     }).toEqual(row);
-    // The words are the same in every tone; only the colour and the role differ.
+    // The words are the same in every tone; only the icon, colour and role differ.
     expect(screen.getByText("Could not load your reminders")).toBeTruthy();
     expect(screen.getByText("The agent did not answer. Nothing was read.")).toBeTruthy();
   });

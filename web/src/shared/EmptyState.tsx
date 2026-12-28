@@ -1,16 +1,20 @@
 import type { ReactElement, ReactNode } from "react";
 import { Caption1, Subtitle2, makeStyles, mergeClasses, tokens } from "@fluentui/react-components";
-import { ErrorCircleRegular, FilterDismissRegular } from "@fluentui/react-icons";
+import { CloudOffRegular, ErrorCircleRegular, FilterDismissRegular } from "@fluentui/react-icons";
 
 // How a card says it has nothing to show. One component, because four cards had
 // four answers: PR Comments had an icon and a considered line, and the three
 // beside it on Home had a bare sentence in body text -- so an empty page looked
 // half finished rather than empty.
 //
-// Four different facts, and they must not look alike:
+// Five different facts, and they must not look alike:
 //   empty    -- there is nothing, and that is fine. The card's own icon.
 //   filtered -- there IS something, and a filter is hiding it.
-//   unread   -- nothing was read: the agent or the tracker did not answer.
+//   unanswered -- the tracker was asked and answered nothing. The panel is
+//               degraded and nothing is lost: a cloud-off icon, the neutral
+//               colour, and a polite status rather than an alert.
+//   unread   -- nothing was read: the agent did not answer, or a read other
+//               than a tracker's own failed.
 //               Never dressed as "empty" (see Daily, which said "No billing
 //               activity found" for a week it had not read), but not red
 //               either: nothing was lost, the files are still on disk, and the
@@ -56,8 +60,9 @@ export interface EmptyMessage {
   title: ReactNode;
   /** A reason, or what to do next. */
   detail?: ReactNode;
-  /** `unread` for a read that failed, `error` for a write that failed or data lost. */
-  tone?: "empty" | "filtered" | "unread" | "error";
+  /** `unanswered` for a tracker that was asked and answered nothing, `unread` for any
+   *  other read that failed, `error` for a write that failed or data lost. */
+  tone?: "empty" | "filtered" | "unanswered" | "unread" | "error";
   action?: ReactNode;
   /** A quiet fact under the action, as its own paragraph: never a warning. */
   note?: ReactNode;
@@ -68,17 +73,26 @@ export function EmptyState({ icon, title, detail, tone = "empty", action, note }
   const shown =
     tone === "error" || tone === "unread" ? (
       <ErrorCircleRegular />
+    ) : tone === "unanswered" ? (
+      <CloudOffRegular />
     ) : tone === "filtered" ? (
       <FilterDismissRegular />
     ) : (
       icon
     );
   return (
-    // A failed read or write is announced; an empty list is just read when
-    // reached. Only a failed write is red.
+    // A failed read or write is announced -- politely where the tracker answered
+    // nothing -- and an empty list is just read when reached. Only a failed
+    // write is red.
     <div
       className={mergeClasses(styles.root, tone === "error" && styles.error)}
-      role={tone === "error" || tone === "unread" ? "alert" : undefined}
+      role={
+        tone === "error" || tone === "unread"
+          ? "alert"
+          : tone === "unanswered"
+            ? "status"
+            : undefined
+      }
     >
       <span className={styles.icon} aria-hidden>
         {shown}

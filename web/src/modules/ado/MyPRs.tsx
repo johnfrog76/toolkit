@@ -188,7 +188,6 @@ export function MyPRs({
     ? "status" in error && error.status === 503
       ? {
           icon: prIcon,
-          tone: "unread",
           title: "Azure DevOps is not set up",
           detail: "This Space has no address to ask. Give it one in Settings.",
         }
@@ -200,10 +199,10 @@ export function MyPRs({
         }
     : readFailed
       ? // The agent answered that Azure DevOps did not: a failed read, drawn
-        // as one, with the agent's one sentence (what to do, no tool output).
+        // as unanswered, with the agent's one sentence (what to do, no tool output).
         {
           icon: prIcon,
-          tone: "unread",
+          tone: "unanswered",
           title: "Could not load your pull requests",
           // A command in the sentence is drawn as code, not as backticks.
           detail: data?.reason ? (

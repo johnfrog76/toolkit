@@ -33,7 +33,7 @@ function renderPrs(path = "/", props: Parameters<typeof MyPRs>[0] = {}) {
 }
 
 // My Pull Requests reads /prs as My Work reads /work-items: `ok` false is a
-// read that failed, drawn as the panel's error state with the agent's one
+// read that failed, drawn as unanswered, a polite status with the agent's one
 // sentence; an answer with nothing in it is the plain empty state.
 let prsAnswer: { data?: PRsResponse; error?: unknown } = { data: { count: 0, prs: [] } };
 jest.mock("./api.ado", () => ({
@@ -52,15 +52,16 @@ const fetchComments = jest.fn(() => ({ unwrap: () => Promise.resolve({}) }));
 const SIGN_IN = "The tracker did not answer: a stand-in sentence, then `some-tool --flag`.";
 
 describe("My Pull Requests: a failed read is a failure, an empty answer is empty", () => {
-  it("ok false: the error state, the agent's sentence, no tool output", () => {
+  it("ok false: a status, not an alert, the agent's sentence, no tool output", () => {
     prsAnswer = { data: { count: 0, prs: [], reason: SIGN_IN, ok: false } };
     renderPrs();
-    const alert = screen.getByRole("alert");
-    expect(within(alert).getByText("Could not load your pull requests")).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+    const state = screen.getByRole("status");
+    expect(within(state).getByText("Could not load your pull requests")).toBeTruthy();
     // The backtick span is inline code: the words are there, the backticks are not.
-    expect(alert.querySelector("code")?.textContent).toBe("some-tool --flag");
-    expect(alert.textContent).toContain("a stand-in sentence, then some-tool --flag.");
-    expect(alert.textContent).not.toContain("`");
+    expect(state.querySelector("code")?.textContent).toBe("some-tool --flag");
+    expect(state.textContent).toContain("a stand-in sentence, then some-tool --flag.");
+    expect(state.textContent).not.toContain("`");
     expect(screen.queryByText("No active pull requests")).toBeNull();
     expect(document.body.textContent).not.toMatch(/repos pr list|exit code/);
   });
@@ -69,6 +70,22 @@ describe("My Pull Requests: a failed read is a failure, an empty answer is empty
     prsAnswer = { data: { count: 0, prs: [], reason: SIGN_IN, ok: false } };
     renderPrs();
     expect(screen.queryByText("0")).toBeNull();
+  });
+
+  it("no address to ask: the plain empty state, neither an alert nor a status", () => {
+    prsAnswer = { error: { status: 503 } };
+    renderPrs();
+    expect(screen.getByText("Azure DevOps is not set up")).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+
+  it("an agent that did not answer is still announced as an alert", () => {
+    prsAnswer = { error: { status: 500 } };
+    renderPrs();
+    expect(
+      within(screen.getByRole("alert")).getByText("Could not load your pull requests"),
+    ).toBeTruthy();
   });
 
   it("an agent that did not answer: no count reads 0", () => {
@@ -346,8 +363,9 @@ describe("My Pull Requests: rows beside a project that did not answer", () => {
       data: { count: 0, prs: [], reason: SIGN_IN, ok: false, unanswered: ["One", "Two"] },
     };
     renderPrs();
+    expect(screen.queryByRole("alert")).toBeNull();
     expect(
-      within(screen.getByRole("alert")).getByText("Could not load your pull requests"),
+      within(screen.getByRole("status")).getByText("Could not load your pull requests"),
     ).toBeTruthy();
     expect(document.body.textContent).not.toMatch(/didn't answer;/);
   });
