@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import { Dashboard } from "./Dashboard";
 import type { DashboardResponse, ProjectPipelines } from "./api.ado";
 
@@ -46,9 +46,9 @@ describe("Build: a failed pipelines read is a failure, an empty answer is empty"
   it("ok false: the failed state, plainly, the agent's sentence, no tool output", () => {
     pipelines = { project: "Demo", repo: "WebApp", runs: [], reason: SIGN_IN, ok: false };
     render(<Dashboard />);
-    expect(screen.getByText("Could not load the builds")).toBeTruthy();
-    // A degraded panel, not a serious failure: no alert, no error tone.
+    // A degraded panel, not a serious failure: a status, no alert, no error tone.
     expect(screen.queryByRole("alert")).toBeNull();
+    expect(within(screen.getByRole("status")).getByText("Could not load the builds")).toBeTruthy();
     // The backtick span is inline code: the words are there, the backticks are not.
     expect(document.body.querySelector("code")?.textContent).toBe("some-tool --flag");
     expect(document.body.textContent).toContain("a stand-in sentence, then some-tool --flag.");
@@ -63,6 +63,8 @@ describe("Build: a failed pipelines read is a failure, an empty answer is empty"
     render(<Dashboard />);
     expect(screen.getByText("Could not load the builds")).toBeTruthy();
     expect(screen.getByText("Azure DevOps did not answer. Nothing was read.")).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByRole("status")).toBeTruthy();
   });
 
   it("an empty answer is the plain empty state, not the failed one", () => {

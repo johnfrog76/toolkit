@@ -2185,10 +2185,13 @@ empty page looks empty rather than half finished.
   title, and a second line that says why or what comes next. A card that is not a `PanelFrame` (Daily)
   renders it directly. A panel on a kind hands the kind an `EmptyMessage` -- the same fields, as
   data -- in its required `empty` slot, and a `filteredEmpty` for a filter that hid everything.
-- **Three tones that must not look alike.** `empty` -- nothing, and that is fine. `filtered` -- there
-  IS something and a filter is hiding it; it says how many. `error` -- nothing was READ: a red icon
-  and `role="alert"`, never dressed as empty: a "No ... yet" for a request that FAILED is an
-  untruth. A card's query hands over `isError`; use it before you say "none".
+- **Tones that must not look alike** (`shared/EmptyState.tsx` lists them; `COMPONENTS.md` has the
+  table). `empty` -- nothing, and that is fine. `filtered` -- there IS something and a filter is hiding
+  it; it says how many. `unanswered` -- the tracker was asked and answered nothing: a cloud-off icon
+  and a polite `role="status"`. `unread` -- nothing was READ because the agent did not answer: the
+  error icon, grey, and `role="alert"`. `error` -- a write failed or work was lost, the one red tone.
+  None is ever dressed as empty: a "No ... yet" for a request that FAILED is an untruth. A card's
+  query hands over `isError`; use it before you say "none".
 - A new card uses the slot, never a bare `<Body1>No things found.</Body1>`.
 
 **One way to count: `shared/StatTile.tsx`.** The house style is the engagement summary's tile
@@ -2220,15 +2223,19 @@ the org's status, word, colour and sentence together: an `archive` org reads **A
 `local` one **Local**, in green -- working from cards is a choice, and it is shown as one;
 only an `active` org that tried and failed is yellow, and it is **Offline**, so one word means one thing.
 The Dashboard's **Build** header wears the same badge.
-**A failed read is drawn as one.** When `ok` is `false` -- Azure DevOps did not answer -- `MyWork` and
-`MyPRs` draw the error state with the agent's one sentence as its detail, a backticked command as inline
-code: *Could not load the ADO work items*, *Could not load your pull requests*. The **Build** panel's
-pipelines (`ProjectPipelines.ok`, per repo tab) draw *Could not load the builds* with the same sentence, but
-plainly -- no alert, no error tone, a cloud-off icon of its own -- because a read that answered nothing
-degrades the panel and loses nothing, and the error tone is kept for a serious failure (the panel's own
-*Could not load the dashboard*, when the agent did not answer, keeps it). The command and its exit code are
-the agent's log, never the card's. An answer with nothing in it is the plain empty state -- on the Build
-panel, *No builds yet* -- and never a chart of "0 runs". `Dashboard.test.tsx` holds the Build panel's three.
+**A failed read is drawn as one.** `MyWork` and `MyPRs` have three states for a list they could not fill.
+*The tracker answered nothing* (`ok: false`, Azure DevOps): the shared `unanswered` tone of `EmptyState` -- plain,
+a cloud-off icon, a polite status -- titled *Could not load the ADO work items* or *Could not load your pull
+requests*, with the agent's one sentence as its detail, a backticked command as inline code. *Not set up*
+(the route answers 503: the Space has no address to ask): the plain empty state, the card's own icon and no
+role, because a missing setting is not a failure. *The agent did not answer*: the `unread` tone, the same
+title with *... did not answer. Nothing was read.*, grey and announced as an alert. The **Build** panel's
+pipelines (`ProjectPipelines.ok`, per repo tab) draw *Could not load the builds* in the same `unanswered`
+tone, because a read that answered nothing degrades the panel and loses nothing, and the error tone is kept
+for a serious failure (the panel's own *Could not load the dashboard*, when the agent did not answer, is
+`unread`). The command and its exit code are the agent's log, never the card's. An answer with nothing in it
+is the plain empty state -- on the Build panel, *No builds yet* -- and never a chart of "0 runs".
+`MyWork.test.tsx` and `MyPRs.test.tsx` hold the three; `Dashboard.test.tsx` holds the Build panel's.
 The Build panel reads none of `/dashboard`'s own `ok` and `reason`. They describe its pull-request and
 work-item reads, whose failure `MyPRs` and `MyWork` draw from their own routes, so the panel does not
 tell it a second time; `pr_count` and `work_item_count` are drawn nowhere (`docs/modules/ado.md`).
