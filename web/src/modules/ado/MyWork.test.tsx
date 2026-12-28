@@ -723,24 +723,25 @@ describe("the Issues list, as a compact list panel", () => {
 });
 
 // The agent answered, and what it said is that Azure DevOps did not: `ok`
-// false. A failed read is drawn as the panel's error state with the agent's
+// false. A failed read is drawn as unanswered, a polite status with the agent's
 // one sentence, never as "nothing assigned to you" with tool output under it;
 // an answer with nothing in it is the plain empty state.
 describe("on ADO, a read that failed is a failure, and an empty answer is empty", () => {
   // The agent's sentence is the agent's; the panel draws whatever it says.
   const SIGN_IN = "The tracker did not answer: a stand-in sentence, then `some-tool --flag`.";
 
-  it("ok false: the error state, the agent's sentence, no tool output", () => {
+  it("ok false: a status, not an alert, the agent's sentence, no tool output", () => {
     tracker = "ado";
     workAnswer = { data: { count: 0, items: [], reason: SIGN_IN, ok: false } };
     mount();
-    const alert = screen.getByRole("alert");
-    expect(within(alert).getByText("Could not load the ADO work items")).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+    const state = screen.getByRole("status");
+    expect(within(state).getByText("Could not load the ADO work items")).toBeTruthy();
     // The backtick span is inline code: the words are there, the backticks are not.
-    const code = alert.querySelector("code");
+    const code = state.querySelector("code");
     expect(code?.textContent).toBe("some-tool --flag");
-    expect(alert.textContent).toContain("a stand-in sentence, then some-tool --flag.");
-    expect(alert.textContent).not.toContain("`");
+    expect(state.textContent).toContain("a stand-in sentence, then some-tool --flag.");
+    expect(state.textContent).not.toContain("`");
     expect(screen.queryByText("No ADO work items assigned to you")).toBeNull();
     expect(document.body.textContent).not.toMatch(/boards query|exit code/);
   });
@@ -769,6 +770,25 @@ describe("on ADO, a read that failed is a failure, and an empty answer is empty"
   it("ok false with no sentence still reads as a failure", () => {
     tracker = "ado";
     workAnswer = { data: { count: 0, items: [], ok: false } };
+    mount();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(
+      within(screen.getByRole("status")).getByText("Could not load the ADO work items"),
+    ).toBeTruthy();
+  });
+
+  it("no address to ask: the plain empty state, neither an alert nor a status", () => {
+    tracker = "ado";
+    workAnswer = { error: { status: 503 } };
+    mount();
+    expect(screen.getByText("Azure DevOps is not set up")).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+
+  it("an agent that did not answer is still announced as an alert", () => {
+    tracker = "ado";
+    workAnswer = { error: { status: 500 } };
     mount();
     expect(
       within(screen.getByRole("alert")).getByText("Could not load the ADO work items"),

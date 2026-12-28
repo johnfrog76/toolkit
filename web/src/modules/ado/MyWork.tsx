@@ -260,7 +260,7 @@ export function MyWork({
   const words = trackerWords(isGithub);
   const reading = isLoading || isFetching;
   // The agent answered, and what it says is that Azure DevOps did not: a
-  // failed read, drawn as one, never as "nothing assigned to you". The
+  // failed read, drawn as unanswered, never as "nothing assigned to you". The
   // sentence is the agent's -- what to do next, with no tool output in it.
   // A GitHub Space states its own reasons, under its empty state, as before.
   const readFailed = !isGithub && data?.ok === false;
@@ -268,7 +268,6 @@ export function MyWork({
     ? "status" in error && error.status === 503
       ? {
           icon: workIcon,
-          tone: "unread",
           title: `${words.tracker} is not set up`,
           detail: `This Space has no ${words.address} to ask. Give it one in Settings.`,
         }
@@ -281,7 +280,7 @@ export function MyWork({
     : readFailed
       ? {
           icon: workIcon,
-          tone: "unread",
+          tone: "unanswered",
           title: `Could not load the ${words.items}`,
           // A command in the sentence is drawn as code, not as backticks.
           detail: data?.reason ? (
