@@ -415,6 +415,7 @@ try {
     # th-TH counts years from 543 BC. The window git reads and the dates the review
     # names are still the ones typed, so the cards are found and the year reads 2026.
     $savedCulture = [System.Threading.Thread]::CurrentThread.CurrentCulture
+    $yearBefore = (Get-Date).Year
     try {
         [System.Threading.Thread]::CurrentThread.CurrentCulture = [System.Globalization.CultureInfo]::GetCultureInfo('th-TH')
         $thaiRun = & $reviewScript -StartDate '2026-05-12' -EndDate '2026-05-13' | ConvertFrom-Json
@@ -424,6 +425,27 @@ try {
     Assert-True 'under th-TH the heading and the period name the year as typed' (
         $thaiRun.review -match '(?m)^# .*2026' -and $thaiRun.review -match '(?m)^\*\*Period:\*\*.*2026' -and
         $thaiRun.review -notmatch '(?m)^(# |\*\*Period:\*\*).*2569') $thaiRun.review
+    # The scaffold's own stamp is today's date, in the year the rest of it uses.
+    # Read on both sides of the run, so a run across New Year still agrees.
+    $years = @($yearBefore, (Get-Date).Year)
+    $stamp = if ($thaiRun.review -match '(?m)^generated: ([0-9]{4})-[0-9]{2}-[0-9]{2}\s*$') { [int]$Matches[1] } else { $null }
+    Assert-True 'under th-TH the generated stamp names the Gregorian year' ($years -contains $stamp) "generated year=$stamp, expected $($years -join ' or ')"
+
+    # The other growth and review writers stamp today's date the same way: the
+    # review and resume publishers in their commit, a growth item and a peer
+    # review record in their file's name and text. They commit, sync or write
+    # into the hub, so each stamp line is read from the source.
+    foreach ($writer in @(
+            @{ File = 'Update-Review.ps1'; Line = '^\s*\$timestamp\s*=' },
+            @{ File = 'Update-Resume.ps1'; Line = '^\s*\$timestamp\s*=' },
+            @{ File = 'New-GrowthItem.ps1'; Line = '^\s*if \(-not \$Date\) \{ \$Date\s*=' },
+            @{ File = 'Write-PeerReviewLog.ps1'; Line = '^\s*\$date\s*=\s*\(Get-Date\)' }
+        )) {
+        $source = Get-Content -LiteralPath (Join-Path $pkgRoot "Scripts/$($writer.File)") -Raw -Encoding UTF8
+        $line = @($source -split "`n" | Where-Object { $_ -cmatch $writer.Line })
+        Assert-True "$($writer.File) stamps today's date in the invariant culture" (
+            $line.Count -eq 1 -and $line[0] -match 'InvariantCulture') ($line -join ' | ')
+    }
 
     # -- 7. The wrapper forwards what the script accepts ------------------------
     Write-Host ""

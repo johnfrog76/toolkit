@@ -300,7 +300,8 @@ if (-not $Title) {
     exit 2  # stated refusal -- see AGENTS.md, "The refusal contract"
 }
 
-if (-not $Date) { $Date = (Get-Date).ToString('yyyy-MM-dd') }
+# The invariant culture, so the file's name and its date are Gregorian on any machine.
+if (-not $Date) { $Date = (Get-Date).ToString('yyyy-MM-dd', [System.Globalization.CultureInfo]::InvariantCulture) }
 
 if ($Date -notmatch '^[0-9]{4}-[0-9]{2}-[0-9]{2}$') {
     Write-CliError -Message "invalid date '$Date' -- expected YYYY-MM-DD."
