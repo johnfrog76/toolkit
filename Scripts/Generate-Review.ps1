@@ -561,7 +561,9 @@ try {
 
     $grouped = $items | Group-Object Folder
 
-    $today = (Get-Date).ToString("yyyy-MM-dd")
+    # The invariant culture, as the window above: a machine whose calendar is
+    # not Gregorian would otherwise stamp a year the rest of the review does not use.
+    $today = (Get-Date).ToString("yyyy-MM-dd", $invariant)
 
     # Build normalized orgs YAML list: [globex] or [demo, globex]
     $orgsYaml = "[" + ($selectedSlugs -join ", ") + "]"

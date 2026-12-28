@@ -424,6 +424,19 @@ try {
     Assert-True 'under th-TH the heading and the period name the year as typed' (
         $thaiRun.review -match '(?m)^# .*2026' -and $thaiRun.review -match '(?m)^\*\*Period:\*\*.*2026' -and
         $thaiRun.review -notmatch '(?m)^(# |\*\*Period:\*\*).*2569') $thaiRun.review
+    # The scaffold's own stamp is today's date, in the year the rest of it uses.
+    $gregorianYear = (Get-Date).Year
+    $stamp = if ($thaiRun.review -match '(?m)^generated: ([0-9]{4})-[0-9]{2}-[0-9]{2}\s*$') { [int]$Matches[1] } else { $null }
+    Assert-True 'under th-TH the generated stamp names the Gregorian year' ($stamp -eq $gregorianYear) "generated year=$stamp, expected $gregorianYear"
+
+    # The commit the review and resume publishers make names the date in the
+    # same calendar. They commit and sync, so their stamp is read from the source.
+    foreach ($publisher in @('Update-Review.ps1', 'Update-Resume.ps1')) {
+        $source = Get-Content -LiteralPath (Join-Path $pkgRoot "Scripts/$publisher") -Raw -Encoding UTF8
+        $line = @($source -split "`n" | Where-Object { $_ -match '^\s*\$timestamp\s*=' })
+        Assert-True "$publisher stamps its commit in the invariant culture" (
+            $line.Count -eq 1 -and $line[0] -match 'InvariantCulture') ($line -join ' | ')
+    }
 
     # -- 7. The wrapper forwards what the script accepts ------------------------
     Write-Host ""
