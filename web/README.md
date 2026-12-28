@@ -1244,7 +1244,9 @@ wordmark's default blob, and by no theme.
   link that is the first Tab stop on every page.
 - **One element per nav item**: a Fluent `Button as="a"` with `aria-current="page"` -- one tab stop,
   not a `Button` inside a `Link`. A plain click routes in place; a modified click
-  opens a tab, as a link should.
+  opens a tab, as a link should. The same shape holds wherever a button goes somewhere: the page for an
+  address nothing answers to has **Go to Home** as that one element (`ShellStates.tsx`), and each run on the
+  Build panel opens from a `Button as="a"` of its own (`Dashboard.tsx`), never a button inside a link.
   The current page's tab and the Space pill keep a 1px edge in `colorCompoundBrandStroke` (hover and
   pressed in its own steps) beside the fill, through `currentEdge.ts`; the border is the one a primary
   button already has, transparent at rest, so nothing shifts. `themeList.test.ts` holds each stroke at 3:1
