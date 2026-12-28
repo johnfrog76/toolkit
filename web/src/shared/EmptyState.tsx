@@ -13,7 +13,8 @@ import { CloudOffRegular, ErrorCircleRegular, FilterDismissRegular } from "@flue
 //   unanswered -- the tracker was asked and answered nothing. The panel is
 //               degraded and nothing is lost: a cloud-off icon, the neutral
 //               colour, and a polite status rather than an alert.
-//   unread   -- nothing was read: the agent or the tracker did not answer.
+//   unread   -- nothing was read: the agent did not answer, or a read other
+//               than a tracker's own failed.
 //               Never dressed as "empty" (see Daily, which said "No billing
 //               activity found" for a week it had not read), but not red
 //               either: nothing was lost, the files are still on disk, and the

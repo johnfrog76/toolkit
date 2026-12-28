@@ -2183,10 +2183,13 @@ empty page looks empty rather than half finished.
   title, and a second line that says why or what comes next. A card that is not a `PanelFrame` (Daily)
   renders it directly. A panel on a kind hands the kind an `EmptyMessage` -- the same fields, as
   data -- in its required `empty` slot, and a `filteredEmpty` for a filter that hid everything.
-- **Three tones that must not look alike.** `empty` -- nothing, and that is fine. `filtered` -- there
-  IS something and a filter is hiding it; it says how many. `error` -- nothing was READ: a red icon
-  and `role="alert"`, never dressed as empty: a "No ... yet" for a request that FAILED is an
-  untruth. A card's query hands over `isError`; use it before you say "none".
+- **Tones that must not look alike** (`shared/EmptyState.tsx` lists them; `COMPONENTS.md` has the
+  table). `empty` -- nothing, and that is fine. `filtered` -- there IS something and a filter is hiding
+  it; it says how many. `unanswered` -- the tracker was asked and answered nothing: a cloud-off icon
+  and a polite `role="status"`. `unread` -- nothing was READ because the agent did not answer: the
+  error icon, grey, and `role="alert"`. `error` -- a write failed or work was lost, the one red tone.
+  None is ever dressed as empty: a "No ... yet" for a request that FAILED is an untruth. A card's
+  query hands over `isError`; use it before you say "none".
 - A new card uses the slot, never a bare `<Body1>No things found.</Body1>`.
 
 **One way to count: `shared/StatTile.tsx`.** The house style is the engagement summary's tile

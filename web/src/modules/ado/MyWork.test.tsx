@@ -359,12 +359,20 @@ describe("the Issues tab's states say where and what", () => {
       "Work items assigned to you in Azure DevOps show up here, ready to become a card.",
     ],
   ];
-  it.each(cases)("%s, %s", (tr, _state, answer, title, detail) => {
+  it.each(cases)("%s, %s", (tr, state, answer, title, detail) => {
     tracker = tr;
     workAnswer = answer;
     mount();
     expect(screen.getByText(title)).toBeTruthy();
     expect(screen.getByText(detail)).toBeTruthy();
+    // A missing setting is drawn plainly on either tracker: no alert, no status.
+    // An agent that did not answer is still announced as an alert.
+    if (state === "unset") {
+      expect(screen.queryByRole("alert")).toBeNull();
+      expect(screen.queryByRole("status")).toBeNull();
+    } else if (state === "failed") {
+      expect(screen.getByRole("alert").textContent).toContain(title);
+    }
     if (tr === "github") {
       expect(document.body.textContent).not.toMatch(/Azure DevOps|work item/i);
     }
