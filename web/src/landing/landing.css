@@ -218,15 +218,6 @@ body {
   background: var(--lp-dot);
 }
 
-.lp-bullets a {
-  color: var(--lp-text);
-  text-decoration: none;
-}
-
-.lp-bullets a:hover {
-  color: var(--lp-accent);
-}
-
 .lp-cta {
   display: flex;
   flex-wrap: wrap;
