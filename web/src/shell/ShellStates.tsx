@@ -1,6 +1,6 @@
 import { Body1, Button, Caption1, Subtitle1, makeStyles, tokens } from "@fluentui/react-components";
 import { ArrowClockwiseRegular, PlugDisconnectedRegular } from "@fluentui/react-icons";
-import { Link } from "react-router";
+import { useHref, useNavigate } from "react-router";
 
 // The two things the SHELL has to say for itself, because no module can: "the
 // agent is not there", and "there is no such page". Both used to be a blank
@@ -136,6 +136,8 @@ interface NotFoundProps {
 
 export function NotFound({ pathname, dormant, onOpenSettings }: NotFoundProps) {
   const styles = useStyles();
+  const navigate = useNavigate();
+  const homeHref = useHref("/");
   return (
     <div className={styles.panel}>
       <Subtitle1 as="h1">
@@ -160,9 +162,20 @@ export function NotFound({ pathname, dormant, onOpenSettings }: NotFoundProps) {
             Open Settings
           </Button>
         ) : null}
-        <Link to="/" style={{ textDecoration: "none" }}>
-          <Button appearance={dormant ? "secondary" : "primary"}>Go to Home</Button>
-        </Link>
+        {/* The button IS the link: one tab stop, announced as a link, and the
+            router moves without a page load. */}
+        <Button
+          as="a"
+          href={homeHref}
+          appearance={dormant ? "secondary" : "primary"}
+          onClick={(e) => {
+            if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+            e.preventDefault();
+            navigate("/");
+          }}
+        >
+          Go to Home
+        </Button>
       </div>
     </div>
   );

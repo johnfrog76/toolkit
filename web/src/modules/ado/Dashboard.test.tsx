@@ -98,3 +98,31 @@ describe("Build: a failed pipelines read is a failure, an empty answer is empty"
     expect(screen.getByText("CI")).toBeTruthy();
   });
 });
+
+describe("Build: a run's open action is a single control", () => {
+  it("each run opens from one tab stop, a link with a name, holding no button", () => {
+    pipelines = {
+      project: "Demo",
+      repo: "WebApp",
+      runs: [
+        {
+          pipeline_name: "CI",
+          result: "succeeded",
+          branch: "main",
+          finished: null,
+          url: "https://example.test/build/7",
+          build_id: 7,
+        },
+      ],
+    };
+    render(<Dashboard />);
+    const open = screen.getByRole("link", { name: "Open build" });
+    expect(open.getAttribute("href")).toBe("https://example.test/build/7");
+    expect(open.getAttribute("target")).toBe("_blank");
+    // Not a link wrapped round a button: nothing focusable inside it, and no
+    // button of the same name beside it.
+    expect(open.querySelector("a, button")).toBeNull();
+    expect(open.parentElement?.closest("a")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Open build" })).toBeNull();
+  });
+});

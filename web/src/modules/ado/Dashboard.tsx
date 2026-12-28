@@ -446,14 +446,19 @@ export function Dashboard() {
                           <Caption1 className={styles.runTime}>
                             {formatFinished(r.finished)}
                           </Caption1>
-                          <a href={r.url} target="_blank" rel="noopener noreferrer">
-                            <Button
-                              icon={<OpenRegular />}
-                              size="small"
-                              appearance="subtle"
-                              title="Open build"
-                            />
-                          </a>
+                          {/* The button IS the link: one tab stop, announced as a
+                              link, not a link holding a button. */}
+                          <Button
+                            as="a"
+                            href={r.url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            icon={<OpenRegular />}
+                            size="small"
+                            appearance="subtle"
+                            title="Open build"
+                            aria-label="Open build"
+                          />
                         </div>
                       ),
                     )}
