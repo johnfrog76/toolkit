@@ -51,7 +51,7 @@ const STAGE_COLOR: Record<MilestoneBadgeStage, NonNullable<BadgeSpec["color"]>> 
   "in flight": "brand",
   reached: "success",
   awarded: "success",
-  // Neutral: closing a milestone early is a choice, not a failure.
+  // Neutral: closing a milestone before it is reached is a choice, not a failure.
   "not reached": "informative",
   empty: "subtle",
 };

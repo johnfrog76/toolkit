@@ -979,9 +979,9 @@ describe("the scenario grid: what each configuration shows", () => {
   // Team Agile's Releases (docs/SCENARIOS.md, "Team Agile's releases"): a third
   // page under the ONE Team Agile entry, absent with the flag off; over the shared
   // table (Tests/fixtures/rituals/milestones.json) a reached milestone first seen in
-  // this browser is the award -- once -- and then reads awarded; an empty one is
-  // never awarded.
-  it("Releases: a page under Team Agile's one entry; one release per page, opening on the one in progress; reached is the award once, then awarded; empty never", () => {
+  // this browser is the award -- once -- and then reads awarded; an empty one, and
+  // one closed on GitHub with issues still open, is never awarded.
+  it("Releases: a page under Team Agile's one entry; one release per page, opening on the one in progress; reached is the award once, then awarded; empty and not reached never", () => {
     const at = (features: Record<string, boolean>) => {
       const e = env({ status: "active", tier: 1, tracker: "github", features });
       const active = activeModules(modules, e);
@@ -1016,6 +1016,15 @@ describe("the scenario grid: what each configuration shows", () => {
     expect(pendingAwards("widgets", table.expected).map((m) => m.title)).toEqual(["M2 -- 1.3.0"]);
     const empty = table.expected.filter((m) => m.open + m.closed === 0);
     expect(empty.map((m) => awardStage("widgets", m))).toEqual(["empty", "empty"]);
+    // Closed on GitHub with issues still open: not reached, and never an award.
+    const notReached = table.expected.filter(
+      (m) => m.state === "closed" && m.open > 0 && m.open + m.closed > 0,
+    );
+    expect(notReached.length).toBeGreaterThan(0);
+    expect(notReached.map((m) => awardStage("widgets", m))).toEqual(
+      notReached.map(() => "not reached"),
+    );
+    expect(pendingAwards("widgets", notReached)).toEqual([]);
     localStorage.clear();
     resetCelebrateMemory();
 
