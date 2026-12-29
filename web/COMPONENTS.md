@@ -228,7 +228,7 @@ Props:
 | `items`          | `T[]`                           | Required. Every item, after the panel's own filtering; the kind pages them.                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | `item`           | `(entry: T) => CardItemData`    | Required. One entry as data. With `density="compact"` it returns `CompactItemData` (no `description`); with `density="line"`, `LineItemData`.                                                                                                                                                                                                                                                                                                                                                          |
 | `density`        | `"full" \| "compact" \| "line"` | The item size for every item of the panel: three bands (default), the title and meta bands, or one band. An item never chooses it, and it never changes the panel's height.                                                                                                                                                                                                                                                                                                                            |
-| `empty`          | `EmptyMessage`                  | Required. Shown when there are no items: nothing yet, or nothing could be read (`tone: "error"`).                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `empty`          | `EmptyMessage`                  | Required. Shown when there are no items: nothing yet, or nothing could be read (`tone: "unanswered"` or `"unread"`).                                                                                                                                                                                                                                                                                                                                                                                   |
 | `filteredEmpty`  | `EmptyMessage`                  | Shown instead when a filter or a search hid every item.                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | `filters`        | `FilterRow[]`                   | Rows of chips: `{ label, chips: [{ id, label, count?, active, onSelect }] }`. The rows sit in one wrapper (`data-panel-filters`), a column spaced by `filterRowGap` (Fluent's XS, 4 px, `src/shell/layoutTokens.ts`); a row has no margin and no tint of its own. The wrapper owns the space below the rows, `filtersSpaceBelow` (`controlRowsSpace`, Fluent's M, 12 px), and the list under it drops its own top padding, so the chips sit 12 px under the header rule and 12 px over the first item. |
 | `pickers`        | `SelectSlot[]`                  | Small selects, in the header unless `controlsInBody` is set: `{ label, value, options, onChange, disabled? }`.                                                                                                                                                                                                                                                                                                                                                                                         |
@@ -581,34 +581,37 @@ function returning one element. **Tests:** [`loading.test.tsx`](src/modules/deck
 **What it is for:** how a panel says it has nothing to show. Its props are the exported
 `EmptyMessage` type.
 
-**Use it** as `PanelFrame`'s `empty` slot or `ListPanel`'s `empty` and `filteredEmpty`, or on its own where there is no panel. Four tones that
+**Use it** as `PanelFrame`'s `empty` slot or `ListPanel`'s `empty` and `filteredEmpty`, or on its own where there is no panel. Five tones that
 must not look alike: `empty` (nothing, and that is fine), `filtered` (something is hidden by a
-filter), `unread` (nothing was read -- never dressed as empty) and `error` (a write failed, an act was
+filter), `unanswered` (the tracker was asked and answered nothing), `unread` (nothing was read -- never dressed as empty) and `error` (a write failed, an act was
 refused, or work was lost). **Do not use it** for plain text.
 
 **A failed read is not red.** When the agent or the tracker did not answer -- "Could not load ...",
 "... did not answer. Nothing was read." -- nothing was lost: the files are still on disk and the next
-read will most likely work. So `unread` draws the error icon with the title and detail in the root's
-neutral colour (`colorNeutralForeground3`, as `empty` does), and only `error` is
-`colorPaletteRedForeground1`. The danger colour stays rare enough to mean something: a save, an archive
-or a run that failed, or data lost. Both are `role="alert"`: a read that failed is still worth
-announcing, and a screen reader is told no less than when it was drawn red. Choosing: a fetch that
-failed, or an answer that says nothing could be read (a 404 page, no repository to read, a Space with
-no address), is `unread`; an act through the bridge that failed is `error`. A status line under a panel
-(`ListPanel`'s `status`, `StatusMessage`) is a different component and reports acts.
+read will most likely work. So `unanswered` and `unread` keep the title and detail in the root's neutral
+colour (`colorNeutralForeground3`, as `empty` does), and only `error` is `colorPaletteRedForeground1`. The
+danger colour stays rare enough to mean something: a save, an archive or a run that failed, or data lost.
+`unanswered` draws a cloud-off icon and is `role="status"`, announced politely: My Work's, My Pull
+Requests' and the Build panel's tracker read that came back with nothing. `unread` draws the error icon
+and is `role="alert"`. Choosing: a tracker the agent asked, which answered nothing, is `unanswered` on
+those three panels; any other fetch that failed, or an answer that says nothing could be read (a 404
+page, no repository to read), is `unread`; a setting that is merely missing on My Work or My Pull
+Requests (no address to ask) is the plain `empty`; an act through the bridge that failed is `error`. A
+status line under a panel (`ListPanel`'s `status`, `StatusMessage`) is a different component and reports
+acts.
 
 Props:
 
-| Prop     | Type                                           | Notes                                                                                                  |
-| -------- | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
-| `icon`   | `ReactElement`                                 | The card's own icon, for the plain empty case.                                                         |
-| `title`  | `ReactNode`                                    | What is true.                                                                                          |
-| `detail` | `ReactNode`                                    | A reason, or what to do next.                                                                          |
-| `tone`   | `"empty" \| "filtered" \| "unread" \| "error"` | Default `empty`; `unread` and `error` are announced, and only `error` is red.                          |
-| `action` | `ReactNode`                                    | A button or link under the text.                                                                       |
-| `note`   | `ReactNode`                                    | A quiet fact under the action, its own paragraph: L above it, base200, Foreground3 -- never a warning. |
+| Prop     | Type                                                           | Notes                                                                                                   |
+| -------- | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `icon`   | `ReactElement`                                                 | The card's own icon, for the plain empty case.                                                          |
+| `title`  | `ReactNode`                                                    | What is true.                                                                                           |
+| `detail` | `ReactNode`                                                    | A reason, or what to do next.                                                                           |
+| `tone`   | `"empty" \| "filtered" \| "unanswered" \| "unread" \| "error"` | Default `empty`; `unanswered` is a polite status, `unread` and `error` are alerts, only `error` is red. |
+| `action` | `ReactNode`                                                    | A button or link under the text.                                                                        |
+| `note`   | `ReactNode`                                                    | A quiet fact under the action, its own paragraph: L above it, base200, Foreground3 -- never a warning.  |
 
-**Used by:** nearly every panel, among them Prompts, the Dashboard and Configuration. **Pattern:** one component, four tones. **Test:** [`EmptyState.test.tsx`](src/shared/EmptyState.test.tsx) (a table: each tone's icon, colour and role), and `RemindersCard.test.tsx`, "a failure's tone" (a load that failed is not red, an Archive refused is).
+**Used by:** nearly every panel, among them Prompts, the Dashboard and Configuration. **Pattern:** one component, five tones. **Test:** [`EmptyState.test.tsx`](src/shared/EmptyState.test.tsx) (a table: each tone's icon, colour and role), and `RemindersCard.test.tsx`, "a failure's tone" (a load that failed is not red, an Archive refused is).
 
 ## `CodeSpans`
 

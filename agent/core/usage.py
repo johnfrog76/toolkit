@@ -147,7 +147,8 @@ def _stamp(epoch: float) -> str:
 
 def _run_burn() -> dict:
     """``Burn -AsJson`` through the bridge's runner, parsed. Raises HTTPException
-    with the verb's own sentence when it does not answer."""
+    with the verb's own sentence when it does not answer: 400 for a stated
+    refusal, 502 for anything else."""
     function = bridge.command_map().get(BURN_COMMAND)
     if not function:
         raise HTTPException(status_code=503, detail=f"'{BURN_COMMAND}' is not in this CLI's command table.")
@@ -159,7 +160,7 @@ def _run_burn() -> dict:
     if result.returncode != 0:
         detail = (result.stderr or result.stdout or "").strip() or f"{BURN_COMMAND} exited {result.returncode}"
         write_log("ERR", f"Agent/{BURN_COMMAND}", detail[:200])
-        raise HTTPException(status_code=502, detail=detail)
+        raise HTTPException(status_code=400 if bridge.is_refusal(result) else 502, detail=detail)
     data = _json_object(result.stdout or "")
     if data is None:
         raise HTTPException(status_code=502, detail=f"{BURN_COMMAND} -AsJson produced no readable JSON object")

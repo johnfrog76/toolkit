@@ -20,7 +20,7 @@ import { useGetDashboardQuery, useGetDashboardPipelinesQuery } from "./api.ado";
 import { useGetEnvQuery } from "../../shell/api";
 import { envBadge } from "./envBadge";
 import type { PipelineRun } from "./api.ado";
-import { CloudOffRegular, DataTrendingRegular } from "@fluentui/react-icons";
+import { DataTrendingRegular } from "@fluentui/react-icons";
 import { EmptyState } from "../../shared/EmptyState";
 import { CodeSpans } from "../../shared/CodeSpans";
 import { dueLabel } from "../../utility/dates";
@@ -401,14 +401,16 @@ export function Dashboard() {
               </Subtitle2>
 
               {/* The agent answered, and what it says is that Azure DevOps did
-                  not: a failed read, never a chart of "0 runs". It is drawn
-                  plainly, not in the error tone: the panel is degraded, nothing
-                  is lost, and the sentence is the shared sign-in or install
-                  one -- what to do next, with no tool output in it. Its own
-                  icon keeps it apart from the empty state below. */}
+                  not: a failed read, never a chart of "0 runs". It takes the
+                  unanswered tone, not the error one: the panel is degraded,
+                  nothing is lost, and the sentence is the shared sign-in or
+                  install one -- what to do next, with no tool output in it. The
+                  tone's cloud-off icon keeps it apart from the empty state
+                  below. */}
               {activeProj.ok === false ? (
                 <EmptyState
-                  icon={<CloudOffRegular />}
+                  icon={<DataTrendingRegular />}
+                  tone="unanswered"
                   title="Could not load the builds"
                   detail={
                     activeProj.reason ? (
@@ -444,14 +446,19 @@ export function Dashboard() {
                           <Caption1 className={styles.runTime}>
                             {formatFinished(r.finished)}
                           </Caption1>
-                          <a href={r.url} target="_blank" rel="noopener noreferrer">
-                            <Button
-                              icon={<OpenRegular />}
-                              size="small"
-                              appearance="subtle"
-                              title="Open build"
-                            />
-                          </a>
+                          {/* The button IS the link: one tab stop, announced as a
+                              link, not a link holding a button. */}
+                          <Button
+                            as="a"
+                            href={r.url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            icon={<OpenRegular />}
+                            size="small"
+                            appearance="subtle"
+                            title="Open build"
+                            aria-label="Open build"
+                          />
                         </div>
                       ),
                     )}

@@ -80,7 +80,8 @@ else {
 }
 New-Item -ItemType Directory -Force -Path $prCommentsDir | Out-Null
 
-$date = (Get-Date).ToString('yyyy-MM-dd')
+# The invariant culture, so the record's name and its date are Gregorian on any machine.
+$date = (Get-Date).ToString('yyyy-MM-dd', [System.Globalization.CultureInfo]::InvariantCulture)
 $recordFile = Join-Path $prCommentsDir "reviewed-$date-PR$PullRequestId.md"
 
 $recordName = "pr-comments/reviewed-$date-PR$PullRequestId.md"

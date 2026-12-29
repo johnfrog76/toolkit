@@ -295,8 +295,11 @@ the same set, and a row's project is the row's own -- asked of the first project
 the first named). One failed project could not be told apart, so its read either answered or failed. The shared table `Tests/fixtures/ado-read/table.json` holds each answer and its verdict, and
 both halves assert it; `Tests/test_ado_read.py` runs all four routes over it. The Build panel draws a failed
 pipelines read as *Could not load the builds* with the agent's sentence, plainly rather than in the error
-tone, since a read that answered nothing degrades the panel and loses nothing; an answer with no runs is
-*No builds yet*. Where the tier dropped because Azure DevOps refused the sign-in, all four routes also carry
+tone (the same unanswered state My Work and My Pull Requests draw), since a read that answered nothing degrades the panel and loses nothing; an answer with no runs is
+*No builds yet*. The Build panel reads none of `/dashboard`'s own `ok`, `reason`, `pr_count` and
+`work_item_count`: they come from the pull-request and work-item reads, not from the builds, and `MyPRs` and
+`MyWork` already draw those reads' failure from their own routes. The two counts are drawn nowhere; they are
+the route's parity with `tkDashboard`'s counts, which `VERIFY.md` compares. Where the tier dropped because Azure DevOps refused the sign-in, all four routes also carry
 `refusal: {code, nextStep}` -- the shape of `/env`'s `checks.adoReachable.refusal`, through one path,
 `resolve_tier_refusal` (`agent/core/tier.py`) -- and `null` otherwise; `Tests/test_ado_refusal.py` runs
 each over the refused rows of `Tests/fixtures/ado-refusal/table.json`. `GET /api/env` serves
@@ -305,13 +308,16 @@ each over the refused rows of `Tests/fixtures/ado-refusal/table.json`. `GET /api
 ## The web UI
 
 - **Home, List view** -- *My Work* and *My Pull Requests* (Tier 1), *PR Comments* (Tier 2: it reads files).
-  Each list has three states besides its rows: **empty** -- `No ADO work items assigned to you` (or `No
-  active pull requests`), with the route's reason under it when it has one, drawn plainly; **failed** --
+  Each list has four states besides its rows: **empty** -- `No ADO work items assigned to you` (or `No
+  active pull requests`), with the route's reason under it when it has one, drawn plainly; **unanswered** --
   the route answered `ok: false`, so `Could not load the ADO work items` (or `Could not load your pull
-  requests`) in the error tone, the reason as its one sentence and no tool output (a backtick span in it
-  drawn as inline code, the backticks gone); and **unreachable** -- the agent itself did not answer, the
-  same title with `Azure DevOps did not answer. Nothing was read.` Failed or unreachable, nothing was
-  read: the header's count pill is left out rather than reading 0. My Pull Requests has a fourth,
+  requests`), plainly, with a cloud-off icon and a polite status rather than an alert, the reason as its one
+  sentence and no tool output (a backtick span in it drawn as inline code, the backticks gone); **not set
+  up** -- the route answered 503, the Space having no address to ask, so `Azure DevOps is not set up`, the
+  plain empty state; and **unreachable** -- the agent itself did not answer, the same title as unanswered
+  with `Azure DevOps did not answer. Nothing was read.`, grey and announced as an alert. Unanswered, not set
+  up or unreachable, nothing was read: the header's count pill is left out rather than reading 0. My Pull
+  Requests has one more,
   **short** -- rows from the repositories that answered, and `unanswered` naming the projects whose
   repository did not: the rows, and one quiet line under the list, in the neutral tone, naming each,
   `YourProject didn't answer; its pull requests aren't shown.` It heads the notes under the rows, above
@@ -532,13 +538,15 @@ each over the refused rows of `Tests/fixtures/ado-refusal/table.json`. `GET /api
   Releases tab draws too ([solitaire-agile](solitaire-agile.md#milestones-the-tab-and-the-award)), so a
   milestone reads the same in both places. It is a compact list panel: one tile row above the list
   (reached, in flight, issues left), then one card item per GitHub milestone -- the title and its stage
-  badge (`in flight`, `reached`, `no issues yet`), a bar of closed over total in the release roles
+  badge (`in flight`, `reached`, `not reached`, `no issues yet`), a bar of closed over total in the release roles
   (`progressTrack`, `progressFill`) with `5 of 8` beside it and `5 of 8 closed` as its name, `GitHub milestone`,
   the due day when one is set (`due 15 November 2026`), and **Open on GitHub**, its one action (named `Open on GitHub: <title>`, so a list of them is told apart).
   **Reached** is derived, the way a card's state is: every issue closed and at least one issue; a reached
   milestone GitHub still shows open says **reached, not closed** -- the one thing left to do on the tracker
-  -- and a closed one wears its closed day. In flight first (most complete at the top), then reached, then
-  empty, paged like every list panel. Refresh reads past the agent's kept read (`GET
+  -- and a closed one wears its closed day. A milestone closed on GitHub with issues still open reads
+  **not reached**, in a neutral tint; it counts in neither the reached nor the in-flight tile, and its open
+  issues still count in issues left. In flight first (most complete at the top), then reached, then not
+  reached (newest closed first), then empty, paged like every list panel. Refresh reads past the agent's kept read (`GET
   /api/milestones?refresh=1`) and refetches the Releases tab with it (one store tag, `MILESTONES_TAG`);
   a Refresh that could not read shows the error with its reason, never the kept rows as new. Read only: a milestone is made and closed on GitHub. The words stay the
   tracker's: the panel is labelled as GitHub's and never as a release, the toolkit's own word.

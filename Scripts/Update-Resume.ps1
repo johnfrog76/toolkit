@@ -133,7 +133,8 @@ try {
     Write-Host $status
 
     (Invoke-P20TrackerRead 'git' @('add', $resumePathspec)).Lines | ForEach-Object { Write-Host $_ }
-    $timestamp = Get-Date -Format 'yyyy-MM-dd'
+    # The invariant culture, so the commit names the Gregorian date on any machine.
+    $timestamp = (Get-Date).ToString('yyyy-MM-dd', [System.Globalization.CultureInfo]::InvariantCulture)
     $commitMsg = "chore: update resume ($timestamp)"
     $commit = Invoke-P20TrackerRead 'git' @('commit', '-m', $commitMsg)
     $commit.Lines | ForEach-Object { Write-Host $_ }

@@ -118,3 +118,26 @@ describe("the page draws exactly those words", () => {
     expect(visible(footer)).toContain(COPY.narration);
   });
 });
+
+describe("the links", () => {
+  // A link inside running text keeps its underline, so it is found without
+  // telling colours apart: no rule aimed at a link may take the line away.
+  test("no rule in the landing stylesheet removes a link's underline", () => {
+    // Comments and at-rule openers go first, so a rule that opens a media
+    // block is read by its own selector rather than by the block's.
+    const css = fs
+      .readFileSync(path.join(__dirname, "landing.css"), "utf8")
+      .replace(/\/\*[\s\S]*?\*\//g, "")
+      .replace(/@[^{;]+\{/g, "");
+    const rules = Array.from(css.matchAll(/([^{}]+)\{([^}]*)\}/g)).map(([, sel, body]) => ({
+      sel: sel.trim(),
+      body,
+    }));
+    expect(rules.length).toBeGreaterThan(0);
+    const hidden = rules
+      .filter((r) => /(^|[\s,>+~])a(\b|$)/.test(r.sel))
+      .filter((r) => /text-decoration(-line)?\s*:\s*none/i.test(r.body))
+      .map((r) => r.sel);
+    expect(hidden).toEqual([]);
+  });
+});

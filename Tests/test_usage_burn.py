@@ -35,7 +35,7 @@ try:
 
     from agent.app import app
     from agent.core import config as config_mod
-    from agent.core import usage
+    from agent.core import consts, usage
     from agent.core.consts import usage_burn_route, usage_env_flag, usage_readings_folder
 except Exception as e:  # pragma: no cover - environment without the deps
     skip_module(f"cannot import the app ({type(e).__name__}: {e})")
@@ -234,6 +234,22 @@ class TheRoute(unittest.TestCase):
         self.code = 0
         self.assertEqual(self.client.get(self.path).json()["fromCache"], False)
         self.assertEqual(len(self.calls), 2)
+
+    def test_a_stated_refusal_is_400_with_the_verbs_sentence(self):
+        self.code = consts.bridge_refusal_exit_code()
+        res = self.client.get(self.path)
+        self.assertEqual(res.status_code, 400)
+        self.assertIn("it refused", res.json()["detail"])
+        self.code = 0
+        self.assertEqual(self.client.get(self.path).json()["fromCache"], False)
+
+    def test_a_crash_or_a_preflight_failure_stays_502(self):
+        for code in (1, 2, 127):
+            with self.subTest(code=code):
+                self.code = code
+                res = self.client.get(self.path + "?refresh=1")
+                self.assertEqual(res.status_code, 502)
+                self.assertIn("it refused", res.json()["detail"])
 
 
 if __name__ == "__main__":

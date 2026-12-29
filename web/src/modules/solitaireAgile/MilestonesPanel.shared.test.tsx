@@ -172,7 +172,7 @@ describe("the one mapping, over the shared table", () => {
     ["M2 -- 1.3.0", "reached", "9 of 9 closed", [GITHUB_MILESTONE, "closed 12 September 2026"]],
     [
       "M3 -- the spike",
-      "in flight",
+      "not reached",
       "4 of 5 closed",
       [GITHUB_MILESTONE, "due 30 September 2026", "closed 30 September 2026"],
     ],
@@ -207,13 +207,19 @@ describe("the one mapping, over the shared table", () => {
     for (const x of table.expected) expect(milestoneItem(x).badges?.[0].glyph).toBeUndefined();
   });
 
+  it("a not-reached row is plain: a neutral tint, no trophy", () => {
+    const badge = milestoneItem(table.expected.find((x) => x.title === "M3 -- the spike")!)
+      .badges?.[0];
+    expect(badge).toEqual({ label: "not reached", color: "informative", appearance: "tint" });
+  });
+
   it("the order is the shared one", () => {
     expect(orderMilestones(table.expected).map((m) => m.title)).toEqual([
-      "M3 -- the spike",
       "M4c -- 1.6.0",
       "Someday",
       "M4b -- 1.5.0",
       "M2 -- 1.3.0",
+      "M3 -- the spike",
       "Abandoned",
       "Parking lot",
     ]);

@@ -48,10 +48,8 @@ from ..core.config import (
     ISSUE_LIMIT_LABELS,
     ISSUE_LIMIT_OPEN,
     REPO_ROOT,
-    hub_files,
     hub_root,
     load_config,
-    resolve_dirs,
     tracker,
     tracker_repos,
 )
@@ -1576,7 +1574,6 @@ class DashboardResponse(BaseModel):
     repo: RepoHealth
     pr_count: int
     work_item_count: int
-    prompt_count: int
     reason: str | None = None
     # False when both counts are zero because Azure DevOps did not answer; see
     # PRsResponse.ok.
@@ -1653,9 +1650,6 @@ async def get_dashboard():
     # Resolve tier from environment capability (shared with /api/env). This is
     # the authoritative gate: ADO-derived data is only fetched at Tier 1.
     tier, refusal = await asyncio.to_thread(resolve_tier_refusal, org, cfg.get("status", ""), cfg.get("activeSpace"))
-
-    current_dir, _ = resolve_dirs()
-    prompt_count = len(hub_files(current_dir, hub_root(), "*.prompt.md"))
 
     # Repo health (always available)
     repo = await asyncio.to_thread(_get_repo_health)
@@ -1752,7 +1746,6 @@ async def get_dashboard():
         repo=repo,
         pr_count=pr_count,
         work_item_count=work_item_count,
-        prompt_count=prompt_count,
         reason=reason,
         ok=ok,
         refusal=refusal,

@@ -450,6 +450,15 @@ $leftoverLog = Get-ScratchUsageLog
 Assert-True "a leftover code is logged as a WARN line naming the script and the code" ($leftoverLog -match '(?m)\tWARN\t[^\t]*\tzzProbe\tleftover\.ps1 ended with a leftover exit code [1-9]\d*')
 Assert-True "a leftover code still writes the CMD line" ($leftoverLog -match '(?m)\tCMD\t[^\t]*\tzzProbe\t')
 
+# The wrappers join a script's path with backslashes; the line names the file alone, on every host.
+# Only a host whose separator is / can show the old reading: elsewhere the row guards against a return.
+Reset-ScratchUsageLog
+$script:bsProbe = "$($script:probeDir)\bsdir\leftover-bs.ps1"
+New-Item -ItemType File -Path $script:bsProbe -Force | Out-Null
+Copy-Item -LiteralPath $script:staleProbe -Destination $script:bsProbe -Force
+$null = Invoke-GuardHost $script:bsProbe -Environment $logEnv
+Assert-True "the WARN detail names the file alone for a path joined with backslashes" ((Get-ScratchUsageLog) -match '(?m)\tWARN\t[^\t]*\tzzProbe\tleftover-bs\.ps1 ended with a leftover exit code')
+
 Reset-ScratchUsageLog
 $stated2 = Invoke-GuardHost $script:statedProbe -Environment $logEnv
 Assert-True "exit 2 is still a stated refusal (got $($stated2.ExitCode))" ($stated2.ExitCode -eq 2 -and $stated2.Output -match 'Error: the card is not in current/\.' -and $stated2.Output -notmatch 'exit code')

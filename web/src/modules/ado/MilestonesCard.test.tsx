@@ -1,6 +1,12 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { MilestonesCard } from "./MilestonesCard";
-import { orderMilestones, milestoneStateWords } from "./milestones";
+import {
+  MILESTONE_STAGE_WORDS,
+  milestoneStage,
+  milestoneStateWords,
+  milestoneTally,
+  orderMilestones,
+} from "./milestones";
 import type { Milestone } from "./api.ado";
 
 // The Milestones card on a GitHub Space's Stats tab. The example is this
@@ -62,7 +68,7 @@ function answer(milestones: Milestone[], extra: object = {}) {
   });
 }
 
-describe("orderMilestones: in flight (most complete first), then reached, then empty", () => {
+describe("orderMilestones: in flight (most complete first), reached, not reached, empty", () => {
   it("orders the repo's own milestones", () => {
     expect(orderMilestones(REPO).map((m) => m.title)).toEqual([
       "Next three: workflow settings", // 3 of 5
@@ -90,6 +96,61 @@ describe("orderMilestones: in flight (most complete first), then reached, then e
       "closed long ago",
       "empty",
     ]);
+  });
+
+  const closedOn = (day: string) => ({ state: "closed" as const, closed_at: day });
+  // One row for each of open/closed x reached/not x empty/not. A reached milestone
+  // has issues, so the empty rows are never reached.
+  it.each([
+    ["open, every issue closed", ms(1, "a", 2, 0), "reached"],
+    ["closed, every issue closed", ms(1, "a", 2, 0, closedOn("2026-09-01")), "reached"],
+    ["open, issues open", ms(1, "a", 1, 1), "in flight"],
+    ["open, none closed yet", ms(1, "a", 0, 2), "in flight"],
+    ["closed, issues open", ms(1, "a", 1, 1, closedOn("2026-09-01")), "not reached"],
+    ["closed, none closed", ms(1, "a", 0, 2, closedOn("2026-09-01")), "not reached"],
+    ["open, no issues", ms(1, "a", 0, 0), "empty"],
+    ["closed, no issues", ms(1, "a", 0, 0, closedOn("2026-09-01")), "empty"],
+  ])("%s reads %s", (_shape, m, stage) => {
+    expect(milestoneStage(m)).toBe(stage);
+  });
+
+  it("puts not reached after reached and before empty, newest closed first, then title", () => {
+    const list = [
+      ms(10, "empty", 0, 0),
+      ms(11, "left long ago", 1, 1, closedOn("2026-08-01")),
+      ms(12, "b left lately", 0, 1, closedOn("2026-09-20")),
+      ms(13, "a left lately", 3, 1, closedOn("2026-09-20")),
+      ms(14, "reached, closed", 2, 0, closedOn("2026-07-01")),
+      ms(15, "half", 1, 1),
+    ];
+    expect(orderMilestones(list).map((m) => m.title)).toEqual([
+      "half",
+      "reached, closed",
+      "a left lately",
+      "b left lately",
+      "left long ago",
+      "empty",
+    ]);
+  });
+
+  // [reached, in flight, issues left]
+  it.each([
+    [
+      "a not-reached one counts in neither tile",
+      [ms(1, "a", 1, 3, closedOn("2026-09-01"))],
+      [0, 0, 3],
+    ],
+    [
+      "its open issues are still left",
+      [ms(1, "a", 1, 3, closedOn("2026-09-01")), ms(2, "b", 2, 0), ms(3, "c", 1, 2)],
+      [1, 1, 5],
+    ],
+  ])("%s", (_name, list, [reached, inFlight, left]) => {
+    expect(milestoneTally(list)).toEqual({ reached, inFlight, left });
+  });
+
+  it("the badge says not reached", () => {
+    expect(MILESTONE_STAGE_WORDS["not reached"]).toBe("not reached");
   });
 
   it("names what is left: reached-not-closed, a closed date, or nothing", () => {
