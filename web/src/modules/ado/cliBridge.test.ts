@@ -1,7 +1,9 @@
+import { BRIDGE } from "../../shell/consts";
 import {
   buildNewAdoItemParams,
   buildCloseWorkItemParams,
   buildConfigEdit,
+  commandNotice,
   commandResultMessage,
   configEditNeedsRestart,
   buildNewCardParams,
@@ -1150,5 +1152,44 @@ describe("buildStaffSeatParams: the seat dialog's Save", () => {
       "S",
       "-Owner:-Sam",
     ]);
+  });
+});
+
+// What a confirmation dialog shows when its command did not succeed: a stated
+// refusal's own sentence and Hint, a failure's text as it has always read. The
+// refusal's body is what the bridge really returns for RemoveSpace on the Space
+// you are in: the sentence on stderr, the Error:/Hint: block on stdout.
+describe("commandNotice", () => {
+  const body: CommandResponse = {
+    command: "RemoveSpace",
+    status: "error",
+    exit_code: BRIDGE.refusalExitCode,
+    output:
+      "Error: Example (test) is the Space you are in; switch to another before removing it.\nHint:  tkSwitchSpace <slug>, then tkRemoveSpace test.\n",
+    error: "Example (test) is the Space you are in; switch to another before removing it.",
+    duration: 2000,
+  };
+
+  it("a stated refusal is its sentence, then its Hint, with no Failed and no Error:", () => {
+    expect(commandNotice(body, "")).toEqual({
+      text: "Example (test) is the Space you are in; switch to another before removing it.\nHint: tkSwitchSpace <slug>, then tkRemoveSpace test.",
+      refused: true,
+    });
+  });
+
+  it("a refusal with no hint is its sentence alone, and a long hint keeps its lines", () => {
+    expect(commandNotice({ ...body, output: "Error: x\n" }, "").text).toBe(body.error);
+    expect(
+      commandNotice({ ...body, output: "Error: x\nHint:  one\n       two\nnext line\n" }, "").text,
+    ).toBe(`${body.error}\nHint: one\ntwo`);
+  });
+
+  it("a failure reads exactly as it did: Failed, the reason, then what the command printed", () => {
+    const failed: CommandResponse = { ...body, exit_code: 1 };
+    expect(commandNotice(failed, "")).toEqual({
+      text: `✗ Failed: ${body.error}\n\n${body.output!.trim()}`,
+      refused: false,
+    });
+    expect(commandNotice(failed, "").text).toBe(commandResultMessage(failed, ""));
   });
 });

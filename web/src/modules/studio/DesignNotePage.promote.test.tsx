@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router";
+import { BRIDGE } from "../../shell/consts";
 import { DesignNotePage, promotedSaid } from "./DesignNotePage";
 import type { DesignNoteDetail } from "./api.studio";
 
@@ -107,5 +108,34 @@ describe("promoting a design note", () => {
     expect(promotedSaid("Search bar", "The Board", output)).toBe(
       `Promoted note "Search bar". It opened ${said} in The Board.`,
     );
+  });
+
+  it.each([
+    ["a stated refusal is told plainly, as a status", BRIDGE.refusalExitCode, "status"],
+    ["a failure is an alert", 1, "alert"],
+  ])("a Promote that did not happen: %s", async (_why, code, shown) => {
+    promote.mockReturnValue({
+      unwrap: () =>
+        Promise.resolve({
+          command: "NewItem",
+          status: "error",
+          exit_code: code,
+          output: "Error: Already promoted.\nHint:  Open the thread.\n",
+          error: "Already promoted.",
+          duration: 1,
+        }),
+    });
+    open();
+    fireEvent.click(screen.getByRole("button", { name: "Promote" }));
+    const dialog = screen.getByRole("dialog");
+    const buttons = Array.from(dialog.querySelectorAll("button")).filter(
+      (b) => b.textContent === "Promote",
+    );
+    await act(async () => {
+      fireEvent.click(buttons[0]);
+    });
+    expect(screen.getByRole(shown).textContent).toContain("Already promoted.");
+    if (shown === "status") expect(screen.queryByRole("alert")).toBeNull();
+    else expect(screen.getByRole("status").textContent).toBe("");
   });
 });

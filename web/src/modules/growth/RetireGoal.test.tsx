@@ -1,11 +1,17 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
+import { BRIDGE } from "../../shell/consts";
 import { RetireGoalDialog } from "./RetireGoal";
 
 // Archiving a growth item asks through the house's one confirm -- "Are you
 // sure?", "Archive goal "<title>"?", Cancel and Archive -- and a refusal from
 // `NewGrowth -Close` stays in it, in the verb's own words. Afterwards the
 // result is said in the question's words.
-let answer: { status: string; error?: string | null; output?: string | null } = {
+let answer: {
+  status: string;
+  exit_code?: number;
+  error?: string | null;
+  output?: string | null;
+} = {
   status: "success",
 };
 const run = jest.fn(() => ({ unwrap: () => Promise.resolve(answer) }));
@@ -61,14 +67,39 @@ describe("retiring a growth item", () => {
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });
 
-  it("a refusal stays in the dialog, in the verb's words", async () => {
-    answer = { status: "error", error: "Already retired.", output: null };
+  it("a stated refusal stays in the dialog, in the verb's words, drawn plainly and announced", async () => {
+    answer = {
+      status: "error",
+      exit_code: BRIDGE.refusalExitCode,
+      error: "Already retired.",
+      output: null,
+    };
     const onOpenChange = mount();
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "Archive" }));
     });
     expect(run).toHaveBeenCalledTimes(1);
-    expect(screen.getByRole("alert").textContent).toContain("Already retired.");
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByRole("status").textContent).toContain("Already retired.");
     expect(onOpenChange).not.toHaveBeenCalledWith(false);
+  });
+
+  it("a command that failed without saying why is still an alert", async () => {
+    answer = { status: "error", exit_code: 1, error: "", output: null };
+    mount();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Archive" }));
+    });
+    expect(screen.getByRole("alert").textContent).toContain("Unknown error");
+    expect(screen.getByRole("status").textContent).toBe("");
+  });
+
+  it("an agent that does not answer is still an alert", async () => {
+    run.mockImplementationOnce(() => ({ unwrap: () => Promise.reject(new Error("down")) }));
+    mount();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Archive" }));
+    });
+    expect(screen.getByRole("alert").textContent).toContain("Could not reach the agent");
   });
 });

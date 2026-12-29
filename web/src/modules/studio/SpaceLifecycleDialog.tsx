@@ -16,8 +16,10 @@
 import { useEffect, useState } from "react";
 import { Caption1, tokens } from "@fluentui/react-components";
 import { ConfirmDialog } from "../../shared/ConfirmDialog";
+import { failureNotice } from "../../shared/refusal";
+import type { ConfirmNotice } from "../../shared/refusal";
 import type { SpaceInfo } from "../../shell/api";
-import { buildSpaceLifecycleParams, commandResultMessage } from "../ado/cliBridge";
+import { buildSpaceLifecycleParams, commandNotice } from "../ado/cliBridge";
 import { usePreviewSpaceLifecycleMutation, useRunSpaceLifecycleMutation } from "./api.studio";
 import type { SpaceLifecycleVerb } from "./api.studio";
 
@@ -33,7 +35,7 @@ export function SpaceLifecycleDialog({ target, onClose, onDone }: Props) {
   const [preview, { isLoading: previewing }] = usePreviewSpaceLifecycleMutation();
   const [run, { isLoading: running }] = useRunSpaceLifecycleMutation();
   const [lines, setLines] = useState<string | null>(null);
-  const [message, setMessage] = useState<string | null>(null);
+  const [message, setMessage] = useState<ConfirmNotice | null>(null);
   const [blocked, setBlocked] = useState(false);
 
   const slug = target?.space.slug ?? "";
@@ -57,13 +59,13 @@ export function SpaceLifecycleDialog({ target, onClose, onDone }: Props) {
         if (result.status === "success") setLines((result.output ?? "").trim());
         else {
           setBlocked(true);
-          setMessage(commandResultMessage(result, ""));
+          setMessage(commandNotice(result, ""));
         }
       })
       .catch(() => {
         if (!live) return;
         setBlocked(true);
-        setMessage("Could not reach the agent. Nothing was changed.");
+        setMessage(failureNotice("Could not reach the agent. Nothing was changed."));
       });
     return () => {
       live = false;
@@ -89,9 +91,9 @@ export function SpaceLifecycleDialog({ target, onClose, onDone }: Props) {
         );
         return;
       }
-      setMessage(commandResultMessage(result, ""));
+      setMessage(commandNotice(result, ""));
     } catch {
-      setMessage("Could not reach the agent. Nothing was changed.");
+      setMessage(failureNotice("Could not reach the agent. Nothing was changed."));
     }
   };
 

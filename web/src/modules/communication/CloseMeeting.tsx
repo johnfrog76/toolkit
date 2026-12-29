@@ -19,7 +19,9 @@ import { useState } from "react";
 import { Button } from "@fluentui/react-components";
 import { ArchiveRegular } from "@fluentui/react-icons";
 import { ConfirmDialog } from "../../shared/ConfirmDialog";
-import { buildMeetingAgendaParams, commandResultMessage } from "../ado/cliBridge";
+import { failureNotice } from "../../shared/refusal";
+import type { ConfirmNotice } from "../../shared/refusal";
+import { buildMeetingAgendaParams, commandNotice } from "../ado/cliBridge";
 import { useRunMeetingAgendaMutation } from "./api.communication";
 
 interface Props {
@@ -47,7 +49,7 @@ interface DialogProps {
 
 /** The confirm itself, mounted while it is asking: a list's menu opens it. */
 export function CloseMeetingDialog({ date, series, title, onClose, onClosed }: DialogProps) {
-  const [message, setMessage] = useState<string | null>(null);
+  const [message, setMessage] = useState<ConfirmNotice | null>(null);
   const [run, { isLoading }] = useRunMeetingAgendaMutation();
 
   const confirm = async () => {
@@ -62,9 +64,9 @@ export function CloseMeetingDialog({ date, series, title, onClose, onClosed }: D
         return;
       }
       // A refusal is the dialog's message, in the verb's own words.
-      setMessage(commandResultMessage(result, "Archived."));
+      setMessage(commandNotice(result, "Archived."));
     } catch {
-      setMessage("Could not reach the agent. Nothing was moved.");
+      setMessage(failureNotice("Could not reach the agent. Nothing was moved."));
     }
   };
 

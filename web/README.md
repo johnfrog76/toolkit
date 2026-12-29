@@ -489,6 +489,9 @@ and the dismiss run nothing, the verb runs it once. Every other door's button na
 over the doors, so a door without its word does not compile (`ActionDialog.titles.test.tsx`).
 `ConfirmDialog` is the shared shape for any act worth a second thought, and the only one (see "One
 grammar for dialogs and row actions").
+A refusal the verb stated (the bridge's `bridge.refusalExitCode`) is drawn plainly in the dialog, announced politely; a
+failure -- the agent not answering, a command that failed without saying why -- keeps the error colour
+(`shared/refusal.ts`, `ConfirmDialog.test.tsx`).
 
 `cliBridge.test.ts` asserts the exact array for each, so a flag renamed in either `.ps1` fails a
 Jest run rather than an `az` call. It stays the cheapest check with the bridge real: a Jest run costs nothing and does not need ADO, whereas proving the same thing end to end

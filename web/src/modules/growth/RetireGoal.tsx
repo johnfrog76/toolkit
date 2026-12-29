@@ -11,7 +11,9 @@
  */
 import { useState } from "react";
 import { ConfirmDialog } from "../../shared/ConfirmDialog";
-import { buildGrowthCloseParams, commandResultMessage } from "../ado/cliBridge";
+import { failureNotice } from "../../shared/refusal";
+import type { ConfirmNotice } from "../../shared/refusal";
+import { buildGrowthCloseParams, commandNotice } from "../ado/cliBridge";
 import { useRunNewGrowthMutation } from "./api.growth";
 
 interface Props {
@@ -26,7 +28,7 @@ interface Props {
 }
 
 export function RetireGoalDialog({ filename, title, type, open, onOpenChange, onRetired }: Props) {
-  const [message, setMessage] = useState<string | null>(null);
+  const [message, setMessage] = useState<ConfirmNotice | null>(null);
   const [run, { isLoading }] = useRunNewGrowthMutation();
 
   const confirm = async () => {
@@ -39,9 +41,9 @@ export function RetireGoalDialog({ filename, title, type, open, onOpenChange, on
         return;
       }
       // A refusal is the dialog's message, in the verb's own words.
-      setMessage(commandResultMessage(result, "Archived."));
+      setMessage(commandNotice(result, "Archived."));
     } catch {
-      setMessage("Could not reach the agent. Nothing was moved.");
+      setMessage(failureNotice("Could not reach the agent. Nothing was moved."));
     }
   };
 

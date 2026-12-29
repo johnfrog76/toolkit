@@ -4,6 +4,8 @@ import { Button, makeStyles, tokens } from "@fluentui/react-components";
 import { CommentRegular, LightbulbRegular, ShareRegular } from "@fluentui/react-icons";
 import { CardActions, defineRowMoves } from "../../shared/CardActions";
 import { ConfirmDialog } from "../../shared/ConfirmDialog";
+import { failureNotice } from "../../shared/refusal";
+import type { ConfirmNotice } from "../../shared/refusal";
 import { StatusMessage } from "../../shared/StatusMessage";
 import { DetailHeader } from "../../shared/DetailHeader";
 import { EmptyState } from "../../shared/EmptyState";
@@ -19,7 +21,7 @@ import { frontMatterOf } from "../../shared/prepareMarkdown";
 import { PanelFrame } from "../../shared/PanelFrame";
 import { useGetEnvQuery } from "../../shell/api";
 import { useGetIssueDetailQuery } from "../ado/api.ado";
-import { buildPromoteDesignParams, commandResultMessage } from "../ado/cliBridge";
+import { buildPromoteDesignParams, commandNotice } from "../ado/cliBridge";
 import { documentWithThread } from "../ado/documentWithThread";
 import { useGetDesignNoteQuery, useRunPromoteDesignMutation } from "./api.studio";
 import type { DesignNote } from "./api.studio";
@@ -117,7 +119,7 @@ export function DesignNotePage() {
   const links = useMemo(() => noteLinkBase(folder, file), [folder, file]);
   const [promote, { isLoading: promoting }] = useRunPromoteDesignMutation();
   const [confirming, setConfirming] = useState(false);
-  const [refusal, setRefusal] = useState<string | null>(null);
+  const [refusal, setRefusal] = useState<ConfirmNotice | null>(null);
   const [promoted, setPromoted] = useState<string | null>(null);
   const spaceName = (slug: string) =>
     env?.config?.spaces.find((s) => s.slug === slug)?.name || slug;
@@ -133,9 +135,9 @@ export function DesignNotePage() {
         setPromoted(promotedSaid(data?.title ?? file, here, result.output));
         return;
       }
-      setRefusal(commandResultMessage(result, "Promoted."));
+      setRefusal(commandNotice(result, "Promoted."));
     } catch {
-      setRefusal("Could not reach the agent. Nothing was created.");
+      setRefusal(failureNotice("Could not reach the agent. Nothing was created."));
     }
   };
 

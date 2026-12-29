@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
-import { STAMPS } from "../../shell/consts";
+import { BRIDGE, STAMPS } from "../../shell/consts";
 import { AttachActions, AttachZone, EMPTY_COVER_ZONE_HEIGHT } from "./AttachCover";
 
 // Attach a card's picture from the browser (C2): the bytes go to the
@@ -12,7 +12,12 @@ let uploadReply: { path: string } | { error: { status: number; data: { detail: s
   path: "p20-upload-1/shot.png",
 };
 const ran: string[][] = [];
-let coverReply: { status: string; output: string | null; error: string | null } = {
+let coverReply: {
+  status: string;
+  output: string | null;
+  error: string | null;
+  exit_code?: number;
+} = {
   status: "success",
   output: "Attached cover.png to K7M2-a-card.prompt.md",
   error: null,
@@ -309,5 +314,35 @@ describe("the header's actions for a card with a cover", () => {
     });
     expect(ran).toEqual([[FILE, "-Remove"]]);
     expect(done).toHaveBeenCalledWith(`Deleted the cover of "a card".`);
+  });
+
+  it.each([
+    ["a stated refusal is told plainly, as a status", BRIDGE.refusalExitCode, "status", "alert"],
+    ["a failure is an alert", 1, "alert", "status"],
+  ])("a Delete that did not happen: %s", async (_why, code, shown, absent) => {
+    coverReply = {
+      status: "error",
+      exit_code: code,
+      output: "Error: No cover to remove.\nHint:  Nothing to do.\n",
+      error: "No cover to remove.",
+    };
+    render(
+      <AttachActions
+        filename={FILE}
+        title="a card"
+        content={COVERED}
+        onDone={jest.fn()}
+        onAsk={jest.fn()}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Actions for the cover" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Delete the cover" }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+    });
+    expect(screen.getByRole(shown).textContent).toContain("No cover to remove.");
+    // The polite region is always there, empty, for a failure.
+    if (absent === "alert") expect(screen.queryByRole("alert")).toBeNull();
+    else expect(screen.getByRole("status").textContent).toBe("");
   });
 });

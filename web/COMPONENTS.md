@@ -487,17 +487,22 @@ dialog; the act itself stays with the caller, this only asks.
 
 Props:
 
-| Prop              | Type         | Notes                                                                            |
-| ----------------- | ------------ | -------------------------------------------------------------------------------- |
-| `open`            | `boolean`    | Whether the dialog is showing.                                                   |
-| `what`            | `ReactNode`  | The act as a question naming the thing, with at most one sentence after it.      |
-| `onConfirm`       | `() => void` | Runs on the act's button only.                                                   |
-| `onCancel`        | `() => void` | Cancel, the dismiss, Escape and the scrim.                                       |
-| `confirmLabel`    | `string`     | Required, no default: the act's verb. A confirm without one does not compile.    |
-| `confirmName`     | `string`     | The act button's accessible name where the verb is also the dismiss's ("Close"). |
-| `busy`            | `boolean`    | The act is running: its button spins, both buttons are held.                     |
-| `confirmDisabled` | `boolean`    | The act's button cannot be pressed; nothing spins.                               |
-| `message`         | `ReactNode`  | A stated refusal, shown under the question while the dialog stays open.          |
+| Prop              | Type                         | Notes                                                                            |
+| ----------------- | ---------------------------- | -------------------------------------------------------------------------------- |
+| `open`            | `boolean`                    | Whether the dialog is showing.                                                   |
+| `what`            | `ReactNode`                  | The act as a question naming the thing, with at most one sentence after it.      |
+| `onConfirm`       | `() => void`                 | Runs on the act's button only.                                                   |
+| `onCancel`        | `() => void`                 | Cancel, the dismiss, Escape and the scrim.                                       |
+| `confirmLabel`    | `string`                     | Required, no default: the act's verb. A confirm without one does not compile.    |
+| `confirmName`     | `string`                     | The act button's accessible name where the verb is also the dismiss's ("Close"). |
+| `busy`            | `boolean`                    | The act is running: its button spins, both buttons are held.                     |
+| `confirmDisabled` | `boolean`                    | The act's button cannot be pressed; nothing spins.                               |
+| `message`         | `ReactNode \| ConfirmNotice` | What came of the act, under the question; see below.                             |
+
+`message` is a string, a failure drawn in the error colour and announced as an alert, or a `ConfirmNotice`
+(`shared/refusal.ts`: `{ text, refused }`, built from the bridge answer by `noticeFor`). A stated refusal -- exit
+code `bridge.refusalExitCode` -- is drawn plainly, in the dialog's secondary text colour, in a polite `role="status"` region;
+an agent that did not answer, or a command that failed without saying why, keeps the error colour.
 
 **Used by:** archive, close, delete and retire flows: a card's Archive in Active Cards and the
 board's drop on Done, a card's cover, a design note's Promote, a Space's Retire and Remove, a goal's Complete

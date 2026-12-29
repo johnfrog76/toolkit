@@ -4,12 +4,14 @@ import { ImageAddRegular, ImageEditRegular } from "@fluentui/react-icons";
 import { CardActions, ROW, defineRowMoves } from "../../shared/CardActions";
 import type { CardAction } from "../../shared/CardActions";
 import { ConfirmDialog } from "../../shared/ConfirmDialog";
+import { failureNotice } from "../../shared/refusal";
+import type { ConfirmNotice } from "../../shared/refusal";
 import { ImageDropZone } from "../../shared/ImageDropZone";
 import { StatusMessage } from "../../shared/StatusMessage";
 import { STAMPS } from "../../shell/consts";
 import { useAttachCoverMutation, useUploadAssetMutation } from "./api.ado";
 import { imageLine } from "./CardCover";
-import { buildCoverParams, commandResultMessage } from "./cliBridge";
+import { buildCoverParams, commandNotice, commandResultMessage } from "./cliBridge";
 
 // Attach a card's picture from the browser (docs/hub/cards.md, "A card's pictures").
 // One writer still: the bytes go to the upload route,
@@ -43,7 +45,7 @@ export function useAttach(filename: string, onDone: () => void) {
   const [upload, uploadState] = useUploadAssetMutation();
   const [attach, attachState] = useAttachCoverMutation();
   const [message, setMessage] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<ConfirmNotice | null>(null);
   const busy = uploadState.isLoading || attachState.isLoading;
 
   const run = async (params: string[], doneWord: string) => {
@@ -56,9 +58,9 @@ export function useAttach(filename: string, onDone: () => void) {
         onDone();
         return true;
       }
-      setError(commandResultMessage(result, doneWord));
+      setError(commandNotice(result, doneWord));
     } catch {
-      setError("Could not reach the agent. Nothing was written.");
+      setError(failureNotice("Could not reach the agent. Nothing was written."));
     }
     return false;
   };
@@ -72,7 +74,7 @@ export function useAttach(filename: string, onDone: () => void) {
       path = (await upload({ file }).unwrap()).path;
     } catch (e) {
       const detail = (e as { data?: { detail?: string } } | undefined)?.data?.detail;
-      setError(detail ?? "Could not upload the picture. Nothing was written.");
+      setError(failureNotice(detail ?? "Could not upload the picture. Nothing was written."));
       return false;
     }
     return run(
@@ -219,7 +221,7 @@ export function AttachZone({
         ) : null}
         {error ? (
           <Caption1 role="alert" style={{ color: tokens.colorPaletteRedForeground1 }}>
-            {error}
+            {error.text}
           </Caption1>
         ) : null}
       </div>

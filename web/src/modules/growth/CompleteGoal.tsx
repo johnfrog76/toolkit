@@ -9,7 +9,9 @@
  */
 import { useState } from "react";
 import { ConfirmDialog } from "../../shared/ConfirmDialog";
-import { buildGrowthCompleteParams, commandResultMessage } from "../ado/cliBridge";
+import { failureNotice } from "../../shared/refusal";
+import type { ConfirmNotice } from "../../shared/refusal";
+import { buildGrowthCompleteParams, commandNotice } from "../ado/cliBridge";
 import { useRunNewGrowthMutation } from "./api.growth";
 
 interface Props {
@@ -22,7 +24,7 @@ interface Props {
 }
 
 export function CompleteGoalDialog({ filename, title, open, onOpenChange, onCompleted }: Props) {
-  const [message, setMessage] = useState<string | null>(null);
+  const [message, setMessage] = useState<ConfirmNotice | null>(null);
   const [run, { isLoading }] = useRunNewGrowthMutation();
 
   const confirm = async () => {
@@ -35,9 +37,9 @@ export function CompleteGoalDialog({ filename, title, open, onOpenChange, onComp
         return;
       }
       // A refusal is the dialog's message, in the verb's own words.
-      setMessage(commandResultMessage(result, "Completed."));
+      setMessage(commandNotice(result, "Completed."));
     } catch {
-      setMessage("Could not reach the agent. Nothing was written.");
+      setMessage(failureNotice("Could not reach the agent. Nothing was written."));
     }
   };
 

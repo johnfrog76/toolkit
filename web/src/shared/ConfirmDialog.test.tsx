@@ -62,6 +62,81 @@ describe("ConfirmDialog", () => {
     expect(screen.getByRole("button", { name: "Close" }).textContent).toBe("");
   });
 
+  it("draws a stated refusal plainly, in the dialog's secondary text colour, announced politely", () => {
+    render(
+      <ConfirmDialog
+        open
+        what={'Archive card "Wallet ticket"?'}
+        confirmLabel="Archive"
+        message={{ text: "The pull request has not merged yet.", refused: true }}
+        onConfirm={() => {}}
+        onCancel={() => {}}
+      />,
+    );
+    expect(screen.queryByRole("alert")).toBeNull();
+    const line = screen.getByRole("status");
+    expect(line.textContent).toBe("The pull request has not merged yet.");
+    expect(line.style.color).not.toContain("Red");
+    expect(line.style.color).toContain("colorNeutralForeground2");
+  });
+
+  it("keeps the error colour and the alert for a failure notice", () => {
+    render(
+      <ConfirmDialog
+        open
+        what="Retire it."
+        confirmLabel="Retire"
+        message={{ text: "Could not reach the agent.", refused: false }}
+        onConfirm={() => {}}
+        onCancel={() => {}}
+      />,
+    );
+    const line = screen.getByRole("alert");
+    expect(line.textContent).toBe("Could not reach the agent.");
+    expect(line.style.color).toContain("Red");
+    expect(screen.getByRole("status").textContent).toBe("");
+  });
+
+  it("sets the note off from the question and the buttons, and an empty status region takes no room", () => {
+    const { rerender } = render(
+      <ConfirmDialog
+        open
+        what="Retire it."
+        confirmLabel="Retire"
+        onConfirm={() => {}}
+        onCancel={() => {}}
+      />,
+    );
+    const empty = screen.getByRole("status");
+    expect(empty.style.marginTop).toBe("0px");
+    expect(empty.style.marginBottom).toBe("0px");
+    rerender(
+      <ConfirmDialog
+        open
+        what="Retire it."
+        confirmLabel="Retire"
+        message={{ text: "No.", refused: true }}
+        onConfirm={() => {}}
+        onCancel={() => {}}
+      />,
+    );
+    const stated = screen.getByRole("status");
+    expect(stated.style.marginTop).toContain("spacingVerticalM");
+    expect(stated.style.marginBottom).toContain("spacingVerticalS");
+    rerender(
+      <ConfirmDialog
+        open
+        what="Retire it."
+        confirmLabel="Retire"
+        message="Failed."
+        onConfirm={() => {}}
+        onCancel={() => {}}
+      />,
+    );
+    expect(screen.getByRole("alert").style.marginTop).toContain("spacingVerticalM");
+    expect(screen.getByRole("alert").style.marginBottom).toContain("spacingVerticalS");
+  });
+
   it("says nothing extra when there is no refusal", () => {
     render(
       <ConfirmDialog
