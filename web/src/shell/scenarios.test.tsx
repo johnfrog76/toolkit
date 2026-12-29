@@ -1017,9 +1017,7 @@ describe("the scenario grid: what each configuration shows", () => {
     const empty = table.expected.filter((m) => m.open + m.closed === 0);
     expect(empty.map((m) => awardStage("widgets", m))).toEqual(["empty", "empty"]);
     // Closed on GitHub with issues still open: not reached, and never an award.
-    const notReached = table.expected.filter(
-      (m) => m.state === "closed" && m.open > 0 && m.open + m.closed > 0,
-    );
+    const notReached = table.expected.filter((m) => m.state === "closed" && m.open > 0);
     expect(notReached.length).toBeGreaterThan(0);
     expect(notReached.map((m) => awardStage("widgets", m))).toEqual(
       notReached.map(() => "not reached"),

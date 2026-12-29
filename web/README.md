@@ -1405,7 +1405,7 @@ wordmark's default blob, and by no theme.
   (`progress.tone: "release"`, `progressTrack` and `progressFill`), `GitHub milestone`, the due day, the
   state words, and Open on GitHub, its one action. Titled `GitHub milestones`, never a release. The rules
   are pure, in `milestones.ts`: `orderMilestones` (in flight most complete first, then reached -- still
-  open on GitHub first, then newest closed -- then not reached, closed on GitHub with issues open, then
+  open on GitHub first, then newest closed -- then not reached, closed on GitHub with issues open, newest closed first, then
   empty), `milestoneStateWords` ("reached, not closed",
   `closed <day>`), `dayWords` and `countWords`. No milestones is the shared empty state, saying they are
   made on GitHub. Its read and the Releases tab's provide ONE tag, the core's `MILESTONES_TAG`
