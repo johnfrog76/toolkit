@@ -1038,7 +1038,8 @@ The rows only a Windows console can prove stay open, and are a
   `npm warn install-scripts` lines. `npm install-scripts ls` prints `No packages with unreviewed install scripts.`,
   `git status` is clean, and `npm test` and `npm run lint` are green with the web line `docs/TESTING.md` states.
   Closes nothing on its own: #190 closes at merge. The Windows CI job runs the same `npm ci` (no install-scripts
-  warning) and the browser smoke, but not `npm test` or the lint -- those two are this row's.
+  warning), the browser smoke, `npm test` and `npm run lint` (Refs #891); a local `allowScripts` edit and
+  `npm install-scripts ls` on a machine that approved scripts by hand are what remain for this row.
 
 - [x] **The web UI's Node floor holds on Windows.** On the Windows PC, `node --version` in a fresh shell. Below
   24.22.0, `cd web; npm ci` prints `npm warn EBADENGINE` naming `required: { node: '>=24.22.0' }`; then
@@ -1354,7 +1355,9 @@ The rows only a Windows console can prove stay open, and are a
   same interpreter: one line, `anthropic <installed> is below >=99.0.0 in requirements.txt`, then `Fix: ...`, exit 0.
   `tkTest -Half agent` with every package at its floor prints no `Warning:` line. The macOS host proved the check, the
   Env line and the runner's warning with a stubbed `python`; the `.cmd` stub's route to the check and a real
-  Windows interpreter (the `py -3` prefix, the `Scripts\python.exe` venv) are this row's.
+  Windows interpreter (the `py -3` prefix, the `Scripts\python.exe` venv) are this row's. The Windows CI job runs
+  `Tests/test_requirements_floors.py` under a Windows interpreter (Refs #891), which runs the check as a child of
+  that interpreter; the `tkEnv` line in both hosts and the `py -3` and venv routes are still walked here.
 - [ ] **Fixture mode serves a copy, and `-Stop` removes it, on Windows (Refs #539).** On the Windows PC, in
   `powershell` (5.1) and again in `pwsh`, with a `config.local.json` whose `activeSpace` is not `test`: run
   `tkWeb -Dev -Fixture -NoBrowser`. The start line names a copy under `%TEMP%`, `p20-fixture-hub-<32 hex>`, and
@@ -1371,7 +1374,9 @@ The rows only a Windows console can prove stay open, and are a
   `{"since": "x"}`, is a 404 too and changes no file. The same three opened from the web UI by their listed names
   still read, and a session still saves. `python -m pytest Tests/test_file_in_folder.py Tests/test_manager.py
   Tests/test_growth.py Tests/test_pr_comments.py` passes, its link rows run or skipped by name. The macOS host proved
-  the rule and the routes; a Windows path is this row's.
+  the rule and the routes; a Windows path is this row's. The Windows CI job runs those four files (Refs #891), so
+  the pytest half is proved on each run of it; the `curl` requests to a live agent and the web UI reads are still
+  walked here.
 - [x] **Staff writes the same `org.json` under Windows PowerShell 5.1 as under 7 (Refs #603).** On the Windows PC, in
   `powershell` (5.1), run `tkTestToolkit -OrgChart`: green, its serializer rows among the passes and the schema half a
   named `SKIP` (5.1 has no `Test-Json`). Then, in a Space answered `agents` with `features.solitaireAgile` on and

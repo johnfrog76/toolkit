@@ -641,6 +641,19 @@ jobs:
           python -m pip install -r agent/requirements-dev.txt
           python -m pytest Tests/test_tracker_cli_guard.py
 
+      # The agent's tests whose proof is a Windows path or a Windows interpreter:
+      # a file name with a drive-letter colon refused from a folder's listing, the
+      # Space checkout table's rows marked for Windows, and the requirements-floors
+      # check run by this interpreter. On a pull request, only when the agent's
+      # half is in scope. pytest's closing line.
+      - name: The agent's Windows-path tests
+        if: ${{ !cancelled() && steps.pip.outcome == 'success' && (github.event_name != 'pull_request' || needs.changes.outputs.agent == 'true') }}
+        run: |
+          $log = Join-Path $env:RUNNER_TEMP 'agent-windows.log'
+          python -m pytest Tests/test_file_in_folder.py Tests/test_manager.py Tests/test_growth.py Tests/test_pr_comments.py Tests/test_space_checkout.py Tests/test_requirements_floors.py -rs 2>&1 | Tee-Object -FilePath $log
+          $code = $LASTEXITCODE
+          pwsh -NoProfile -File Scripts/Test-CiHalf.ps1 -Half agent -Path $log -ExitCode $code
+
       - name: Versions
         if: ${{ !cancelled() }}
         run: |
@@ -671,6 +684,23 @@ jobs:
           npm run smoke:a11y 2>&1 | Tee-Object -FilePath $log
           $code = $LASTEXITCODE
           pwsh -NoProfile -File ../Scripts/Test-CiHalf.ps1 -Half smoke -Path $log -ExitCode $code
+
+      # The web UI's jest suite and its lint on Windows, where Windows paths and
+      # line endings reach every test that reads a file. On a pull request, only
+      # when the web half is in scope. jest's Tests: line; the lint's exit code.
+      - name: The web UI on Windows -- npm test
+        if: ${{ !cancelled() && steps.npm.outcome == 'success' && (github.event_name != 'pull_request' || needs.changes.outputs.web == 'true') }}
+        working-directory: web
+        run: |
+          $log = Join-Path $env:RUNNER_TEMP 'web.log'
+          npm test 2>&1 | Tee-Object -FilePath $log
+          $code = $LASTEXITCODE
+          pwsh -NoProfile -File ../Scripts/Test-CiHalf.ps1 -Half web -Path $log -ExitCode $code
+
+      - name: The web lint on Windows -- npm run lint
+        if: ${{ !cancelled() && steps.npm.outcome == 'success' && (github.event_name != 'pull_request' || needs.changes.outputs.web == 'true') }}
+        working-directory: web
+        run: npm run lint
 
       # The smokes are done with web/node_modules, and no CLI suite reads it: a suite
       # that needs one builds its own scratch package. Left under the package it is
