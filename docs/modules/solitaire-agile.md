@@ -1695,7 +1695,7 @@ tab's GitHub milestones card, from the same kept read (`accounting.kept_mileston
 (days, `""` when unset) and `reached`. There is no second milestone rule: `reached` is the core's
 `milestone_reached` -- **every issue closed, and at least one issue**, whatever GitHub's own state says. So
 a milestone closed on GitHub with an issue reopened in it is not reached, and one nobody closed on GitHub
-is. **The counts are issues, and pull requests are not counted.** GitHub's own `open_issues` and
+is. The panel reads a closed milestone with open issues as `not reached`, and it is never awarded. **The counts are issues, and pull requests are not counted.** GitHub's own `open_issues` and
 `closed_issues` include a milestone's pull requests, so the read counts for itself: one paginated read of
 the repository's issues that have a milestone (`gh api --method GET --paginate repos/{owner}/{repo}/issues
 -f milestone=* -f state=all -F per_page=100`), a pull request left out, grouped by milestone -- the way a
@@ -1729,12 +1729,14 @@ the repository has no milestones and a release frame is on the page, the panel i
 ([below](#the-releases-tab-one-release-per-page)); the Stats card's empty state reads `No GitHub milestones
 yet`: GitHub milestones are made on GitHub, and each one shows there with how far along it is. A compact list panel, paged like every list: one tile row (reached, in flight,
 issues left), then one card item per GitHub milestone, in the shared order (`ado/milestones.ts`: in flight,
-most complete first; then reached, the one GitHub still shows open first; then empty) -- the title and a
+most complete first; then reached, the one GitHub still shows open first; then not reached, newest closed
+first; then empty) -- the title and a
 state badge, a bar of closed over total in the release roles (the tracker's own two numbers, `5 of 8` beside
 it and `5 of 8 closed` its name), the due day where there is one, `reached, not closed` or the day GitHub
-closed it, and **Open on GitHub**, its one action (named `Open on GitHub: <title>`, so a list of them is told apart). The badge is one of four words: `in flight`, `reached`,
+closed it, and **Open on GitHub**, its one action (named `Open on GitHub: <title>`, so a list of them is told apart). The badge is one of five words: `in flight`, `reached`,
 `awarded` (a reached milestone whose award this browser has shown, with a trophy in the `trophyReached`
-role) and `no issues yet`. `awarded` is the one thing only this tab can say: it answers the panel's
+role), `not reached` (closed on GitHub with issues still open, in a neutral tint; it counts in neither the
+reached nor the in-flight tile) and `no issues yet`. `awarded` is the one thing only this tab can say: it answers the panel's
 `stageOf`, and the Stats card, which never does, reads `reached`. Refresh reads past the kept read; a
 Refresh that could not read (`tracker.ok` false in its answer, or no answer) shows the read's error with
 its reason, never the kept rows as though they were new. The link's accessible name carries the

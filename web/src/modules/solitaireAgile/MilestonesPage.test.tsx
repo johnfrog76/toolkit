@@ -171,7 +171,7 @@ describe("the award's rule (award.ts), over the shared table", () => {
     ["M4c -- 1.6.0", "in flight"],
     [REACHED_OPEN, "reached"],
     [REACHED_CLOSED, "reached"],
-    ["M3 -- the spike", "in flight"],
+    ["M3 -- the spike", "not reached"],
     ["Parking lot", "empty"],
     ["Abandoned", "empty"],
   ])("%s reads %s", (title, stage) => {
@@ -237,13 +237,13 @@ describe("the Releases tab", () => {
     render(<MilestonesPage />);
     const all = allRows();
     // In flight, most complete first; then reached, the one GitHub still shows open
-    // first; then empty -- ado/milestones.ts's orderMilestones.
+    // first; then not reached; then empty -- ado/milestones.ts's orderMilestones.
     expect(all.map(titleOf)).toEqual([
-      "M3 -- the spike",
       "M4c -- 1.6.0",
       "Someday",
       REACHED_OPEN,
       REACHED_CLOSED,
+      "M3 -- the spike",
       "Abandoned",
       "Parking lot",
     ]);
@@ -265,9 +265,10 @@ describe("the Releases tab", () => {
     const row = (t: string) => all.find((r) => titleOf(r) === t)!;
     expect(row("M4c -- 1.6.0").textContent).toContain("due 15 November 2026");
     expect(row("Someday").textContent).not.toContain("due");
-    // The states: in flight, awarded (its dialog seen), no issues yet.
+    // The states: in flight, awarded (its dialog seen), not reached, no issues yet.
     expect(stateOf("M4c -- 1.6.0")).toBe(STAGE_WORDS["in flight"]);
     expect(stateOf(REACHED_OPEN)).toBe(STAGE_WORDS.awarded);
+    expect(stateOf("M3 -- the spike")).toBe(STAGE_WORDS["not reached"]);
     expect(stateOf("Parking lot")).toBe(STAGE_WORDS.empty);
     // Nothing waiting: no dialog, no confetti.
     expect(screen.queryByRole("dialog", { hidden: true })).toBeNull();
@@ -394,6 +395,18 @@ describe("the Releases tab", () => {
     render(<MilestonesPage />);
     const d = await dialog();
     await within(d).findByText(awardTitle(BOTH()));
+  });
+
+  it("a milestone closed with issues open is never awarded", async () => {
+    response = { isLoading: false, data: ok([byTitle("M3 -- the spike")]) };
+    render(<MilestonesPage />);
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    expect(screen.queryByRole("dialog", { hidden: true })).toBeNull();
+    expect(bursts).toHaveLength(0);
+    expect(localStorage.getItem(AWARD_SEEN_KEY)).toBeNull();
+    expect(stateOf("M3 -- the spike")).toBe(STAGE_WORDS["not reached"]);
   });
 
   it("an empty milestone is never awarded", async () => {

@@ -33,8 +33,9 @@ export function sortMilestoneTitles(titles: readonly string[]): string[] {
   );
 }
 
-/** Where a milestone stands: on its way, arrived, or holding nothing yet. */
-export type MilestoneStage = "in flight" | "reached" | "empty";
+/** Where a milestone stands: on its way, arrived, closed on GitHub before it
+ *  arrived (issues still open), or holding nothing yet. */
+export type MilestoneStage = "in flight" | "reached" | "not reached" | "empty";
 
 /** A row's badge: its stage, or `awarded` -- a reached milestone whose award this
  *  browser has shown. Only Team Agile answers `awarded` (its award.ts); the core's
@@ -46,6 +47,7 @@ export const MILESTONE_STAGE_WORDS: Record<MilestoneBadgeStage, string> = {
   "in flight": "in flight",
   reached: "reached",
   awarded: "awarded",
+  "not reached": "not reached",
   empty: "no issues yet",
 };
 
@@ -77,7 +79,8 @@ export const countWords = (m: Milestone): string => `${m.closed} of ${m.open + m
 
 export function milestoneStage(m: Milestone): MilestoneStage {
   if (m.reached) return "reached";
-  return m.open + m.closed === 0 ? "empty" : "in flight";
+  if (m.open + m.closed === 0) return "empty";
+  return m.state === "closed" ? "not reached" : "in flight";
 }
 
 /** Closed of total, 0 when there is nothing to close. */
@@ -98,10 +101,16 @@ export function milestoneStateWords(m: Milestone): string {
   return "";
 }
 
-const STAGE_RANK: Record<MilestoneStage, number> = { "in flight": 0, reached: 1, empty: 2 };
+const STAGE_RANK: Record<MilestoneStage, number> = {
+  "in flight": 0,
+  reached: 1,
+  "not reached": 2,
+  empty: 3,
+};
 
 /** In flight first (most complete at the top), then reached (the ones still
- *  open on GitHub first, then newest closed), then empty. Title breaks a tie. */
+ *  open on GitHub first, then newest closed), then not reached (newest closed
+ *  first), then empty. Title breaks a tie. */
 export function orderMilestones(list: Milestone[]): Milestone[] {
   return [...list].sort((a, b) => {
     const sa = milestoneStage(a);
@@ -115,6 +124,8 @@ export function orderMilestones(list: Milestone[]): Milestone[] {
       const openA = a.state === "closed" ? 1 : 0;
       const openB = b.state === "closed" ? 1 : 0;
       if (openA !== openB) return openA - openB;
+    }
+    if (sa === "reached" || sa === "not reached") {
       if (a.closed_at !== b.closed_at) return b.closed_at.localeCompare(a.closed_at);
     }
     return a.title.localeCompare(b.title);
