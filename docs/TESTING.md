@@ -526,6 +526,7 @@ versions and the ANSI code page 5.1 reads a script without a BOM in, then two st
 **How long the Windows jobs take.** Both jobs have a limit of 150 minutes. Before `web/node_modules` was moved out
 of the package for the CLI half, a normal run of the first job took between 85 and 120 minutes: the two smokes
 about a quarter of an hour, and the CLI half's suites between 70 and 100 minutes, against 30 to 50 on Ubuntu. The
+web UI's tests and lint, added to the first job since, run where the web half is in scope and add their own minutes. The
 `ps51` job took between 70 and 120 minutes. The same commit can land at either end of those ranges: a slow
 runner makes every suite slower by about the same factor, so compare one suite's share of the half, not its
 minutes, across runs. The suites that took longest were `Config` (10 to 14 minutes), then `OrgChart`,

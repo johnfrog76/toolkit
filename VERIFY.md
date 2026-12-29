@@ -1375,7 +1375,7 @@ The rows only a Windows console can prove stay open, and are a
   still read, and a session still saves. `python -m pytest Tests/test_file_in_folder.py Tests/test_manager.py
   Tests/test_growth.py Tests/test_pr_comments.py` passes, its link rows run or skipped by name. The macOS host proved
   the rule and the routes; a Windows path is this row's. The Windows CI job runs those four files (Refs #891), so
-  the pytest half is proved on each run of it; the `curl` requests to a live agent and the web UI reads are still
+  the pytest half is proved on each run of it that covers the agent's half; the `curl` requests to a live agent and the web UI reads are still
   walked here.
 - [x] **Staff writes the same `org.json` under Windows PowerShell 5.1 as under 7 (Refs #603).** On the Windows PC, in
   `powershell` (5.1), run `tkTestToolkit -OrgChart`: green, its serializer rows among the passes and the schema half a
