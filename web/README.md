@@ -1400,12 +1400,13 @@ wordmark's default blob, and by no theme.
   (#321), so a milestone reads the same in both places; the module imports the core's panel and the core
   imports nothing of the module. A compact `ListPanel`: a lead tile row -- reached, in flight, issues left
   -- then one card item per milestone from the one mapping, `milestoneItem`: the title, a stage badge
-  (`in flight`, `reached`, `no issues yet`, and `awarded` with a trophy in `trophyReached` where Team
+  (`in flight`, `reached`, `not reached`, `no issues yet`, and `awarded` with a trophy in `trophyReached` where Team
   Agile answers the panel's `stageOf`), a bar of closed over total in the release roles
   (`progress.tone: "release"`, `progressTrack` and `progressFill`), `GitHub milestone`, the due day, the
   state words, and Open on GitHub, its one action. Titled `GitHub milestones`, never a release. The rules
   are pure, in `milestones.ts`: `orderMilestones` (in flight most complete first, then reached -- still
-  open on GitHub first, then newest closed -- then empty), `milestoneStateWords` ("reached, not closed",
+  open on GitHub first, then newest closed -- then not reached, closed on GitHub with issues open, then
+  empty), `milestoneStateWords` ("reached, not closed",
   `closed <day>`), `dayWords` and `countWords`. No milestones is the shared empty state, saying they are
   made on GitHub. Its read and the Releases tab's provide ONE tag, the core's `MILESTONES_TAG`
   (`milestones.ts`, a plain string the module reads without importing anything else of the core's
