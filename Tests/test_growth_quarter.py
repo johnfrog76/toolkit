@@ -3,14 +3,16 @@
 ``spaces[].features.trainingHoursPerQuarter`` is a Space-scoped key like
 ``sprintAwareness``. Unset, ``GET /api/growth`` answers
 ``trainingQuarter: null`` and the page draws nothing -- off means absent. Set, it
-answers ``{quarter, hours, required, daysLeft, planned}``:
+answers ``{quarter, hours, required, daysLeft, planned, past}``:
 
   * a training counts on its END date (``due_date``), inside today's calendar quarter;
   * a training with no parseable date is not counted;
   * ``complete`` hours are banked, ``new`` and ``active`` hours are planned;
   * the quarter's first and last days are inside it, the days either side are not;
   * a ``complete`` training in growth/archive/ is banked too, once, and the page's list
-    stays growth/current/.
+    stays growth/current/;
+  * ``past`` is the four quarters before today's, newest first, each with its banked hours and
+    whether they meet the requirement as it stands now.
 
 Run directly:  python3 Tests/test_growth_quarter.py
 Under pytest:  python3 -m pytest Tests/
@@ -180,6 +182,50 @@ class ArchivedTrainingRule(unittest.TestCase):
         self.assertEqual(a.hours, 4)
 
 
+class PastQuarterRule(unittest.TestCase):
+    def test_the_four_quarters_before_today_newest_first(self):
+        rows = [
+            (date(2026, 1, 1), ["Q4 2025", "Q3 2025", "Q2 2025", "Q1 2025"]),
+            (date(2026, 3, 31), ["Q4 2025", "Q3 2025", "Q2 2025", "Q1 2025"]),
+            (date(2026, 4, 1), ["Q1 2026", "Q4 2025", "Q3 2025", "Q2 2025"]),
+            (TODAY, ["Q2 2026", "Q1 2026", "Q4 2025", "Q3 2025"]),
+            (date(2026, 12, 31), ["Q3 2026", "Q2 2026", "Q1 2026", "Q4 2025"]),
+        ]
+        for today, expected in rows:
+            with self.subTest(today=today):
+                self.assertEqual([p.quarter for p in training_quarter([], 8, today).past], expected)
+
+    def test_no_trainings_is_zero_hours_and_not_met(self):
+        past = training_quarter([], 8, TODAY).past
+        self.assertEqual([(p.hours, p.met) for p in past], [(0, False)] * 4)
+
+    def test_met_at_exactly_the_requirement_and_above_it(self):
+        items = [_training("2026-05-01", "8"), _training("2026-02-01", "9"), _training("2025-11-01", "7.5")]
+        past = training_quarter(items, 8, TODAY).past
+        self.assertEqual([(p.hours, p.met) for p in past], [(8, True), (9, True), (7.5, False), (0, False)])
+
+    def test_a_quarters_first_and_last_days_are_inside_it(self):
+        items = [
+            _training("2026-04-01", "1"),
+            _training("2026-06-30", "2"),
+            _training("2026-03-31", "4"),
+            _training("2025-07-01", "16"),
+            _training("2025-06-30", "32"),  # a fifth quarter back
+        ]
+        past = training_quarter(items, 8, TODAY).past
+        self.assertEqual([p.hours for p in past], [3, 4, 0, 16])
+
+    def test_banked_from_the_archive_once(self):
+        both = _item("2026-05-01", "3", "complete", name="same.prompt.md")
+        archived = [both.model_copy(), _item("2026-05-02", "2", "complete", name="old.prompt.md")]
+        self.assertEqual(training_quarter([both], 8, TODAY, archived).past[0].hours, 5)
+
+    def test_an_incomplete_past_training_is_not_counted(self):
+        items = [_training("2026-05-01", "8", "new"), _training("2026-05-02", "8", "active")]
+        q = training_quarter(items, 8, TODAY, [_item("2026-05-03", "8", "active")])
+        self.assertEqual((q.past[0].hours, q.past[0].met, q.planned), (0, False, 0))
+
+
 class TrainingQuarterRoute(unittest.TestCase):
     """GET /api/growth over a scratch hub, the requirement set on the active Space."""
 
@@ -271,6 +317,10 @@ class TrainingQuarterRoute(unittest.TestCase):
         q = self._client(hub, {"trainingHoursPerQuarter": 8}).get("/api/growth").json()["trainingQuarter"]
         self.assertEqual((q["hours"], q["required"]), (4, 8))
         self.assertEqual(q["quarter"], f"Q{(today.month - 1) // 3 + 1} {today.year}")
+        self.assertEqual(len(q["past"]), 4)
+        self.assertEqual(set(q["past"][0]), {"quarter", "hours", "met"})
+        # 366 days back is four quarters back or more, never one of the newest three.
+        self.assertEqual([p["hours"] for p in q["past"][:3]], [0, 0, 0])
         self.assertGreaterEqual(q["daysLeft"], 0)
         self.assertLessEqual(q["daysLeft"], 92)
 

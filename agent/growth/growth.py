@@ -63,6 +63,14 @@ class GrowthItem(BaseModel):
     hours: str | None = None  # trainings only
 
 
+class PastQuarter(BaseModel):
+    """One earlier quarter: what was banked in it, against today's requirement."""
+
+    quarter: str  # "Q3 2026"
+    hours: float | int  # hours of COMPLETE trainings dated inside the quarter
+    met: bool  # hours >= the Space's CURRENT trainingHoursPerQuarter
+
+
 class TrainingQuarter(BaseModel):
     """Where the engineer stands against a Space's quarterly training requirement."""
 
@@ -71,6 +79,7 @@ class TrainingQuarter(BaseModel):
     required: int  # the Space's trainingHoursPerQuarter
     daysLeft: int  # whole days from today to the quarter's last day
     planned: float | int = 0  # hours of trainings dated inside it that are not complete yet
+    past: list[PastQuarter] = []  # the four quarters before this one, newest first
 
 
 class GrowthResponse(BaseModel):
@@ -269,29 +278,19 @@ def _tidy(hours: float) -> float | int:
     return int(hours) if float(hours).is_integer() else round(hours, 2)
 
 
-def training_quarter(
-    items: list[GrowthItem],
-    required: int | None,
-    today: date,
-    archived: list[GrowthItem] | None = None,
-) -> TrainingQuarter | None:
-    """The quarter line: trainings whose deadline falls in today's calendar quarter.
+PAST_QUARTERS = 4
 
-    A training counts on its END date (``due_date``, the same reading ``_parse_due_date``
-    gives a range), so a training with no parseable date is not counted at all. A
-    ``complete`` training is banked; a ``new`` or ``active`` one is planned. A
-    ``complete`` training in ``archived`` (growth/archive/) is banked too, unless
-    ``items`` already holds that filename; an archived one that is not complete is
-    neither banked nor planned. None when there is no requirement."""
-    if not required:
-        return None
-    q = (today.month - 1) // 3 + 1
-    first = date(today.year, 3 * q - 2, 1)
-    last = date(today.year, 3 * q, calendar.monthrange(today.year, 3 * q)[1])
+
+def _quarter_bounds(year: int, q: int) -> tuple[date, date]:
+    """The first and last day of calendar quarter ``q`` (1-4) of ``year``."""
+    return date(year, 3 * q - 2, 1), date(year, 3 * q, calendar.monthrange(year, 3 * q)[1])
+
+
+def _quarter_hours(trainings: list[GrowthItem], year: int, q: int) -> tuple[float, float]:
+    """``(banked, planned)`` hours of the trainings whose deadline falls in that quarter."""
+    first, last = _quarter_bounds(year, q)
     banked = planned = 0.0
-    held = {it.filename for it in items}
-    kept = [it for it in (archived or []) if it.status == "complete" and it.filename not in held]
-    for item in [*items, *kept]:
+    for item in trainings:
         if item.type != TRAINING or not item.due_date:
             continue
         try:
@@ -304,12 +303,44 @@ def training_quarter(
             banked += _hours_of(item.hours)
         else:
             planned += _hours_of(item.hours)
+    return banked, planned
+
+
+def training_quarter(
+    items: list[GrowthItem],
+    required: int | None,
+    today: date,
+    archived: list[GrowthItem] | None = None,
+) -> TrainingQuarter | None:
+    """The quarter line: trainings whose deadline falls in today's calendar quarter,
+    and what was banked in each of the four quarters before it.
+
+    A training counts on its END date (``due_date``, the same reading ``_parse_due_date``
+    gives a range), so a training with no parseable date is not counted at all. A
+    ``complete`` training is banked; a ``new`` or ``active`` one is planned. A
+    ``complete`` training in ``archived`` (growth/archive/) is banked too, unless
+    ``items`` already holds that filename; an archived one that is not complete is
+    neither banked nor planned. An earlier quarter carries banked hours only, and is
+    ``met`` against ``required`` as it stands now. None when there is no requirement."""
+    if not required:
+        return None
+    q = (today.month - 1) // 3 + 1
+    held = {it.filename for it in items}
+    kept = [it for it in (archived or []) if it.status == "complete" and it.filename not in held]
+    trainings = [*items, *kept]
+    banked, planned = _quarter_hours(trainings, today.year, q)
+    past = []
+    for back in range(1, PAST_QUARTERS + 1):
+        year, index = divmod(today.year * 4 + q - 1 - back, 4)
+        hours = _quarter_hours(trainings, year, index + 1)[0]
+        past.append(PastQuarter(quarter=f"Q{index + 1} {year}", hours=_tidy(hours), met=hours >= required))
     return TrainingQuarter(
         quarter=f"Q{q} {today.year}",
         hours=_tidy(banked),
         required=required,
-        daysLeft=(last - today).days,
+        daysLeft=(_quarter_bounds(today.year, q)[1] - today).days,
         planned=_tidy(planned),
+        past=past,
     )
 
 

@@ -27,6 +27,14 @@ export interface GrowthItem {
   hours: string | null;
 }
 
+/** One earlier quarter: its banked hours, judged against today's requirement. */
+export interface PastQuarter {
+  /** "Q2 2026" */
+  quarter: string;
+  hours: number;
+  met: boolean;
+}
+
 /** Where the quarter stands against the active Space's training requirement. */
 export interface TrainingQuarter {
   /** "Q3 2026" */
@@ -37,6 +45,8 @@ export interface TrainingQuarter {
   daysLeft: number;
   /** hours of trainings dated inside it that are not complete yet */
   planned: number;
+  /** the four quarters before this one, newest first; absent from an older agent */
+  past?: PastQuarter[];
 }
 
 export interface GrowthResponse {
