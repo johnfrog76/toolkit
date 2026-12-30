@@ -498,7 +498,15 @@ Unset (the default) means **no requirement, and nothing is shown**: `GET /api/gr
 key as `not configured`. Set, the agent adds up the trainings in `growth/current/` and `growth/archive/` and answers
 
 ```json
-{ "quarter": "Q3 2026", "hours": 6, "required": 8, "daysLeft": 14, "planned": 4 }
+{
+  "quarter": "Q3 2026", "hours": 6, "required": 8, "daysLeft": 14, "planned": 4,
+  "past": [
+    { "quarter": "Q2 2026", "hours": 8, "met": true },
+    { "quarter": "Q1 2026", "hours": 4, "met": false },
+    { "quarter": "Q4 2025", "hours": 9, "met": true },
+    { "quarter": "Q3 2025", "hours": 0, "met": false }
+  ]
+}
 ```
 
 and the top of `/growth` reads **"Q3: 6 of 8 hours, two weeks left"** (with `, 4 planned` when there are
@@ -518,7 +526,19 @@ planned hours). The rules, one each:
   is neither banked nor planned. A filename in both folders is counted once, from `current/`. The archive
   feeds this sum only: the Growth page's list (`GET /api/growth` `items`) and `GET /api/growth/{filename}`
   read `growth/current/` and nothing else.
+- **`past` is the four quarters before today's, newest first**, across a year boundary. Each counts banked
+  hours by the same rule, from both folders; it has no planned hours. A quarter with no training is 0.
+- **`met` is judged against today's requirement** (`hours` at least `required`). The hub keeps no history of
+  the number, so changing `trainingHoursPerQuarter` changes what earlier quarters are judged against.
 - The key is a positive whole number. Zero, a negative, a string or a flag is no requirement.
+
+After the current quarter, on the same line and past a thin divider, the page lists the earlier ones, such as
+**"Q2: 8 of 8"**, **"Q1: 4 of 8"**, **"Q4 2025: 9 of 8"**: a quarter carries its year only when it is not the
+current one. A met quarter has a small check, and a screen reader hears ", met" or ", not met"; a quarter
+that fell short is the plain number, with no warning colour. An info icon ends the list, and its tooltip
+reads "Completed trainings count in the quarter they end in. 8 hours a quarter meets the requirement.",
+with the Space's own number. The list wraps under the current quarter as one group, and the divider is then not drawn. From an agent that
+sends no `past`, the page draws the current quarter alone.
 
 The line is plain text, not a tile: the Growth page has no StatTile to share a style with.
 
@@ -623,7 +643,7 @@ be invisible until it mattered:
 
 | # | Gap | What you see | Known gap |
 | --- | --- | --- | --- |
-| GR4 | The quarter line shows the current quarter only, and has no history of the last four quarters | The line names this quarter and nothing earlier | [The quarter line has no history](../KNOWN-GAPS.md#the-quarter-line-has-no-history) |
+| GR5 | The hub keeps no history of `trainingHoursPerQuarter`, so a past quarter is judged against today's number | Changing the requirement changes the checks on past quarters | [A past quarter is judged against today's requirement](../KNOWN-GAPS.md#a-past-quarter-is-judged-against-todays-requirement) |
 
 ### True by design
 

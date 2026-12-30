@@ -172,7 +172,8 @@ Not Started
 new file; `Required` and `Certification` are the other values a person writes by
 hand. `## Hours` is also what the Growth page's quarter line adds up, for a Space that states
 `trainingHoursPerQuarter`: the number in the text, summed over `Complete` trainings, in `growth/current/` or `growth/archive/`, whose end date falls in the
-current calendar quarter ([growth module](../modules/growth.md#the-quarter-line)).
+current calendar quarter, and again for each of the four quarters before it
+([growth module](../modules/growth.md#the-quarter-line)).
 
 ### Presentation
 

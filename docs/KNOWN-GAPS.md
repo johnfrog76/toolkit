@@ -275,13 +275,15 @@ archived, the row names the card and says `(done)`, with no link: the card page 
 
 **Issue:** [#376](https://github.com/johnfrog76/toolkit/issues/376)
 
-### The quarter line has no history
+### A past quarter is judged against today's requirement
 
-**What you see:** The quarter line shows the current quarter only, with no history of the last four quarters.
+**What you see:** The quarter line marks an earlier quarter met or not against the Space's
+`trainingHoursPerQuarter` as it is now, because no history of the number is stored. Change it, and the checks
+on past quarters change with it.
 
 **Where you meet it:** [Growth](modules/growth.md#known-gaps), "Known gaps"
 
-**Issue:** [#705](https://github.com/johnfrog76/toolkit/issues/705)
+**Issue:** [#1322](https://github.com/johnfrog76/toolkit/issues/1322)
 
 ### An agenda line becomes a card from the terminal only
 
