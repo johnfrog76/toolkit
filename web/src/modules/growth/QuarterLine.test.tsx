@@ -86,11 +86,15 @@ describe("the earlier quarters", () => {
     expect(checks).toEqual([1, 0, 1, 0]);
   });
 
-  it.each([8, 12])("labels the info icon with the Space's %i hours", (required) => {
+  it.each([
+    [8, "8 hours"],
+    [12, "12 hours"],
+    [1, "1 hour"],
+  ])("labels the info icon with the Space's %i hours", (required, amount) => {
     growth = { items: [], trainingQuarter: q({ required, past }) };
     render(<QuarterLine />);
     const icon = screen.getByRole("img", {
-      name: `Completed trainings count in the quarter they end in. ${required} hours a quarter meets the requirement.`,
+      name: `Completed trainings count in the quarter they end in. ${amount} a quarter meets the requirement.`,
     });
     expect(icon.getAttribute("tabindex")).toBe("0");
     expect(entries()[3].contains(icon)).toBe(true);

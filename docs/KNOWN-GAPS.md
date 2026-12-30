@@ -283,7 +283,7 @@ on past quarters change with it.
 
 **Where you meet it:** [Growth](modules/growth.md#known-gaps), "Known gaps"
 
-**Issue:** [#705](https://github.com/johnfrog76/toolkit/issues/705)
+**Issue:** [#1322](https://github.com/johnfrog76/toolkit/issues/1322)
 
 ### An agenda line becomes a card from the terminal only
 

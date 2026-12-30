@@ -101,7 +101,7 @@ function pastLabel(past: PastQuarter, current: TrainingQuarter): string {
 
 function EarlierQuarters({ current, past }: { current: TrainingQuarter; past: PastQuarter[] }) {
   const styles = useStyles();
-  const about = `Completed trainings count in the quarter they end in. ${current.required} hours a quarter meets the requirement.`;
+  const about = `Completed trainings count in the quarter they end in. ${current.required} ${current.required === 1 ? "hour" : "hours"} a quarter meets the requirement.`;
   return (
     <ul className={styles.past} aria-label="Earlier quarters">
       {past.map((p, i) => (
