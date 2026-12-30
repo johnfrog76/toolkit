@@ -204,6 +204,13 @@ class PastQuarterRule(unittest.TestCase):
         past = training_quarter(items, 8, TODAY).past
         self.assertEqual([(p.hours, p.met) for p in past], [(8, True), (9, True), (7.5, False), (0, False)])
 
+    def test_met_judges_the_hours_as_shown_not_the_float_sum(self):
+        for parts, required in ((("1.4", "3.3", "3.3"), 8), (("0.2", "0.7", "0.1"), 1)):
+            with self.subTest(parts=parts):
+                items = [_training(f"2026-05-0{n}", h) for n, h in enumerate(parts, 1)]
+                first = training_quarter(items, required, TODAY).past[0]
+                self.assertEqual((first.hours, first.met), (required, True))
+
     def test_a_quarters_first_and_last_days_are_inside_it(self):
         items = [
             _training("2026-04-01", "1"),
@@ -323,6 +330,26 @@ class TrainingQuarterRoute(unittest.TestCase):
         self.assertEqual([p["hours"] for p in q["past"][:3]], [0, 0, 0])
         self.assertGreaterEqual(q["daysLeft"], 0)
         self.assertLessEqual(q["daysLeft"], 92)
+
+    def test_the_route_answers_each_past_quarter(self):
+        start = date.today().replace(day=1)
+        start = start.replace(month=(start.month - 1) // 3 * 3 + 1)
+        labels, ends = [], []
+        for _ in range(4):
+            end = start - timedelta(days=1)
+            ends.append(end.isoformat())
+            start = date(end.year, (end.month - 1) // 3 * 3 + 1, 1)
+            labels.append(f"Q{(end.month - 1) // 3 + 1} {end.year}")
+        hub = self._hub([(ends[0], "8", "Complete"), (ends[2], "3", "Complete")])
+        self._archive(hub, ends[3], "9", "Complete")
+        q = self._client(hub, {"trainingHoursPerQuarter": 8}).get("/api/growth").json()["trainingQuarter"]
+        self.assertEqual(
+            q["past"],
+            [
+                {"quarter": label, "hours": hours, "met": met}
+                for label, hours, met in zip(labels, (8, 0, 3, 9), (True, False, False, True))
+            ],
+        )
 
     def test_a_requirement_that_is_not_a_positive_whole_number_is_no_requirement(self):
         hub = self._hub([(date.today().isoformat(), "4", "Complete")])

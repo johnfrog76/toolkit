@@ -3,12 +3,21 @@ import { Checkmark12Regular, InfoRegular } from "@fluentui/react-icons";
 import { useGetGrowthQuery } from "./api.growth";
 import type { PastQuarter, TrainingQuarter } from "./api.growth";
 
+/** The divider and the space after it: how far the strip is pulled out of its clip. */
+const LEAD = `calc(${tokens.spacingHorizontalXL} + 1px)`;
+
 const useStyles = makeStyles({
   line: {
     color: tokens.colorNeutralForeground2,
     paddingBottom: tokens.spacingVerticalS,
   },
+  // Clips the inline start only, so a divider at the start of a line is not drawn
+  // and the focus ring of the info icon is never cut.
+  clip: {
+    clipPath: "inset(-100vmax -100vmax -100vmax 0)",
+  },
   strip: {
+    marginLeft: `calc(-1 * ${LEAD})`,
     ...typographyStyles.body1,
     display: "flex",
     flexWrap: "wrap",
@@ -20,11 +29,7 @@ const useStyles = makeStyles({
   },
   current: {
     margin: 0,
-  },
-  divider: {
-    width: "1px",
-    alignSelf: "stretch",
-    backgroundColor: tokens.colorNeutralStroke2,
+    marginLeft: LEAD,
   },
   // The list wraps as one group, under the current quarter.
   past: {
@@ -35,6 +40,8 @@ const useStyles = makeStyles({
     rowGap: tokens.spacingVerticalXS,
     margin: 0,
     padding: 0,
+    paddingLeft: tokens.spacingHorizontalXL,
+    borderLeft: `1px solid ${tokens.colorNeutralStroke2}`,
     listStyleType: "none",
   },
   quarter: {
@@ -145,10 +152,11 @@ export function QuarterLine() {
   );
   if (!past.length) return line;
   return (
-    <div className={styles.strip}>
-      {line}
-      <span className={styles.divider} aria-hidden="true" />
-      <EarlierQuarters current={quarter} past={past} />
+    <div className={styles.clip}>
+      <div className={styles.strip}>
+        {line}
+        <EarlierQuarters current={quarter} past={past} />
+      </div>
     </div>
   );
 }

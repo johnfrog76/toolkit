@@ -537,7 +537,7 @@ After the current quarter, on the same line and past a thin divider, the page li
 current one. A met quarter has a small check, and a screen reader hears ", met" or ", not met"; a quarter
 that fell short is the plain number, with no warning colour. An info icon ends the list, and its tooltip
 reads "Completed trainings count in the quarter they end in. 8 hours a quarter meets the requirement.",
-with the Space's own number. The list wraps under the current quarter as one group. From an agent that
+with the Space's own number. The list wraps under the current quarter as one group, and the divider is then not drawn. From an agent that
 sends no `past`, the page draws the current quarter alone.
 
 The line is plain text, not a tile: the Growth page has no StatTile to share a style with.

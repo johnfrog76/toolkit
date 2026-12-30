@@ -332,8 +332,8 @@ def training_quarter(
     past = []
     for back in range(1, PAST_QUARTERS + 1):
         year, index = divmod(today.year * 4 + q - 1 - back, 4)
-        hours = _quarter_hours(trainings, year, index + 1)[0]
-        past.append(PastQuarter(quarter=f"Q{index + 1} {year}", hours=_tidy(hours), met=hours >= required))
+        hours = _tidy(_quarter_hours(trainings, year, index + 1)[0])  # met judges the number shown
+        past.append(PastQuarter(quarter=f"Q{index + 1} {year}", hours=hours, met=hours >= required))
     return TrainingQuarter(
         quarter=f"Q{q} {today.year}",
         hours=_tidy(banked),
