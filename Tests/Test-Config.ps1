@@ -2430,6 +2430,36 @@ finally {
     Remove-Item $box.Root -Recurse -Force -ErrorAction SilentlyContinue
 }
 
+Write-Host "-- Every help example of the verb binds --" -ForegroundColor Cyan
+# Read and parsed, never run: an example writes config.
+$setScript = Join-Path $pkgRoot 'Scripts/Set-ToolkitConfig.ps1'
+$known = (Get-Command $setScript).Parameters
+$shipped = Get-Content -LiteralPath (Join-Path $pkgRoot 'config.default.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+# Read from the comment itself: under #Requires, GetHelpContent does not see the block.
+$tokens = $null
+$null = [System.Management.Automation.Language.Parser]::ParseFile($setScript, [ref]$tokens, [ref]$null)
+$helpText = (@($tokens | Where-Object { $_.Kind -eq 'Comment' -and $_.Text -match '(?m)^\.EXAMPLE' }) | ForEach-Object { $_.Text }) -join "`n"
+$exampleLines = @([regex]::Matches($helpText, '(?ms)^\.EXAMPLE[ \t]*\r?\n(.*?)(?=^\.[A-Z]|^#>)') |
+        ForEach-Object { $_.Groups[1].Value -split "`r?`n" } | Where-Object { $_.Trim() })
+$sources = [ordered]@{
+    'config.default.json'   = @($shipped.commands.Config.examples)
+    'Set-ToolkitConfig.ps1' = $exampleLines
+}
+foreach ($source in $sources.Keys) {
+    Assert-True "$source has help examples to read" ($sources[$source].Count -gt 0)
+    foreach ($example in $sources[$source]) {
+        $parseErrors = $null
+        $ast = [System.Management.Automation.Language.Parser]::ParseInput($example.Replace('{cliPrefix}', ''), [ref]$null, [ref]$parseErrors)
+        $commands = @($ast.FindAll({ $args[0] -is [System.Management.Automation.Language.CommandAst] }, $true))
+        $named = @($commands | ForEach-Object { $_.CommandElements } |
+                Where-Object { $_ -is [System.Management.Automation.Language.CommandParameterAst] } |
+                ForEach-Object { $_.ParameterName })
+        $repeated = @($named | Group-Object | Where-Object { $_.Count -gt 1 } | ForEach-Object { $_.Name })
+        $unknown = @($named | Where-Object { -not $known.ContainsKey($_) })
+        Assert-True "${source}: '$($example.Trim())' binds" ($parseErrors.Count -eq 0 -and $commands.Count -eq 1 -and $repeated.Count -eq 0 -and $unknown.Count -eq 0) "parse errors $($parseErrors.Count), commands $($commands.Count), repeated: $($repeated -join ','), unknown: $($unknown -join ',')"
+    }
+}
+
 Write-Host "-- No row reached a tracker --" -ForegroundColor Cyan
 $reached = @(Get-P20TrackerStubCalls $script:trackerStubs)
 Assert-True 'no child of this suite called az or gh past its own stubs' ($reached.Count -eq 0) ($reached -join ' | ')

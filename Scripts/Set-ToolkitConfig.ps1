@@ -73,7 +73,7 @@
 .EXAMPLE
     {cliPrefix}Config
     {cliPrefix}Config -Set email=you@example.com
-    {cliPrefix}Config -Set features.growth=true -Set activeSpace=acme
+    {cliPrefix}Config -Set features.growth=true,activeSpace=acme
     {cliPrefix}Config -Set spaces.acme.status=archive
     {cliPrefix}Config -Unset email
     {cliPrefix}Config -Unset spaces.acme -Hub
