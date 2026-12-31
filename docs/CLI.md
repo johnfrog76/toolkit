@@ -326,7 +326,8 @@ card is hidden. Unset, there is no line. The board's Active column head says the
 A card is stamped `**Created:** yyyy-MM-dd` when it is scaffolded and `**Closed:** yyyy-MM-dd` when
 it is archived. The pair is what lets an archived corpus be reported over -- billing included --
 **without reading git**, and an existing stamp is never rewritten: re-archiving a card does not
-change when it closed.
+change when it closed. A `**Closed:**` line with nothing after it is no date: closing writes the day on that
+same line, and every reader takes the date from that line only.
 
 #### The third line: Billable
 

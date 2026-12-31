@@ -48,3 +48,11 @@ function Get-P20Consts {
     if (-not $Path -or $Path -eq (Get-P20ConstsPath)) { $script:P20ConstsCache = $parsed }
     return $parsed
 }
+
+function Get-P20StampDatePattern {
+    # A dated stamp, `<stamp> yyyy-MM-dd`, the date in group 1. The date is read
+    # from the stamp's own line only: an empty one never takes the next line's.
+    # Tests/fixtures/parsers/closed-stamp.json holds it, the agent's beside it.
+    param([Parameter(Mandatory = $true)][string]$Stamp)
+    return '(?m)^' + [regex]::Escape($Stamp) + '[^\S\r\n]*([0-9]{4}-[0-9]{2}-[0-9]{2})'
+}

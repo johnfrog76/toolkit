@@ -464,6 +464,16 @@ try {
     Assert-Contains "-Close -DryRun names the move" $result.Output 'Would move manager/current/2026-07-02.md'
     Assert-Contains "-Close -DryRun names the stamp" $result.Output "Would stamp '**Closed:**"
     Assert-True "-Close -DryRun leaves the session in current/" (Test-Path (Get-SessionPath $sandbox '2026-07-02'))
+
+    # A dated line is kept and said so; an empty one is filled where it sits.
+    $dated = Get-SessionPath -Root $sandbox -Date '2026-07-02'
+    Add-FixtureText $dated "`n**Closed:** 2020-05-05`n"
+    $result = Invoke-Agenda -Root $sandbox -Arguments @('-Date', '2026-07-02', '-Close', '-DryRun')
+    Assert-Contains "-Close -DryRun on a dated session names the date it keeps" $result.Output "Would keep '**Closed:** 2020-05-05'"
+    Write-FixtureText $dated "# 1:1 -- 2026-07-02`r`n`r`n**Closed:**`r`nNext line.`r`n"
+    $result = Invoke-Agenda -Root $sandbox -Arguments @('-Date', '2026-07-02', '-Close')
+    $filled = [System.IO.File]::ReadAllText((Join-Path (Join-Path (Join-Path $sandbox 'hub') 'manager/archive') '2026-07-02.md'))
+    Assert-True "-Close fills an empty Closed line in place" ($filled.Contains("**Closed:** $(Get-Date -Format 'yyyy-MM-dd')`r`nNext line.`r`n")) $filled
 }
 catch {
     Assert-True 'the cases ran to the end without a terminating error' $false $_.Exception.Message

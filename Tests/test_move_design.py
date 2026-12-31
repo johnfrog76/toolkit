@@ -311,6 +311,32 @@ class TheMoveDesignVerb(unittest.TestCase):
         self.assertLess(text.index("## Journey"), text.index(CLOSED))
         self.assertEqual(_staged(self.repo), ["A  design/archive/a-second-room.md", "D  design/a-second-room.md"])
 
+    def test_an_empty_closed_line_is_filled_in_place(self):
+        path = self.repo / "design/a-second-room.md"
+        self.write(path, self.read(path).replace("\r\n", "\n").replace("\n", "\r\n") + f"{CLOSED}\r\nAfter.\r\n")
+        self.commit(self.repo)
+        out = self.move("a-second-room.md -To Archive")
+        self.assertIn("X=0", out)
+        raw = (self.repo / "design/archive/a-second-room.md").read_bytes().decode("utf-8")
+        self.assertRegex(raw, rf"{re.escape(CLOSED)} {TODAY_RX}\r\nAfter\.\r\n")
+        self.assertEqual(raw.count(CLOSED), 1, raw)
+
+    def test_an_empty_closed_line_in_a_spec_is_filled_and_nothing_is_added_at_the_end(self):
+        path = self.repo / "spec/the-pair.spec.md"
+        self.write(path, self.read(path).rstrip("\n") + f"\n\n{CLOSED}\n\nAfter.\n")
+        self.commit(self.repo)
+        out = self.move("cccccccc -To Complete -Doc docs/board.md")
+        self.assertIn("X=0", out)
+        text = self.read(self.repo / "spec/archive/the-pair.spec.md").replace("\r\n", "\n")
+        self.assertRegex(text, rf"\n{re.escape(CLOSED)} {TODAY_RX}\n\nAfter\.\n$")
+
+    def test_what_if_names_the_date_a_dated_closed_line_keeps(self):
+        path = self.repo / "design/board-ideas.md"
+        self.write(path, self.read(path).rstrip("\n") + f"\n{CLOSED} 2020-05-05\n")
+        self.commit(self.repo)
+        out = self.move("board-ideas -To Archive -WhatIf")
+        self.assertIn(f"with {CLOSED} 2020-05-05 and", out)
+
     def test_to_archive_dropped_needs_its_reason_and_writes_it(self):
         self.assert_refused("a-second-room -To Archive -Dropped", "-Dropped needs -Reason")
         out = self.move('a-second-room -To Archive -Dropped -Reason "The Lounge already does this"')

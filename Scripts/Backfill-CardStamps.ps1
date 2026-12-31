@@ -71,6 +71,7 @@ param(
 )
 
 . (Join-Path $PSScriptRoot 'Write-CardText.ps1')
+. (Join-Path $PSScriptRoot 'Add-ClosedStamp.ps1')
 . (Join-Path $PSScriptRoot 'Get-Consts.ps1')
 . (Join-Path $PSScriptRoot 'ConvertTo-LocalDay.ps1')
 . (Join-Path $PSScriptRoot 'Resolve-HubConfig.ps1')
@@ -254,7 +255,7 @@ foreach ($orgFolder in $orgFolders) {
             $content = Get-Content -LiteralPath $file.FullName -Raw -Encoding UTF8
             if ($null -eq $content) { $content = '' }
             $hasCreated = $content -match ('(?m)^' + [regex]::Escape($createdStamp))
-            $hasClosed = $content -match ('(?m)^' + [regex]::Escape($closedStamp))
+            $hasClosed = (Get-P20ClosedValue -Content $content) -ne ''
             $needCreated = -not $hasCreated
             $needClosed = ($kind -eq 'archive') -and (-not $hasClosed)
             if (-not $needCreated -and -not $needClosed) { $totals.AlreadyStamped++; continue }
@@ -276,15 +277,23 @@ foreach ($orgFolder in $orgFolders) {
             # the day it first appears, which is its Created date.
             $closedDate = $dates.Closed
             if ($needClosed -and -not $closedDate) { $closedDate = $dates.Created }
-            if ($needClosed -and $closedDate) { $add += $closedStamp + ' ' + $closedDate + $eol }
-            if (-not $add) { continue }
+            # An empty Closed line is filled where it sits; with none, one is appended.
+            $filled = $null
+            if ($needClosed -and $closedDate) {
+                $filled = Set-P20BareTokenValue -Content $content -Token $closedStamp -Pattern ([regex]::Escape($closedStamp)) -Value $closedDate
+                if ($null -eq $filled) { $add += $closedStamp + ' ' + $closedDate + $eol }
+            }
+            if (-not $add -and $null -eq $filled) { continue }
 
             if ($needCreated -and $dates.Created) { $orgCreated++; $totals.CreatedAdded++ }
             if ($needClosed -and $closedDate) { $orgClosed++; $totals.ClosedAdded++ }
             $totals.Files++
 
-            if ($PSCmdlet.ShouldProcess("$orgFolder/$kind/$($file.Name)", "add $(($add -replace '\r?\n', ' ').Trim())")) {
-                if ($content -and -not $content.EndsWith("`n")) { $content += $eol }
+            $what = $add
+            if ($null -ne $filled) { $what += "$closedStamp $closedDate" }
+            if ($PSCmdlet.ShouldProcess("$orgFolder/$kind/$($file.Name)", "add $(($what -replace '\r?\n', ' ').Trim())")) {
+                if ($null -ne $filled) { $content = $filled }
+                if ($add -and $content -and -not $content.EndsWith("`n")) { $content += $eol }
                 Write-CardText -Path $file.FullName -Content ($content + $add)
                 $totals.Written++
             }

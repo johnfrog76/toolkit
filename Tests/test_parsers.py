@@ -699,6 +699,22 @@ class ClosedStampTests(unittest.TestCase):
                 with mock.patch.object(reporting, "hub_root", lambda root=root: root):
                     self.assertEqual(_closed_dates({"promptsFolder": "test"}), ["2026-03-04"])
 
+    def test_an_empty_closed_line_never_takes_the_next_lines_date(self):
+        from unittest import mock
+
+        from agent.ado import reporting
+        from agent.ado.reporting import _closed_dates
+
+        for eol in ("\n", "\r\n"):
+            with self.subTest(eol=eol), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                archive = root / "test" / "archive"
+                archive.mkdir(parents=True)
+                text = f"# US-900{eol}**Closed:**{eol}2026-03-04{eol}"
+                (archive / "US-900-something.prompt.md").write_bytes(text.encode("utf-8"))
+                with mock.patch.object(reporting, "hub_root", lambda root=root: root):
+                    self.assertEqual(_closed_dates({"promptsFolder": "test"}), [])
+
 
 class PrCommentsTests(unittest.TestCase):
     def test_no_pr_section(self):
@@ -950,6 +966,16 @@ class CardIdTests(unittest.TestCase):
         for name, expected in self.table["names"]:
             with self.subTest(name=name):
                 self.assertEqual(card_id(name, self.table["prefixes"]), expected)
+
+    def test_every_row_in_the_closed_stamp_table(self):
+        """``fixtures/parsers/closed-stamp.json``, read by ``Tests/Test-Archive.ps1`` too."""
+        from agent.core.consts import re_closed_stamp_date
+
+        table = json.loads((FIXTURES / "closed-stamp.json").read_text(encoding="utf-8"))
+        for name, text, expected in table["rows"]:
+            with self.subTest(row=name):
+                found = re_closed_stamp_date().search(text)
+                self.assertEqual(found.group(1) if found else None, expected)
 
     def test_every_file_name_in_the_card_files_table(self):
         """``fixtures/parsers/card-files.json``, read by ``Tests/Test-Archive.ps1`` too."""

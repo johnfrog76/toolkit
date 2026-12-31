@@ -418,18 +418,6 @@ function Add-P20JourneyLine {
     Write-CardText -Path $Path -Content ($lines -join "`n")
 }
 
-function Set-P20BareTokenValue {
-    # An empty token line reads as absent, so the move fills THAT line in place:
-    # `<token>` becomes `<token> <value>`, the line ending and every other line
-    # untouched. Returns the new text, or $null when no line carries the bare token.
-    # -Pattern is the token as a regex (the Docs token is read as `>[ \t]*Docs:`),
-    # and white space after it, a non-breaking space included, is still bare.
-    param([string]$Content, [string]$Token, [string]$Pattern, [string]$Value)
-    $m = [regex]::Match($Content, '(?m)^' + $Pattern + '[^\S\r\n]*(?=\r?$)')
-    if (-not $m.Success) { return $null }
-    return $Content.Substring(0, $m.Index) + "$Token $Value" + $Content.Substring($m.Index + $m.Length)
-}
-
 function Add-P20OutcomeLine {
     param([string]$Path, [string]$Word)
     $content = [System.IO.File]::ReadAllText($Path)
@@ -500,8 +488,12 @@ function Add-P20BlankBeforeStamp {
     # A spec ends in prose, so the **Closed:** stamp a completion appends wants a
     # blank line before it. A file whose last line is already a stamp
     # (a note's footer) is left alone: the stamps stack, as they do on a card.
-    param([string]$Path)
+    # So is a file that already has a line for every stamp the move writes:
+    # nothing is appended to it.
+    param([string]$Path, [string[]]$Stamps)
     $current = [System.IO.File]::ReadAllText($Path)
+    $missing = @($Stamps | Where-Object { $current -notmatch ('(?m)^' + [regex]::Escape($_)) })
+    if ($missing.Count -eq 0) { return }
     $eol = "`n"
     if ($current -match "`r`n") { $eol = "`r`n" }
     $trimmed = $current.TrimEnd("`r", "`n")
@@ -510,6 +502,14 @@ function Add-P20BlankBeforeStamp {
     if ($last.StartsWith('**')) { return }
     if ($current.EndsWith($eol + $eol)) { return }
     Write-CardText -Path $Path -Content ($trimmed + $eol + $eol)
+}
+
+function Get-P20ClosedDayFor {
+    # The day a file will carry after the move: its own when it has one, else -Day.
+    param([string]$FileRel, [string]$Day)
+    $have = Get-P20ClosedValue -Content ([System.IO.File]::ReadAllText((& $full $FileRel)))
+    if ($have) { return $have }
+    return $Day
 }
 
 # -- In the hub, a move stays in the hub ---------------------------------------------
@@ -729,12 +729,12 @@ switch ($To) {
             Assert-P20DesignMovesInHub -Moves (@(, @($spec.Path, $specDest)) + @(, $noteMove))
             Say 'move' "$($spec.Path) -> $specDest"
             if ($noteDest) { Say 'move' "$($note.Path) -> $noteDest" }
-            Say 'stamp' "$specDest with $($consts.stamps.closed) $today and $outcomeStamp $word"
-            if ($noteDest) { Say 'stamp' "$noteDest with $($consts.stamps.closed) $today and $outcomeStamp $word" }
+            Say 'stamp' "$specDest with $($consts.stamps.closed) $(Get-P20ClosedDayFor $spec.Path $today) and $outcomeStamp $word"
+            if ($noteDest) { Say 'stamp' "$noteDest with $($consts.stamps.closed) $(Get-P20ClosedDayFor $note.Path $today) and $outcomeStamp $word" }
             if ($notePathAfter) { Say 'append' "to $notePathAfter`: $line" }
             if (-not $WhatIf) {
                 Move-P20DesignFile -FromRel $spec.Path -ToRel $specDest
-                Add-P20BlankBeforeStamp -Path (& $full $specDest)
+                Add-P20BlankBeforeStamp -Path (& $full $specDest) -Stamps $consts.stamps.closed, $outcomeStamp
                 Add-ClosedDate -Path (& $full $specDest)
                 Add-P20OutcomeLine -Path (& $full $specDest) -Word $word
                 if ($noteDest) {
@@ -777,7 +777,7 @@ switch ($To) {
             else { $line = "- $today $label`: shipped as written.$reasonTail This note is now $destRel in $repoName." }
             Assert-P20DesignMovesInHub -Moves @(, @($note.Path, $destRel))
             Say 'move' "$($note.Path) -> $destRel"
-            Say 'stamp' "$destRel with $($consts.stamps.closed) $today and $outcomeStamp $word"
+            Say 'stamp' "$destRel with $($consts.stamps.closed) $(Get-P20ClosedDayFor $note.Path $today) and $outcomeStamp $word"
             Say 'append' "to $destRel`: $line"
             if (-not $WhatIf) {
                 Move-P20DesignFile -FromRel $note.Path -ToRel $destRel
@@ -820,7 +820,7 @@ switch ($To) {
                 Write-Host "Note: $($spec.Path) has no $($consts.stamps.closed) line, so the note is stamped with today, $today." -ForegroundColor Yellow
             }
             Say 'move' "$($note.Path) -> $noteDest"
-            Say 'stamp' "$noteDest with $($consts.stamps.closed) $stampDay"
+            Say 'stamp' "$noteDest with $($consts.stamps.closed) $(Get-P20ClosedDayFor $note.Path $stampDay)"
             Say 'append' "to $noteDest`: $line"
             if (-not $WhatIf) {
                 Move-P20DesignFile -FromRel $note.Path -ToRel $noteDest
@@ -894,12 +894,16 @@ switch ($To) {
             Assert-P20DesignMovesInHub -Moves (@(, @($spec.Path, $specDest)) + @(, $noteMove))
             Say 'move' "$($spec.Path) -> $specDest"
             if ($noteDest) { Say 'move' "$($note.Path) -> $noteDest" }
-            Say 'write' "'$docsLine $docRel' into $specDest and stamp both with $($consts.stamps.closed) $today"
+            $specDay = Get-P20ClosedDayFor $spec.Path $today
+            $noteDay = $specDay
+            if ($noteDest) { $noteDay = Get-P20ClosedDayFor $note.Path $today }
+            if ($noteDay -eq $specDay) { Say 'write' "'$docsLine $docRel' into $specDest and stamp both with $($consts.stamps.closed) $specDay" }
+            else { Say 'write' "'$docsLine $docRel' into $specDest and stamp it with $($consts.stamps.closed) $specDay and $noteDest with $($consts.stamps.closed) $noteDay" }
             if ($notePathAfter) { Say 'append' "to $notePathAfter`: $line" }
             if (-not $WhatIf) {
                 Move-P20DesignFile -FromRel $spec.Path -ToRel $specDest
                 Add-P20DocsLine -Path (& $full $specDest) -DocPath $docRel
-                Add-P20BlankBeforeStamp -Path (& $full $specDest)
+                Add-P20BlankBeforeStamp -Path (& $full $specDest) -Stamps $consts.stamps.closed
                 Add-ClosedDate -Path (& $full $specDest)
                 if ($noteDest) {
                     Move-P20DesignFile -FromRel $note.Path -ToRel $noteDest

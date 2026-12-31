@@ -34,12 +34,36 @@
 . (Join-Path $PSScriptRoot 'Write-CardText.ps1')
 . (Join-Path $PSScriptRoot 'Get-Consts.ps1')
 
+function Set-P20BareTokenValue {
+    # An empty token line reads as absent, so its writer fills THAT line in place:
+    # `<token>` becomes `<token> <value>`, the line ending and every other line
+    # untouched. The first bare line only. Returns the new text, or $null when no
+    # line carries the bare token.
+    # -Pattern is the token as a regex (the Docs token is read as `>[ \t]*Docs:`),
+    # and white space after it, a non-breaking space included, is still bare.
+    param([string]$Content, [string]$Token, [string]$Pattern, [string]$Value)
+    $m = [regex]::Match($Content, '(?m)^' + $Pattern + '[^\S\r\n]*(?=\r?$)')
+    if (-not $m.Success) { return $null }
+    return $Content.Substring(0, $m.Index) + "$Token $Value" + $Content.Substring($m.Index + $m.Length)
+}
+
+function Get-P20ClosedValue {
+    # What a file's **Closed:** line already says, '' when no line says anything:
+    # an empty line is no date. A caller that prints a day asks this first, so it
+    # never names one the file will not carry.
+    param([string]$Content)
+    $m = [regex]::Match($Content, '(?im)^' + [regex]::Escape((Get-P20Consts).stamps.closed) + '[^\S\r\n]*(\S[^\r\n]*)')
+    if ($m.Success) { return $m.Groups[1].Value.Trim() }
+    return ''
+}
+
 function Add-ClosedDate {
     <#
         Writes "**Closed:** yyyy-MM-dd" into a retired file (docs/CLI.md, "The two dates a card carries, and the cards that never got them").
 
-        Idempotent by design: if the line is already there, the ORIGINAL date
-        stands. Re-archiving a card must not rewrite when it actually closed.
+        Idempotent by design: if a line already carries a value, the ORIGINAL
+        date stands. Re-archiving a card must not rewrite when it actually closed.
+        An empty line is no line: the first one is filled where it sits.
 
         Never throws. The contract of the verb that calls this is "the file is
         no longer in current/" -- the stamp is valuable but it is not the
@@ -61,7 +85,11 @@ function Add-ClosedDate {
         $stamp = (Get-P20Consts).stamps.closed
 
         $content = Get-Content -LiteralPath $Path -Raw -Encoding UTF8 -ErrorAction Stop
-        if ($content -match ('(?m)^' + [regex]::Escape($stamp))) { return }
+        if ((Get-P20ClosedValue -Content $content) -ne '') { return }
+        $day = $Date
+        if ([string]::IsNullOrWhiteSpace($day)) { $day = Get-Date -Format 'yyyy-MM-dd' }
+        $filled = Set-P20BareTokenValue -Content $content -Token $stamp -Pattern ([regex]::Escape($stamp)) -Value $day
+        if ($null -ne $filled) { Write-CardText -Path $Path -Content $filled; return }
 
         # Append in the terminator the file already uses. The stamp used to be
         # appended with a bare "`n" whatever it was joining, so every archived
@@ -72,8 +100,6 @@ function Add-ClosedDate {
         if ($content -match "`r`n") { $eol = "`r`n" }
 
         if ($content -and -not $content.EndsWith("`n")) { $content += $eol }
-        $day = $Date
-        if ([string]::IsNullOrWhiteSpace($day)) { $day = Get-Date -Format 'yyyy-MM-dd' }
         $content += $stamp + ' ' + $day + $eol
         Write-CardText -Path $Path -Content $content
     }

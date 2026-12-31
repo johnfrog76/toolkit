@@ -649,6 +649,45 @@ Assert-True 'Get-P20CardId returns a string, not a number' ((Get-P20CardId -Name
 
 Write-Host ""
 
+# The Closed day, one table: Tests/fixtures/parsers/closed-stamp.json, read by
+# Tests/test_parsers.py too. Each reader's own code is taken from its file and
+# run, so a reader that goes back to a pattern of its own fails a row.
+
+Write-Host "-- The Closed day agrees with the shared table --------" -ForegroundColor Cyan
+
+. (Join-Path $pkgRoot 'Scripts/Get-Consts.ps1')
+$closedTable = Get-Content (Join-Path $PSScriptRoot 'fixtures/parsers/closed-stamp.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+$c = Get-P20Consts
+$billingConsts = $c
+
+function Get-SourceAst {
+    param([string]$Path, [scriptblock]$Where)
+    $ast = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $pkgRoot $Path), [ref]$null, [ref]$null)
+    return @($ast.FindAll($Where, $true))[0]
+}
+$isClosedRx = {
+    param($n)
+    $n -is [System.Management.Automation.Language.AssignmentStatementAst] -and $n.Left.Extent.Text -eq '$closedRx'
+}
+$review = Get-SourceAst 'Scripts/Generate-Review.ps1' {
+    param($n)
+    $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Get-P20StampDate'
+}
+. ([scriptblock]::Create($review.Extent.Text))
+$standupRx = & ([scriptblock]::Create((Get-SourceAst 'Scripts/Standup-Rules.ps1' $isClosedRx).Right.Extent.Text))
+$billingRx = & ([scriptblock]::Create((Get-SourceAst 'agent/ado/Get-WeeklyBilling.ps1' $isClosedRx).Right.Extent.Text))
+
+foreach ($row in $closedTable.rows) {
+    $name = [string]$row[0]
+    $text = [string]$row[1]
+    $want = [string]$row[2]
+    Assert-Equal "review reads ${name}" $want ([string](Get-P20StampDate $text $c.stamps.closed))
+    Assert-Equal "standup reads ${name}" $want ([regex]::Match($text, $standupRx).Groups[1].Value)
+    Assert-Equal "billing reads ${name}" $want ([regex]::Match($text, $billingRx).Groups[1].Value)
+}
+
+Write-Host ""
+
 # -- A card's path is that card; the path reading loosens nothing -------------------
 # Resolve-P20CardArgument -AllowPath: an argument that is not an id, carries a
 # separator, names an existing file, and sits in a folder of a KIND the verb asked
@@ -1038,6 +1077,68 @@ try {
     $lfDate = [regex]::Match($lfText, '(?m)^\*\*Closed:\*\*\s*(\d{4}-\d{2}-\d{2})').Groups[1].Value
     Assert-Equal "A CRLF stamp parses to the same date as an LF one" $lfDate $crlfDate
     Assert-Equal "and that date is the one in the file" '2026-03-04' $crlfDate
+}
+catch {
+    Assert-True "the cases ran to the end without a terminating error -- $($_.Exception.Message)" $false
+}
+finally { Remove-ArchiveSandbox $sandbox }
+
+# -- An empty Closed line is no line ------------------------------------------
+# The stamp's one writer, over the three kinds of file it closes, in both line
+# endings. `|` is a line break; {0} is the day written.
+
+Write-Host "-- An empty Closed line is filled where it sits -------" -ForegroundColor Cyan
+
+. (Join-Path $pkgRoot 'Scripts/Add-ClosedStamp.ps1')
+
+$closedShapes = @(
+    @{ Kind = 'card';    Head = '# US-907: a card|' }
+    @{ Kind = 'session'; Head = '# 1:1 -- 2026-06-12||## Stage|retro|' }
+    @{ Kind = 'design';  Head = '---|description: "d"|---||# A design|' }
+)
+$closedRows = @(
+    @{ Name = 'an empty line is filled';           In = '**Closed:**|Next line.|';            Out = '**Closed:** {0}|Next line.|' }
+    @{ Name = 'spaces and tabs are empty';         In = "**Closed:** `t |2026-01-01|";       Out = '**Closed:** {0}|2026-01-01|' }
+    @{ Name = 'an empty last line with no break';  In = '**Closed:**';                       Out = '**Closed:** {0}' }
+    @{ Name = 'the first empty line only';         In = '**Closed:**|**Closed:**|';          Out = '**Closed:** {0}|**Closed:**|' }
+    @{ Name = 'a dated line stands';               In = '**Closed:** 2020-05-05|';           Out = '**Closed:** 2020-05-05|' }
+    @{ Name = 'a later dated line stands';         In = '**Closed:**|**Closed:** 2020-05-05|'; Out = '**Closed:**|**Closed:** 2020-05-05|' }
+    @{ Name = 'no line is appended';               In = 'Body.|';                            Out = 'Body.|**Closed:** {0}|' }
+)
+$closedDir = Join-Path ([System.IO.Path]::GetTempPath()) ("p20-closed-" + [System.Guid]::NewGuid().Guid.Substring(0, 8))
+New-Item -ItemType Directory -Path $closedDir -Force | Out-Null
+try {
+    $closedPath = Join-Path $closedDir 'file.md'
+    foreach ($shape in $closedShapes) {
+        foreach ($eol in @("`n", "`r`n")) {
+            $ending = 'LF'
+            if ($eol -eq "`r`n") { $ending = 'CRLF' }
+            foreach ($row in $closedRows) {
+                [System.IO.File]::WriteAllText($closedPath, ($shape.Head + $row.In).Replace('|', $eol))
+                Add-ClosedDate -Path $closedPath -Date '2026-03-04'
+                $want = ($shape.Head + ($row.Out -f '2026-03-04')).Replace('|', $eol)
+                Assert-Equal "$($shape.Kind), ${ending}: $($row.Name)" $want ([System.IO.File]::ReadAllText($closedPath))
+            }
+        }
+    }
+}
+catch {
+    Assert-True "the cases ran to the end without a terminating error -- $($_.Exception.Message)" $false
+}
+finally { if (Test-Path $closedDir) { Remove-Item $closedDir -Recurse -Force -ErrorAction SilentlyContinue } }
+
+# The verb, typed at a card carrying the empty line.
+$sandbox = New-ArchiveSandbox
+try {
+    # Exact bytes, LF throughout: the fixture helper ends a file with the platform's
+    # newline, which on Windows would make this card mixed LF and CRLF.
+    [System.IO.File]::WriteAllText((Join-Path (Join-Path $sandbox 'current') 'US-908-bare.prompt.md'), "# US-908`n`n**Closed:**`nNext line.`n", (New-Object System.Text.UTF8Encoding $false))
+    Save-SandboxState $sandbox
+    $null = Invoke-Archive @{ File = 'US-908-bare.prompt.md' }
+
+    $archived = [System.IO.File]::ReadAllText((Join-Path $sandbox 'archive/US-908-bare.prompt.md'))
+    Assert-True "Archive fills a card's empty Closed line in place" ($archived.Contains("**Closed:** $today`nNext line."))
+    Assert-Equal "and adds no second line" 1 ([regex]::Matches($archived, '(?m)^\*\*Closed:\*\*')).Count
 }
 catch {
     Assert-True "the cases ran to the end without a terminating error -- $($_.Exception.Message)" $false

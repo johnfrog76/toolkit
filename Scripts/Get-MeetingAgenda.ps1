@@ -526,7 +526,14 @@ if ($Close) {
 
     if ($DryRun) {
         Write-Host "Would move $managerFolder/current/$sessionName to $managerFolder/archive/$sessionName" -ForegroundColor Yellow
-        Write-Host "Would stamp '$((Get-P20Consts).stamps.closed) $((Get-Date -Format 'yyyy-MM-dd'))'" -ForegroundColor Yellow
+        if (Test-Path Function:\Get-P20ClosedValue) {
+            $have = Get-P20ClosedValue -Content ([string](Get-Content -LiteralPath $filePath -Raw -Encoding UTF8))
+            if ($have) { Write-Host "Would keep '$((Get-P20Consts).stamps.closed) $have'" -ForegroundColor Yellow }
+            else { Write-Host "Would stamp '$((Get-P20Consts).stamps.closed) $((Get-Date -Format 'yyyy-MM-dd'))'" -ForegroundColor Yellow }
+        }
+        else {
+            Write-Warning "Add-ClosedStamp.ps1 was not found beside this script; the session would move but not be stamped."
+        }
         return
     }
 

@@ -1,0 +1,15 @@
+{
+  "_": "ONE table, read by both halves' readers of a card's Closed day: Get-P20StampDatePattern in Scripts/Get-Consts.ps1, as Generate-Review.ps1, Standup-Rules.ps1 and Get-WeeklyBilling.ps1 call it (tkTestToolkit -Archive), and re_closed_stamp_date in agent/core/consts.py (Tests/test_parsers.py). Each row is [name, card text, the date or null].",
+  "rows": [
+    ["a dated line", "# Card\n\n**Closed:** 2026-03-04\n", "2026-03-04"],
+    ["trailing text after the date", "# Card\n**Closed:** 2026-03-04 (shipped)\n", "2026-03-04"],
+    ["a tab before the date", "# Card\n**Closed:**\t2026-03-04\n", "2026-03-04"],
+    ["CRLF", "# Card\r\n**Closed:** 2026-03-04\r\n", "2026-03-04"],
+    ["no final newline", "# Card\n**Closed:** 2026-03-04", "2026-03-04"],
+    ["an empty line above a line that starts with a date", "# Card\n**Closed:**\n2026-03-04\n", null],
+    ["the same, CRLF", "# Card\r\n**Closed:**\r\n2026-03-04\r\n", null],
+    ["whitespace only", "# Card\n**Closed:** \t \n2026-03-04\n", null],
+    ["no Closed line", "# Card\n2026-03-04\n", null],
+    ["an empty line above a dated Closed line", "# Card\n**Closed:**\n**Closed:** 2026-03-04\n", "2026-03-04"]
+  ]
+}
