@@ -649,6 +649,45 @@ Assert-True 'Get-P20CardId returns a string, not a number' ((Get-P20CardId -Name
 
 Write-Host ""
 
+# The Closed day, one table: Tests/fixtures/parsers/closed-stamp.json, read by
+# Tests/test_parsers.py too. Each reader's own code is taken from its file and
+# run, so a reader that goes back to a pattern of its own fails a row.
+
+Write-Host "-- The Closed day agrees with the shared table --------" -ForegroundColor Cyan
+
+. (Join-Path $pkgRoot 'Scripts/Get-Consts.ps1')
+$closedTable = Get-Content (Join-Path $PSScriptRoot 'fixtures/parsers/closed-stamp.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+$c = Get-P20Consts
+$billingConsts = $c
+
+function Get-SourceAst {
+    param([string]$Path, [scriptblock]$Where)
+    $ast = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $pkgRoot $Path), [ref]$null, [ref]$null)
+    return @($ast.FindAll($Where, $true))[0]
+}
+$isClosedRx = {
+    param($n)
+    $n -is [System.Management.Automation.Language.AssignmentStatementAst] -and $n.Left.Extent.Text -eq '$closedRx'
+}
+$review = Get-SourceAst 'Scripts/Generate-Review.ps1' {
+    param($n)
+    $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Get-P20StampDate'
+}
+. ([scriptblock]::Create($review.Extent.Text))
+$standupRx = & ([scriptblock]::Create((Get-SourceAst 'Scripts/Standup-Rules.ps1' $isClosedRx).Right.Extent.Text))
+$billingRx = & ([scriptblock]::Create((Get-SourceAst 'agent/ado/Get-WeeklyBilling.ps1' $isClosedRx).Right.Extent.Text))
+
+foreach ($row in $closedTable.rows) {
+    $name = [string]$row[0]
+    $text = [string]$row[1]
+    $want = [string]$row[2]
+    Assert-Equal "review reads ${name}" $want ([string](Get-P20StampDate $text $c.stamps.closed))
+    Assert-Equal "standup reads ${name}" $want ([regex]::Match($text, $standupRx).Groups[1].Value)
+    Assert-Equal "billing reads ${name}" $want ([regex]::Match($text, $billingRx).Groups[1].Value)
+}
+
+Write-Host ""
+
 # -- A card's path is that card; the path reading loosens nothing -------------------
 # Resolve-P20CardArgument -AllowPath: an argument that is not an id, carries a
 # separator, names an existing file, and sits in a folder of a KIND the verb asked

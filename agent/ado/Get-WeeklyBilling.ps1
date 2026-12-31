@@ -522,7 +522,7 @@ if ($pendingPrChecks.Count -gt 0) {
 #   - **Billable:** no takes a card off the timesheet. No line means billable.
 $billingConsts = Get-P20Consts
 $createdRx = '(?m)^' + [regex]::Escape($billingConsts.stamps.created) + '\s*([0-9]{4}-[0-9]{2}-[0-9]{2})'
-$closedRx = '(?m)^' + [regex]::Escape($billingConsts.stamps.closed) + '[^\S\r\n]*([0-9]{4}-[0-9]{2}-[0-9]{2})'
+$closedRx = Get-P20StampDatePattern $billingConsts.stamps.closed
 $prUrlRx = $billingConsts.regex.prUrlLine
 # A person's own tokens: the day a card was moved by hand -- Move -To InProgress
 # writes **Started:**, -To CodeReview writes **Review:** -- read the way git's

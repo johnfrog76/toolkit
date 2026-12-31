@@ -967,6 +967,16 @@ class CardIdTests(unittest.TestCase):
             with self.subTest(name=name):
                 self.assertEqual(card_id(name, self.table["prefixes"]), expected)
 
+    def test_every_row_in_the_closed_stamp_table(self):
+        """``fixtures/parsers/closed-stamp.json``, read by ``Tests/Test-Archive.ps1`` too."""
+        from agent.core.consts import re_closed_stamp_date
+
+        table = json.loads((FIXTURES / "closed-stamp.json").read_text(encoding="utf-8"))
+        for name, text, expected in table["rows"]:
+            with self.subTest(row=name):
+                found = re_closed_stamp_date().search(text)
+                self.assertEqual(found.group(1) if found else None, expected)
+
     def test_every_file_name_in_the_card_files_table(self):
         """``fixtures/parsers/card-files.json``, read by ``Tests/Test-Archive.ps1`` too."""
         from agent.core.parsers import is_card_file

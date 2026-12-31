@@ -127,6 +127,8 @@ bare; `>Docs:` and `>` tab `Docs:` are the Docs token too) counts as no line, so
 writes the value ON THAT SAME LINE (`**Outcome:** shipped`, `> Docs: docs/x.md`) rather than adding a second one,
 keeping the file's line ending and leaving the text on the next line exactly as it was. A bare first
 `**Outcome:**` does not hide a later one that says another word: the move is refused, naming that later line.
+A design file with an empty `**Closed:**` line followed by a dated one is left unfilled, and the design reader,
+which reads the first line, shows no date.
 The date the move reads from a `**Closed:**` (a half-completed design) or `**Created:**` line is likewise only
 what follows it on its own line. Both readers hold it to the rows of `Tests/fixtures/design/states.json`, in both line endings.
 The agent keeps parsed rows on disk by blob sha under a versioned name (`DESIGN_ROWS`, `agent/ado/design.py`),

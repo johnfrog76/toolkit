@@ -233,7 +233,7 @@ function Get-ItemKind {
 # is wrong.
 function Get-P20StampDate {
     param([string]$Content, [string]$Stamp)
-    if ($Content -match ('(?m)^' + [regex]::Escape($Stamp) + '[^\S\r\n]*([0-9]{4}-[0-9]{2}-[0-9]{2})')) { return $Matches[1] }
+    if ($Content -match (Get-P20StampDatePattern $Stamp)) { return $Matches[1] }
     return $null
 }
 
