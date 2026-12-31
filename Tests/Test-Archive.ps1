@@ -1130,7 +1130,9 @@ finally { if (Test-Path $closedDir) { Remove-Item $closedDir -Recurse -Force -Er
 # The verb, typed at a card carrying the empty line.
 $sandbox = New-ArchiveSandbox
 try {
-    Add-CurrentFile $sandbox 'US-908-bare.prompt.md' "# US-908`n`n**Closed:**`nNext line.`n"
+    # Exact bytes, LF throughout: the fixture helper ends a file with the platform's
+    # newline, which on Windows would make this card mixed LF and CRLF.
+    [System.IO.File]::WriteAllText((Join-Path (Join-Path $sandbox 'current') 'US-908-bare.prompt.md'), "# US-908`n`n**Closed:**`nNext line.`n", (New-Object System.Text.UTF8Encoding $false))
     Save-SandboxState $sandbox
     $null = Invoke-Archive @{ File = 'US-908-bare.prompt.md' }
 
