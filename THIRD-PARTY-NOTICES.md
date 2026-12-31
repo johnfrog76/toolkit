@@ -124,7 +124,7 @@ What ships in the browser bundle: 250 packages, besides the web package itself (
 | `@griffel/core` | 1.21.4 |
 | `@griffel/react` | 1.7.8 |
 | `@griffel/style-types` | 1.4.3 |
-| `@reduxjs/toolkit` | 2.16.0 |
+| `@reduxjs/toolkit` | 2.17.0 |
 | `@remix-run/route-pattern` | 0.22.1 |
 | `@standard-schema/spec` | 1.1.0 |
 | `@standard-schema/utils` | 0.3.0 |
@@ -147,7 +147,6 @@ What ships in the browser bundle: 250 packages, besides the web package itself (
 | `@types/react-dom` | 19.3.0 |
 | `@types/unist` | 2.0.11 |
 | `@types/unist` | 3.0.3 |
-| `@types/use-sync-external-store` | 0.0.6 |
 | `bail` | 2.0.2 |
 | `ccount` | 2.0.1 |
 | `character-entities` | 2.0.2 |
@@ -180,7 +179,7 @@ What ships in the browser bundle: 250 packages, besides the web package itself (
 | `hastscript` | 9.0.1 |
 | `html-url-attributes` | 3.0.1 |
 | `html-void-elements` | 3.0.0 |
-| `immer` | 11.2.14 |
+| `immer` | 11.2.26 |
 | `inline-style-parser` | 0.2.7 |
 | `is-alphabetical` | 2.0.1 |
 | `is-alphanumerical` | 2.0.1 |
@@ -244,8 +243,8 @@ What ships in the browser bundle: 250 packages, besides the web package itself (
 | `react-dom` | 19.3.1 |
 | `react-is` | 19.2.6 |
 | `react-markdown` | 10.1.0 |
-| `react-redux` | 9.3.1 |
-| `react-router` | 8.5.4 |
+| `react-redux` | 9.3.3 |
+| `react-router` | 8.5.5 |
 | `recharts` | 3.11.3 |
 | `redux` | 5.0.1 |
 | `redux-thunk` | 3.1.0 |
@@ -256,6 +255,7 @@ What ships in the browser bundle: 250 packages, besides the web package itself (
 | `remark-rehype` | 11.1.2 |
 | `remark-stringify` | 11.0.0 |
 | `reselect` | 5.2.0 |
+| `reselect` | 5.4.0 |
 | `rtl-css-js` | 1.16.1 |
 | `scheduler` | 0.28.0 |
 | `space-separated-tokens` | 2.0.2 |
