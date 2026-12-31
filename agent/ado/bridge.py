@@ -236,7 +236,7 @@ def _read_command_map() -> dict[str, str]:
     global _timeouts
     raw_timeouts = parsed.pop("_timeouts", None)
     if isinstance(raw_timeouts, dict):
-        _timeouts = {str(k): int(v) for k, v in raw_timeouts.items() if str(v).isascii() and str(v).isdigit()}
+        _timeouts = {str(k): s for k, v in raw_timeouts.items() if (s := _whole_seconds(v)) is not None}
     else:
         _timeouts = {}
 
@@ -270,6 +270,26 @@ def command_map(force: bool = False) -> dict[str, str]:
 _timeouts: dict[str, int] = {}
 
 
+def _whole_seconds(value: object) -> int | None:
+    """A declared ``bridgeTimeoutSeconds`` as a positive whole number of
+    seconds, or None for unset: a JSON number that is whole (``30``, ``30.0``)
+    or a string of ASCII digits. A fraction, a bool, zero and a negative are
+    unset."""
+    if isinstance(value, str):
+        if not re.fullmatch(r"[+-]?[0-9]+", value.strip()):
+            return None
+    elif isinstance(value, float):
+        if not value.is_integer():
+            return None
+    elif isinstance(value, bool) or not isinstance(value, int):
+        return None
+    try:
+        seconds = int(value)
+    except ValueError:  # more digits than int() will convert
+        return None
+    return seconds if seconds > 0 else None
+
+
 def command_timeout(name: str) -> int:
     """Per-command timeout: what the command table declared (a core verb's
     ``commands.<Name>.bridgeTimeoutSeconds``, a module verb's Help entry --
@@ -279,16 +299,8 @@ def command_timeout(name: str) -> int:
     if name in _timeouts:
         return _timeouts[name]
     entry = (load_config().get("commands") or {}).get(name) or {}
-    value = entry.get("bridgeTimeoutSeconds")
-    try:
-        if not re.fullmatch(r"[+-]?[0-9]+", str(value).strip()):
-            raise ValueError(value)
-        seconds = int(value)
-    except (TypeError, ValueError):
-        return DEFAULT_TIMEOUT_SECONDS
-    if seconds <= 0:
-        return DEFAULT_TIMEOUT_SECONDS
-    return seconds
+    seconds = _whole_seconds(entry.get("bridgeTimeoutSeconds"))
+    return DEFAULT_TIMEOUT_SECONDS if seconds is None else seconds
 
 
 def reject_reason(params: list[str]) -> str | None:
