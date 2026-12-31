@@ -11,6 +11,117 @@ until the release folds them in here.
 
 ## [Unreleased]
 
+## [1.12.0] - 2026-12-31
+
+### Added
+
+- Triage's seats say what each role takes on: drag a card over a seat to read it, and a screen reader hears it at rest.
+- When a Space sets a quarterly training requirement, the Growth page now shows the four quarters before this one, newest first, each with its hours and a check where the requirement was met. An info icon explains how trainings are counted.
+- A shipped release on Team Agile's Releases tab, and in `Releases`, now splits its cards into planned and
+  shipped, planned and carried forward, and shipped without being planned, shows the theme of the plan it had,
+  and lists the GitHub milestones reached between the release before it and its own tag, each under the one
+  release it was reached in. A release nothing was planned for keeps its one list of cards. When GitHub cannot
+  be read, the cards still show and one sentence says the milestones were not read, with GitHub's reason under it.
+
+### Changed
+
+- On the Backlog, each release's line now says whether it is in progress, planned or already shipped, as the Releases tab names it.
+- The Backlog's **Issues with no card** shows ten issues to a page instead of 25, with its pager centred as on every other list page, so the group reads at a glance.
+- On the Triage card, an issue that only carries a worker size reads `size: Sonnet` rather than `Sonnet`, so it no longer looks as if someone has taken it.
+- On the Triage page, once you choose a priority or a release for a card, Skip reads Next, and sending the card on names what was saved, such as `#12 sorted: p2 · Next ✓`.
+- The Triage page's Target release list, and the Backlog's Milestone and the Board's Release filters, list milestones A to Z, ignoring case; Triage keeps Unscheduled first.
+- Triage severities are now priorities p1 to p4, and the Triage page, the Backlog and the issue page say Priority. Cards and issues still labelled sev1 to sev4 keep reading correctly, and Triage, Route and the issue page write the new names; `Route -Severity` still works as another name for `-Priority`.
+- `Config -Set` on a shortcut's plain name now renames an older entry spelled with the command prefix, such as `aliases.tkWork`, to the plain name, and `Config -Unset` on the plain name removes it under either spelling.
+- Status, the dashboard, the Backlog, Releases, the standup and the commands that take a card's id now read only `.prompt.md` and `.md` files as cards. A file of any other kind that carries a card's id, such as a saved test log or a PDF, is no longer read as a card, and neither is a `.notes.md` note. A card you kept as `.txt` or with no extension needs renaming to `.md`.
+- When a command the agent runs for the web UI refuses, such as a review range that is already written up, the agent now answers 400 with the command's own sentence, and a command that crashes answers 500, so the two no longer look alike.
+- A repository that tags its releases without a leading v (`1.7.0`) is now read as having releases, and a plan named `1.8.0` is a plan, the same as `v1.7.0` and `v1.8.0`.
+- The System page's Environment panel counts your active cards as "active cards", the word the rest of the web interface uses.
+- A plan marked `**Maintenance:** yes` (say 1.7.1, planned after 1.8.0 is tagged) is now its own release in progress, and a stray tag in a later major version (such as 10.0.0 typed for 1.10.0) no longer marks every plan's cards as carried.
+- A confirmation dialog now shows a command's stated refusal, such as removing the Space you are in before switching to another, in plain text, and keeps red for real failures.
+- My Work and My Pull Requests now show a tracker that answered nothing, or one that is not set up yet, in plain text the way the Build panel does, instead of as an alert.
+- The Modules card on System shows Team Agile's switch disabled and off, with the reason in the info tooltip, in a Space where you do not work with agents.
+
+### Fixed
+
+- An open menu, popover or dialog in the web UI is now inside the page's main landmark, so screen reader landmark navigation and accessibility checkers no longer find it outside every landmark.
+- The standup writes an em dash where it wrote a double hyphen: the Standup tab's title and the played standup's plate and title read `Standup — <date>`, as the Triage and Backlog titles do, and the chair's reading and its Next line use it too; what Copy copies is unchanged.
+- `Sync` and `Archive` run from a second, temporary checkout of the Toolkit no longer point every
+  card's template and workflow links into that checkout; a link that already works is kept.
+- A card planned for a release that was tagged without it now shows in the Backlog under the release in progress, marked "Carried from" and the release it was planned for, the way the Releases tab already showed it, instead of staying under the shipped release.
+- The web UI finds a Space's clone where the CLI does: with no `spaceCheckouts` setting, a clone under a nav shortcut's path or at `<wsRoot>/<repo>` now gives the Design tab's product rows their moves and the Backlog's release lines their state.
+- A role, prompt or design file whose `description:` is written as a `>` or `|` block, in single quotes with `''`, with escapes in double quotes, or with a trailing `# comment` now shows its real text (a Triage seat's hint, a prompt's purpose, a design's line) instead of `>-`, doubled quotes, backslashes or the comment; a value the reader cannot be sure of shows nothing.
+- The suggestion line at the head of the Standup tab reads as a sentence: a capital, an em dash between its clauses and a full stop.
+- On the Triage page, saving a priority or a release says what was saved, such as `p2 saved.`, where it said `Routed` although nobody had been given the issue.
+- In the Aurora, Basement, Seaglass and Office themes, and the Lounge's Zen Temple skin, a row menu's three dots stay readable while the menu is hovered or open.
+- An issue labelled `Sev2` or `SEV1`, the earlier spellings, now reads as `p2` or `p1`, and one labelled `Deep-Water` as deep water, on the web Triage page as it does in `Triage`, and `Triage` shows the configured spelling (`p2`) rather than the label's own.
+- The issue counts and type badges on a GitHub Space read a label in any case, so an issue labelled `Bug` or `P2` counts as `bug` or `p2`, and the priority counts follow the priority names Triage uses.
+- The standup now reads a worker label and the walk label ignoring case, as GitHub does, so an issue labelled `Opus` has its worker and one labelled `Verify-Close` is on the walk.
+- The Backlog no longer treats a release as the one in progress when the only card naming it already shipped in an earlier tag, so a waiting card is no longer carried into a release nobody is working on.
+- A release group on the Backlog that exists only because a card was carried into it now shows the cards in play that name that release, as it would if a waiting card named it.
+- `Releases` and `Backlog` now say so when the commits of a release tag could not be read, naming the release, instead of quietly showing a card that shipped there as not shipped; `Backlog -AsJson` carries the sentence as `releases_reason` and `Releases -AsJson` as `releasesReason`.
+- `Backlog` and `Backlog -AsJson` now list a card carried from a tagged release after its release's ranked rows, as the Backlog page does.
+- A backup copy of a card left beside it, such as a `.orig` file from a merge tool or an editor's `~` file, no longer shows as a second card in Status, the Backlog, Releases, the standup or Dashboard's current work, or makes a card verb refuse the card as ambiguous.
+- A standup sentence that counts features now recognises an issue labelled `Enhancement` whatever its capitalisation, instead of falling back to the plain sentence.
+- On the pull request comments page, a reply, a resolve or a draft on a comment that appears in more than one round of a review now stays with that round: it no longer marks the thread's comments in other rounds as resolved or shows on them, and a reply is recorded on that round's comment, from the comments page and with `ReplyPR -Comment <number>`.
+- `StartWork <repo>#<n>` now reads the issue from the repository it names when no card exists yet, and a bare number on a Space that reads several repositories is refused with the `Name the repository:` hint.
+- A shipped release no longer lists cards as carried from a release tagged after it.
+- On a window narrower than 900 px, the deck pages' loading panel is a short panel, so the list or page that replaces it grows downward instead of jumping up.
+- The played standup no longer flashes a light page before its dark room: while it loads, it shows the same centred "Loading the deck..." on the room's dark ground as the deck player.
+- A release's notes and entry count on the Releases tab no longer read an example heading shown in a code block in `CHANGELOG.md` as the release's own section.
+- The Issues filter, the issue page and My Work show your triage ceremony's own priority names, not a fixed list.
+- When a patch release is tagged on top of a newer minor release, Releases no longer credits the minor's cards to the patch; each card shows the release it first shipped in.
+- `NewPrompt <id>` now returns a card you keep as a `.md` file instead of writing a second card for the same id.
+- A card whose work shipped on more than one release line, such as a fix and its backport, now names each of those releases instead of only the latest.
+- A mistyped number, such as a pull request id or -Days, now says what was expected and exits with code 2, instead of printing a raw error and reporting success.
+- `Agent -Port` now refuses a number outside 1 to 65535 straight away, instead of failing when the agent tries to listen.
+- A command that refuses, when run from a script, now reports exit code 2 and prints its reason once, instead of a second "exit code 2" error.
+- `Config -Set` now refuses a shortcut name that already carries the command prefix, such as `aliases.tkHome.path`, instead of writing it into your settings.
+- Saving the org chart with `Staff` on Windows while another program, such as the Org page, has the file open now retries briefly, and if it still cannot replace the file it says so and leaves the file as it was.
+- `Sync` no longer commits a temporary file left behind when saving settings or the org chart was interrupted.
+- `Config`'s hints now name `Config -Schema` with your command prefix, so they can be copied and run.
+- `Sync` now finishes and pushes when it cannot update the hub's `hub.json` after the pull, then says it was not updated, instead of stopping with a general error.
+- `Config -Set web.agentPort` now refuses a number outside 1 to 65535, and `Agent` says which configured port it cannot use instead of reporting it as not set.
+- A reminder that names a card now links to the card, not to a `.notes.md` note beside it with the same id.
+- `Config -Set activeSpace=<slug>` for a Space this machine does not know now names the Spaces it does know and how to add one.
+- `NewWorkReview -Help` now names the file a review is written to.
+- `SendTeams` now refuses a `web.agentPort` outside 1 to 65535 with the message `Agent` gives, instead of trying to reach the agent on that port.
+- A `web.agentPort` that is not a port number no longer prints an error on every import, and `Agent -Help` names the default port instead of that value.
+- `PublishWorkReview` and `UpdateResume` now report a failure when the `Sync` they run refuses, instead of reporting success.
+- `NewWorkReview` with a date left out now refuses with exit 2 and an example, instead of reporting success.
+- `NewWorkReview` now exits 2 when it refuses a date range, an empty range or a review that already exists, instead of printing the reason as JSON and reporting success.
+- A command, such as `SwitchSpace`, `NewPrompt`, `ReplyPR`, `CloseItem`, `EditItem`, `NewItem` or `NewPR`, no longer ends with a false `Error: exit code` after its work succeeded, when a git, gh or az step it does not need failed along the way.
+- `NewWorkReview` with a date that is not on the calendar, such as 2026-02-30, now says which date is wrong instead of printing a general error.
+- `Agent -Help` and `Web -Help` no longer show the default port as configured when `web.agentPort` is not a port; they say the value is not a port.
+- `NewWorkReview` with a range that starts before 1970 or ends after 2099, such as 0001-01-01 to 9999-12-31, now includes all the work in the range, instead of printing a general error or finding no work.
+- On a machine set to a calendar other than the Gregorian one, such as Thai, the dates the growth and review commands write now name the Gregorian year: a new work review's `generated:` date, the name and date of a new growth item or peer review record, and the commits that publish a review or a resume.
+- A reminder with a time of day is now saved with its time zone offset, so it falls due at the same moment on every machine that reads your hub. Reminders you already have keep reading as local time until you edit or snooze them.
+- A completed training you archive still counts toward the Growth page's quarter hours for the quarter it was dated in.
+- `MoveDesign` refuses a move that contradicts an `**Outcome:**` or `> Docs:` line already in the file, instead of keeping the line and reporting a different one.
+- `MoveDesign <id> -To Complete` now finishes a design whose spec was archived but whose note was left in `design/`, moving the note after its spec; `-To Archive` refuses that design instead of stamping it shipped or dropped.
+- The Design tab no longer offers to graduate a note whose spec is already archived, a move that could only fail; it still offers to archive the note as shipped or dropped.
+- Promoting a design note whose title sits under a `## Title` heading to an issue now works, and the thread line is written under the note's title.
+- A design note or spec with an empty `**Outcome:**`, `**Closed:**` or `> Docs:` line no longer takes the next line's text as its value, so it no longer reads as shipped, closed or documented when nobody marked it.
+- The sprint awareness setting and its API note no longer say the Toolkit reads the tracker's iterations or writes the stress log: the Sprint Velocity card shows the sprint files recorded in the hub and the sprint set for the Space.
+- Saving a setting on Windows while another program has the configuration file open now retries briefly, and if it still cannot replace the file it says so and leaves the file as it was.
+- Archiving a hub file that is a relative link to another file in the hub (a design note, a 1:1 session, a growth item, a card or a reminder) now keeps it readable: the link is made again in the archive, still pointing at the same file, and the closed stamp is written, instead of leaving a broken link that was never stamped.
+- `Route -Priority` and `-DeepWater` now create a missing priority (p1 to p4) or deep-water label on the repository before applying it, and no longer fail when the repository lacks one of the other priorities.
+- A GitHub milestone that was closed while some of its issues were still open now reads "not reached" on the milestones panel, on the Stats tab and on Team Agile's Releases tab, instead of "in flight"; it is listed after the reached milestones and counts in neither the reached nor the in-flight tile.
+- A GitHub Space whose address ends in `.git` (as a clone URL does), or carries a `?` or `#` part, now reads the right repository.
+- `Plan` now refuses to rank a card into a release file that has no heading, naming the file, instead of adding a rank no view reads.
+- A deck page that is still loading now shows a centred, labelled loading state that names what is loading, instead of a small spinner pinned to the top that always said "Loading decks...".
+- A missing Azure CLI on Windows now gets the install sentence in My Work and the other Azure DevOps lists, instead of telling you to sign in.
+- A repository with more than a hundred milestones no longer loses the ones past the first hundred: the Milestones card shows them all, and `Route -Milestone` accepts them.
+- The Stats card and the Releases tab now count a milestone's issues the same way, leaving pull requests out, so a milestone reads the same on both.
+- A pull request comment whose reply you drafted in the card now reads Triaged until it is posted, and Resolve posts that reply with the status its decision calls for. `ReplyPR` records `Posted:` on the card, so a reply is never posted twice.
+- A release cut with a lightweight tag now keeps the milestones finished on its release day (up to the end of the day its `CHANGELOG.md` heading dates, or the next release if that comes first) instead of handing them to the next release.
+- On the Releases tab, the "Carried from", "Shipped in" and source badges on a plan row now have a border you can see in every theme, so they read as badges and not loose grey text.
+- On a GitHub Space with several repositories, a command that takes a card id also takes `<repo>#<n>` (for example `NewPrompt toolkit#12`). `NewPrompt` no longer hands back another repository's card for the same number, and a bare number that more than one card carries is refused with every card named.
+- My Pull Requests no longer keeps a pull request under "Needs you" after you voted on it when your Azure DevOps sign-in name differs from your configured email.
+- `Dashboard` now says when a project's pipeline runs can't be read (an empty answer, plain text or an error) and goes on to the next project, instead of skipping it silently or stopping part-way.
+- On the Build panel's runs and on the page for an address that leads nowhere, the open and Go to Home actions now take a single Tab press each, and a screen reader announces them as links.
+- `NewPR -File <card>` now reads the project from a card whose `ADO Link` uses the older `https://<org>.visualstudio.com/<project>/_workitems/...` address, instead of falling back to the current folder's git remote.
+- A lane's hint on the Board no longer wraps in the middle of its `--` dash, so a line never ends on one hyphen and starts on the next.
+
 ## [1.11.0] - 2026-12-14
 
 ### Added

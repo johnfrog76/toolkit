@@ -78,7 +78,9 @@ M2e 1.10.0 The org at work            cut 2026-11-30: one seat prompt, vacate an
         |
 M2f 1.11.0 Triage and the backlog     cut 2026-12-14: Triage hands a card to a seat with a hold, Undo and drag, the Backlog tab and its reorder, the line back from Triage, the Releases timeline
         |
-M4b 1.12.0 The tour                   Kit's narrated tour, and the ten-minute walk on a machine that has never seen the product
+M2g 1.12.0 Releases read true         cut 2026-12-31: priorities p1 to p4, a release's planned, carried and milestones, the Growth quarter history, a refusal said once
+        |
+M4b 1.13.0 The tour                   Kit's narrated tour, and the ten-minute walk on a machine that has never seen the product
         |
 M5         The rename                 a cards core and an ado module; no version
         :
@@ -291,7 +293,13 @@ A GitHub Space's issues are triaged, ranked and released from the web UI.
   releases with their notes and release candidates as a timeline, open on a planned release with its cards
   and any GitHub milestones it wraps, and suggest the next version number.
 
-### M4b -- 1.12.0, the tour
+### M2g -- 1.12.0, releases read true -- cut 2026-12-31
+
+Triage's severities became priorities p1 to p4; a shipped release splits its cards into planned, carried and
+unplanned and lists the GitHub milestones it reached; the Growth page shows the quarters before this one; and a
+command that refuses says so once, with exit code 2, on the command line and in the web UI.
+
+### M4b -- 1.13.0, the tour
 
 **Done when:** Kit's guided tour is narrated and in the launcher, and the ten-minute walk has been timed on a
 machine that has never seen the product (the `VERIFY.md` Gate 12 row 4D77 added, with the time on it).
