@@ -816,6 +816,48 @@ class Timeouts(unittest.TestCase):
         self.assertEqual(bridge.command_timeout("Status"), 30)
 
 
+# Each declared value, as JSON writes it, and the seconds it reads as; None is
+# unset, so the default applies. A fraction is unset rather than rounded.
+DECLARED_TIMEOUTS = (
+    ("30", 30),
+    ("30.0", 30),
+    ('"30"', 30),
+    ('" 30 "', 30),
+    ("30.5", None),
+    ("0", None),
+    ("-5", None),
+    ("true", None),
+    ("null", None),
+    ('"\\u0663\\u0660"', None),  # Arabic-Indic digits for 30
+)
+
+
+class ADeclaredTimeoutIsAWholeNumber(unittest.TestCase):
+    def test_on_the_config_entry(self):
+        for raw, seconds in DECLARED_TIMEOUTS:
+            entry = {"commands": {"Probe": {"bridgeTimeoutSeconds": json.loads(raw)}}}
+            with (
+                self.subTest(raw=raw),
+                mock.patch.object(bridge, "command_map"),
+                mock.patch.object(bridge, "_timeouts", {}),
+                mock.patch.object(bridge, "load_config", return_value=entry),
+            ):
+                self.assertEqual(bridge.command_timeout("Probe"), seconds or bridge.DEFAULT_TIMEOUT_SECONDS)
+
+    def test_in_the_command_table(self):
+        for raw, seconds in DECLARED_TIMEOUTS:
+            out = f'{{"Probe": "Get-Probe", "_timeouts": {{"Probe": {raw}}}}}'
+            done = subprocess.CompletedProcess([], 0, stdout=out, stderr="")
+            with (
+                self.subTest(raw=raw),
+                mock.patch.object(bridge, "host_argv", return_value=["host"]),
+                mock.patch.object(bridge.subprocess, "run", return_value=done),
+                mock.patch.object(bridge, "_timeouts", {}),
+            ):
+                bridge._read_command_map()
+                self.assertEqual(bridge._timeouts.get("Probe"), seconds)
+
+
 class NothingWasCarriedByHand(unittest.TestCase):
     """(d) -- the hand-kept allowlist must not have come across."""
 
