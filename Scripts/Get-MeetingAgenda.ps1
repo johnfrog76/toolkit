@@ -526,7 +526,9 @@ if ($Close) {
 
     if ($DryRun) {
         Write-Host "Would move $managerFolder/current/$sessionName to $managerFolder/archive/$sessionName" -ForegroundColor Yellow
-        Write-Host "Would stamp '$((Get-P20Consts).stamps.closed) $((Get-Date -Format 'yyyy-MM-dd'))'" -ForegroundColor Yellow
+        $have = Get-P20ClosedValue -Content ([string](Get-Content -LiteralPath $filePath -Raw -Encoding UTF8))
+        if ($have) { Write-Host "Would keep '$((Get-P20Consts).stamps.closed) $have'" -ForegroundColor Yellow }
+        else { Write-Host "Would stamp '$((Get-P20Consts).stamps.closed) $((Get-Date -Format 'yyyy-MM-dd'))'" -ForegroundColor Yellow }
         return
     }
 

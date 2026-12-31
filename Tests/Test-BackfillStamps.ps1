@@ -206,6 +206,7 @@ else {
         # A card that was stamped properly, with a Closed date history would NOT
         # give it: the stamp is the record and must survive.
         Write-HubFile 'acme/archive/150-stamped.prompt.md' "# Bug 150`n`n**Created:** 2025-12-01`n**Closed:** 2025-12-24`n"
+        Write-HubFile 'acme/archive/151-bare.prompt.md' "# Bug 151`n`n**Created:** 2025-12-01`n**Closed:**`nNext line.`n"
         Invoke-HubGit '2026-01-12' @('add', '-A')
         Invoke-HubGit '2026-01-12' @('commit', '-q', '-m', 'a stamped card arrives')
 
@@ -225,7 +226,7 @@ else {
         # -WhatIf writes nothing.
         $preview = Invoke-Backfill @('-WhatIf')
         Assert-Equal '-WhatIf exits 0' 0 $preview.ExitCode
-        Assert-True '-WhatIf reports what it would do' ($preview.Output -match 'Would write 3 file') $preview.Output
+        Assert-True '-WhatIf reports what it would do' ($preview.Output -match 'Would write 4 file') $preview.Output
         Assert-True '-WhatIf leaves the working tree clean' (-not (& git -C $hub status --porcelain))
 
         $run = Invoke-Backfill @()
@@ -238,6 +239,8 @@ else {
         Assert-True 'an open card gets Created' ($o -match '(?m)^\*\*Created:\*\* 2026-01-05\r?$') $o
         Assert-True 'and no Closed -- it is not closed' ($o -notmatch '\*\*Closed:\*\*')
         Assert-True 'a stamped card is byte for byte what it was' ([System.Linq.Enumerable]::SequenceEqual($stampedBefore, [System.IO.File]::ReadAllBytes($stamped)))
+        $bare = Get-Content (Join-Path $hub 'acme-corp/archive/151-bare.prompt.md') -Raw
+        Assert-True 'an empty Closed line is filled where it sits' ($bare -match '(?m)^\*\*Closed:\*\* 2026-01-12\nNext line\.' -and ([regex]::Matches($bare, '\*\*Closed:')).Count -eq 1) $bare
         $plan = Get-Content (Join-Path $hub 'acme-corp/archive/Migration-Plan.md') -Raw
         Assert-True 'a plain .md work document is dated too -- a review lists it as work' ($plan -match '(?m)^\*\*Created:\*\* 2026-01-05\r?$' -and $plan -match '(?m)^\*\*Closed:\*\* 2026-01-05\r?$') $plan
         Assert-True 'a dated PR record is not a card and is not stamped' ((Get-Content $record -Raw) -notmatch '\*\*Created:\*\*')

@@ -1015,7 +1015,7 @@ function Get-P20StandupCards {
     #>
     param([string]$CurrentDir, [string]$ArchiveDir, [Parameter(Mandatory)][string]$Pattern)
     $c = Get-P20Consts
-    $closedRx = '(?m)^' + [regex]::Escape([string]$c.stamps.closed) + '\s*([0-9]{4}-[0-9]{2}-[0-9]{2})'
+    $closedRx = '(?m)^' + [regex]::Escape([string]$c.stamps.closed) + '[^\S\r\n]*([0-9]{4}-[0-9]{2}-[0-9]{2})'
     # What moved: the day its work began -- **Started:**, else **Created:** -- and its bullets.
     $startedRx = '(?m)^' + [regex]::Escape([string]$c.stamps.started) + '\s*([0-9]{4}-[0-9]{2}-[0-9]{2})'
     $createdRx = '(?m)^' + [regex]::Escape([string]$c.stamps.created) + '\s*([0-9]{4}-[0-9]{2}-[0-9]{2})'

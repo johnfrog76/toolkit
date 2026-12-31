@@ -220,6 +220,7 @@ through the same `MeetingAgenda -Close`. See [`docs/modules/communication.md`](.
 `MeetingAgenda -Date <YYYY-MM-DD> -Close` when the record has stopped carrying forward. It moves the
 file from `current/` to `archive/`, creates `archive/` if it is not there, and stamps
 `**Closed:** YYYY-MM-DD` — the same stamp `Archive` writes and the one the engagement timeline reads.
+An empty `**Closed:**` line in the session is filled where it sits; a dated one is kept.
 Running it twice is a report, not an error.
 
 It is a switch on `MeetingAgenda` rather than a use of `Archive`, and that is not an oversight:

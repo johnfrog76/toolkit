@@ -699,6 +699,22 @@ class ClosedStampTests(unittest.TestCase):
                 with mock.patch.object(reporting, "hub_root", lambda root=root: root):
                     self.assertEqual(_closed_dates({"promptsFolder": "test"}), ["2026-03-04"])
 
+    def test_an_empty_closed_line_never_takes_the_next_lines_date(self):
+        from unittest import mock
+
+        from agent.ado import reporting
+        from agent.ado.reporting import _closed_dates
+
+        for eol in ("\n", "\r\n"):
+            with self.subTest(eol=eol), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                archive = root / "test" / "archive"
+                archive.mkdir(parents=True)
+                text = f"# US-900{eol}**Closed:**{eol}2026-03-04{eol}"
+                (archive / "US-900-something.prompt.md").write_bytes(text.encode("utf-8"))
+                with mock.patch.object(reporting, "hub_root", lambda root=root: root):
+                    self.assertEqual(_closed_dates({"promptsFolder": "test"}), [])
+
 
 class PrCommentsTests(unittest.TestCase):
     def test_no_pr_section(self):

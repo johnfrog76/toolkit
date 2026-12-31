@@ -192,7 +192,7 @@ After a `---` rule, bold-label lines. **This is the part of the model that is st
 | `**Cover:**` | The card's picture: a path relative to the card's folder, `../assets/<card key>/cover.<ext>`. **No line means no picture**; a line whose file is missing, or that resolves outside the Space's `assets/`, reads as none too | `Cover`, or `NewPrompt -Cover`, through `Set-P20CardLine` | the board's card face, the list's thumbnail, the card page; the model's `cover`. `stamps.cover` |
 | `**Before:**` | The other half of a before/after proof, the same way: `../assets/<card key>/before.<ext>` | `Cover -Before`, or `NewPrompt -Before` | the card page, side by side with the cover; the model's `before`. `stamps.before` |
 | `**Created:**` | `yyyy-MM-dd`, the day the card was made -- or the day the work was, with `NewPrompt -Date` | `NewPrompt` | Daily, reviews, the engagement timeline. `stamps.created` |
-| `**Closed:**` | `yyyy-MM-dd`, the day it was archived. **Never rewritten**: re-archiving does not change when a card closed | `Archive`, through `Add-ClosedStamp.ps1` | the same. `stamps.closed` |
+| `**Closed:**` | `yyyy-MM-dd`, the day it was archived. **Never rewritten**: re-archiving does not change when a card closed. A line with nothing after the token is no date: archiving writes the day on that line | `Archive`, through `Add-ClosedStamp.ps1` | the same. `stamps.closed` |
 
 A verb that adds a footer line to a card that already exists goes through **`Set-P20CardLine`**
 (`Scripts/Set-CardLine.ps1`): the line lands directly above `**Created:**`, and a card that already says

@@ -1044,6 +1044,66 @@ catch {
 }
 finally { Remove-ArchiveSandbox $sandbox }
 
+# -- An empty Closed line is no line ------------------------------------------
+# The stamp's one writer, over the three kinds of file it closes, in both line
+# endings. `|` is a line break; {0} is the day written.
+
+Write-Host "-- An empty Closed line is filled where it sits -------" -ForegroundColor Cyan
+
+. (Join-Path $pkgRoot 'Scripts/Add-ClosedStamp.ps1')
+
+$closedShapes = @(
+    @{ Kind = 'card';    Head = '# US-907: a card|' }
+    @{ Kind = 'session'; Head = '# 1:1 -- 2026-06-12||## Stage|retro|' }
+    @{ Kind = 'design';  Head = '---|description: "d"|---||# A design|' }
+)
+$closedRows = @(
+    @{ Name = 'an empty line is filled';           In = '**Closed:**|Next line.|';            Out = '**Closed:** {0}|Next line.|' }
+    @{ Name = 'spaces and tabs are empty';         In = "**Closed:** `t |2026-01-01|";       Out = '**Closed:** {0}|2026-01-01|' }
+    @{ Name = 'an empty last line with no break';  In = '**Closed:**';                       Out = '**Closed:** {0}' }
+    @{ Name = 'the first empty line only';         In = '**Closed:**|**Closed:**|';          Out = '**Closed:** {0}|**Closed:**|' }
+    @{ Name = 'a dated line stands';               In = '**Closed:** 2020-05-05|';           Out = '**Closed:** 2020-05-05|' }
+    @{ Name = 'a later dated line stands';         In = '**Closed:**|**Closed:** 2020-05-05|'; Out = '**Closed:**|**Closed:** 2020-05-05|' }
+    @{ Name = 'no line is appended';               In = 'Body.|';                            Out = 'Body.|**Closed:** {0}|' }
+)
+$closedDir = Join-Path ([System.IO.Path]::GetTempPath()) ("p20-closed-" + [System.Guid]::NewGuid().Guid.Substring(0, 8))
+New-Item -ItemType Directory -Path $closedDir -Force | Out-Null
+try {
+    $closedPath = Join-Path $closedDir 'file.md'
+    foreach ($shape in $closedShapes) {
+        foreach ($eol in @("`n", "`r`n")) {
+            $ending = 'LF'
+            if ($eol -eq "`r`n") { $ending = 'CRLF' }
+            foreach ($row in $closedRows) {
+                [System.IO.File]::WriteAllText($closedPath, ($shape.Head + $row.In).Replace('|', $eol))
+                Add-ClosedDate -Path $closedPath -Date '2026-03-04'
+                $want = ($shape.Head + ($row.Out -f '2026-03-04')).Replace('|', $eol)
+                Assert-Equal "$($shape.Kind), ${ending}: $($row.Name)" $want ([System.IO.File]::ReadAllText($closedPath))
+            }
+        }
+    }
+}
+catch {
+    Assert-True "the cases ran to the end without a terminating error -- $($_.Exception.Message)" $false
+}
+finally { if (Test-Path $closedDir) { Remove-Item $closedDir -Recurse -Force -ErrorAction SilentlyContinue } }
+
+# The verb, typed at a card carrying the empty line.
+$sandbox = New-ArchiveSandbox
+try {
+    Add-CurrentFile $sandbox 'US-908-bare.prompt.md' "# US-908`n`n**Closed:**`nNext line.`n"
+    Save-SandboxState $sandbox
+    $null = Invoke-Archive @{ File = 'US-908-bare.prompt.md' }
+
+    $archived = [System.IO.File]::ReadAllText((Join-Path $sandbox 'archive/US-908-bare.prompt.md'))
+    Assert-True "Archive fills a card's empty Closed line in place" ($archived.Contains("**Closed:** $today`nNext line."))
+    Assert-Equal "and adds no second line" 1 ([regex]::Matches($archived, '(?m)^\*\*Closed:\*\*')).Count
+}
+catch {
+    Assert-True "the cases ran to the end without a terminating error -- $($_.Exception.Message)" $false
+}
+finally { Remove-ArchiveSandbox $sandbox }
+
 # -- The writer itself: create normalises, edit does not ----------------------
 #
 # The two halves of the byte contract, asserted on Write-CardText directly
