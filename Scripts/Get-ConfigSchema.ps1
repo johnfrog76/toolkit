@@ -751,7 +751,7 @@ function Test-P20ConfigValue {
             $allowed = @($Row.allowed)
             $trimmed = $raw.Trim()
             if ($allowed.Count -eq 0) {
-                # activeOrg with no orgs resolved. Nothing to check it against,
+                # activeSpace with no orgs resolved. Nothing to check it against,
                 # and refusing every value would be worse than accepting one.
                 $result.Ok = $true; $result.Value = $trimmed; return $result
             }

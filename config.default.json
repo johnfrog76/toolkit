@@ -471,7 +471,7 @@
       "usage": "{cliPrefix}Config [-List] [-Set <key>=<value>] [-Unset <key>] [-Schema] [-AsJson] [-Local] [-Hub] [-Help]",
       "switches": {
         "-List": "Every resolved setting with the file it came from: default, hub, local or env. The default when no other switch is given",
-        "-Set": "One key=value pair, repeatable. Dotted paths: email, activeOrg, features.growth, web.corsOrigins (a JSON array), orgs.<slug>.status",
+        "-Set": "One or more key=value pairs, comma-separated (-Set a=1,b=2), never -Set repeated. Dotted paths: email, activeSpace, features.growth, web.corsOrigins (a JSON array), spaces.<slug>.status",
         "-Unset": "Remove a local override. The hub's value and the shipped default stand. spaces.<slug> with -Hub un-declares a Space (its folder stays)",
         "-Schema": "What may be set: key, scope, type, allowed values and one line of help. -Schema -AsJson is what the web card's tooltips come from",
         "-AsJson": "Machine-readable output for -List and -Schema -- what GET /api/config and GET /api/config/schema read through the bridge",
@@ -482,7 +482,7 @@
       "examples": [
         "{cliPrefix}Config",
         "{cliPrefix}Config -Set email=you@example.com",
-        "{cliPrefix}Config -Set features.growth=true -Set activeOrg=acme",
+        "{cliPrefix}Config -Set features.growth=true,activeSpace=acme",
         "{cliPrefix}Config -Set orgs.acme.status=archive",
         "{cliPrefix}Config -Unset email",
         "{cliPrefix}Config -Schema"
