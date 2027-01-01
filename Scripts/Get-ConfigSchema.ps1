@@ -269,9 +269,9 @@ function Get-P20ConfigSchema {
 
       -DefaultConfig takes the parsed config.default.json (the caller has
       usually read it already); -Spaces takes the resolved org list, which is what
-      turns `activeOrg`'s allowed values and the `spaces.<slug>.*` rows into real
+      turns `activeSpace`'s allowed values and the `spaces.<slug>.*` rows into real
       names rather than a pattern. Both optional: with neither, the schema is
-      still complete, `activeOrg` simply lists no slugs.
+      still complete, `activeSpace` simply lists no slugs.
     #>
     [CmdletBinding()]
     param(
@@ -290,7 +290,7 @@ function Get-P20ConfigSchema {
 
     $rows += New-P20SchemaRow -Key 'email' -Scope 'machine' -Type 'string' -Help 'Who "me" is, for the ADO lookups that filter by a person -- MyPRs, Dashboard, MyWork and the three agent routes. Empty falls back to branchUser if it is an address, then to az account show.'
     $rows += New-P20SchemaRow -Key 'branchUser' -Scope 'machine' -Type 'string' -Help 'Branch-name prefix, and the name the web shell greets you by. Defaults to your OS username.'
-    $rows += New-P20SchemaRow -Key 'activeSpace' -Scope 'machine' -Type 'enum' -Allowed $slugs -Help 'Which Srg every command scopes to. SwitchOrg writes the same key.'
+    $rows += New-P20SchemaRow -Key 'activeSpace' -Scope 'machine' -Type 'enum' -Allowed $slugs -Help 'Which Space every command scopes to. SwitchSpace writes the same key.'
     $rows += New-P20SchemaRow -Key 'promptsRoot' -Scope 'machine' -Type 'path' -Help 'Your hub -- where prompt files live. Not this repo. PROMPTS_ROOT in the environment overrides it.'
     $rows += New-P20SchemaRow -Key 'wsRoot' -Scope 'machine' -Type 'path' -Help 'Where your code repositories are checked out, exported as WS_ROOT for scripts and child processes.'
     $rows += New-P20SchemaRow -Key 'agenticExtensionPath' -Scope 'machine' -Type 'path' -Help 'A folder of your own whose copy of a shipped agentic prompt wins on this machine (absolute, or relative to the hub). A name the folder does not carry falls back to the package. Empty: the shipped set.'
