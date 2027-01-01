@@ -829,6 +829,11 @@ DECLARED_TIMEOUTS = (
     ("true", None),
     ("null", None),
     ('"\\u0663\\u0660"', None),  # Arabic-Indic digits for 30
+    ("86400", 86400),
+    ("86401", None),
+    ("1e300", None),
+    ("1000000000000000000000000000000", None),
+    ('"1000000000000000000000000000000"', None),
 )
 
 
@@ -841,6 +846,7 @@ class ADeclaredTimeoutIsAWholeNumber(unittest.TestCase):
                 mock.patch.object(bridge, "command_map"),
                 mock.patch.object(bridge, "_timeouts", {}),
                 mock.patch.object(bridge, "load_config", return_value=entry),
+                mock.patch.object(bridge, "write_log"),
             ):
                 self.assertEqual(bridge.command_timeout("Probe"), seconds or bridge.DEFAULT_TIMEOUT_SECONDS)
 
@@ -853,9 +859,49 @@ class ADeclaredTimeoutIsAWholeNumber(unittest.TestCase):
                 mock.patch.object(bridge, "host_argv", return_value=["host"]),
                 mock.patch.object(bridge.subprocess, "run", return_value=done),
                 mock.patch.object(bridge, "_timeouts", {}),
+                mock.patch.object(bridge, "write_log"),
             ):
                 bridge._read_command_map()
                 self.assertEqual(bridge._timeouts.get("Probe"), seconds)
+
+    def test_a_value_above_the_ceiling_is_logged_and_a_zero_is_not(self):
+        for value, lines in ((10**30, 1), (0, 0)):
+            entry = {"commands": {"Probe": {"bridgeTimeoutSeconds": value}}}
+            with (
+                self.subTest(value=value),
+                mock.patch.object(bridge, "command_map"),
+                mock.patch.object(bridge, "_timeouts", {}),
+                mock.patch.object(bridge, "load_config", return_value=entry),
+                mock.patch.object(bridge, "write_log") as log,
+            ):
+                bridge.command_timeout("Probe")
+                self.assertEqual(log.call_count, lines)
+                if lines:
+                    level, source, detail = log.call_args.args
+                    self.assertEqual((level, source), ("WARN", "Agent/Probe"))
+                    self.assertIn(f"bridgeTimeoutSeconds {value} ", detail)
+
+    def test_a_huge_declared_timeout_still_runs_the_verb(self):
+        given: list[int] = []
+
+        def fake_run_tree(argv, timeout, **kwargs):
+            given.append(timeout)
+            return subprocess.CompletedProcess(argv, 0, stdout="", stderr="")
+
+        host = hosts.PowerShellHost("pwsh", "/fake/pwsh")
+        entry = {"commands": {"Probe": {"bridgeTimeoutSeconds": 10**30}}}
+        with (
+            mock.patch.object(bridge, "resolve_host", return_value=host),
+            mock.patch.object(hosts, "resolve_host", return_value=host),
+            mock.patch.object(bridge, "command_map", return_value={"Probe": "Get-Probe"}),
+            mock.patch.object(bridge, "_timeouts", {}),
+            mock.patch.object(bridge, "load_config", return_value=entry),
+            mock.patch.object(bridge, "run_tree", fake_run_tree),
+            mock.patch.object(bridge, "write_log"),
+        ):
+            body = client.post("/api/cmd/Probe", json={"params": []}).json()
+        self.assertEqual(body["status"], "success")
+        self.assertEqual(given, [bridge.DEFAULT_TIMEOUT_SECONDS])
 
 
 class NothingWasCarriedByHand(unittest.TestCase):

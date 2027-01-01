@@ -80,6 +80,10 @@ MODULE_COMMANDS_SUFFIX = ".commands.psd1"
 # a shorter leash says so in config rather than here.
 DEFAULT_TIMEOUT_SECONDS = 120
 
+# One day. Anything longer is a typo, not a plan, and a value past what
+# subprocess.run can hold would otherwise answer 500.
+MAX_TIMEOUT_SECONDS = 86400
+
 # Reading the map costs a PowerShell start, so it is cached -- but keyed on the
 # mtimes of what the table is built from, not forever. Edit utilities.psm1,
 # flip a flag in config.local.json or add a Config/*.commands.psd1 and the next
@@ -236,7 +240,7 @@ def _read_command_map() -> dict[str, str]:
     global _timeouts
     raw_timeouts = parsed.pop("_timeouts", None)
     if isinstance(raw_timeouts, dict):
-        _timeouts = {str(k): s for k, v in raw_timeouts.items() if (s := _whole_seconds(v)) is not None}
+        _timeouts = {str(k): s for k, v in raw_timeouts.items() if (s := _declared_seconds(str(k), v)) is not None}
     else:
         _timeouts = {}
 
@@ -290,6 +294,21 @@ def _whole_seconds(value: object) -> int | None:
     return seconds if seconds > 0 else None
 
 
+def _declared_seconds(name: str, value: object) -> int | None:
+    """``_whole_seconds``, with a value above ``MAX_TIMEOUT_SECONDS`` read as
+    unset too, and said in the log so a person can find out why."""
+    seconds = _whole_seconds(value)
+    if seconds is None or seconds <= MAX_TIMEOUT_SECONDS:
+        return seconds
+    write_log(
+        "WARN",
+        f"Agent/{name}",
+        f"bridgeTimeoutSeconds {str(value)[:40]} is above the {MAX_TIMEOUT_SECONDS} s ceiling; "
+        f"the default {DEFAULT_TIMEOUT_SECONDS} s applies",
+    )
+    return None
+
+
 def command_timeout(name: str) -> int:
     """Per-command timeout: what the command table declared (a core verb's
     ``commands.<Name>.bridgeTimeoutSeconds``, a module verb's Help entry --
@@ -299,7 +318,7 @@ def command_timeout(name: str) -> int:
     if name in _timeouts:
         return _timeouts[name]
     entry = (load_config().get("commands") or {}).get(name) or {}
-    seconds = _whole_seconds(entry.get("bridgeTimeoutSeconds"))
+    seconds = _declared_seconds(name, entry.get("bridgeTimeoutSeconds"))
     return DEFAULT_TIMEOUT_SECONDS if seconds is None else seconds
 
 
