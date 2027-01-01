@@ -2685,7 +2685,7 @@ function global:Get-P20CommandMap {
     # for every verb that declares one, from config.default.json for a core verb
     # and from Config/<module>.commands.psd1's Help for a module verb -- the
     # agent never reads a data file, so the one table it reads carries both.
-    #
+    # Each value is carried as declared: the agent is the one that reads it.
     $table = [ordered]@{}
     foreach ($k in $s.CommandMap.Keys) { $table[$k] = $s.CommandMap[$k] }
     $timeouts = [ordered]@{}
@@ -2695,7 +2695,7 @@ function global:Get-P20CommandMap {
         $declared = $null
         if ($help -is [System.Collections.IDictionary]) { if ($help.Contains('bridgeTimeoutSeconds')) { $declared = $help['bridgeTimeoutSeconds'] } }
         elseif ($help.PSObject.Properties['bridgeTimeoutSeconds']) { $declared = $help.bridgeTimeoutSeconds }
-        if ($null -ne $declared -and [int]$declared -gt 0) { $timeouts[$k] = [int]$declared }
+        if ($null -ne $declared) { $timeouts[$k] = $declared }
     }
     $table['_timeouts'] = $timeouts
     return ($table | ConvertTo-Json -Compress)
