@@ -48,10 +48,10 @@
 # PowerShell and wants the proof before it merges asks for it with the `ci` label.
 # The label works on an open pull request: `labeled` is a trigger, so adding it
 # starts a run on the head as it stands, with both Windows jobs in it, and no push
-# is needed. The cost is that ANY label added to a pull request starts a run, and
-# that run takes the place of one still in progress in the pull request's
-# concurrency group. Nothing is lost but time: the new run is the whole workflow
-# on the same head, never a part of it, so Verify always sums up a full run. The
+# is needed. The cost is that ANY label added to a pull request starts a run: a
+# whole-workflow run on the same head, which waits for the run in progress rather
+# than cancelling it (the concurrency block below), so Verify always sums up a full
+# run. Nothing is lost but time. The
 # Actions tab's button still runs Windows on any branch
 # (`gh workflow run verify.yml --ref <branch>`).
 # A local run on each host remains the proof for a change.
@@ -90,7 +90,12 @@ on:
 permissions:
   contents: read
 
-# A newer push to the same pull request replaces the run in progress. A push to
+# A newer push to the same pull request replaces the run in progress; nothing else
+# does. An `opened`, `reopened` or `labeled` run -- `gh pr create --label ci` sends
+# the first and the last in the same second -- is at the same head as the run going,
+# so it waits in the group instead of cancelling it, and the pull request's checks
+# at its head never hold a cancelled job. A third event at that head while one waits
+# replaces the waiting run, which is cancelled before it has any jobs. A push to
 # main never cancels the run before it, and never waits behind one either: a
 # group holds one running and one pending run, and a newer pending run replaces
 # the older, so merges in quick succession would leave a cancelled run that
@@ -100,7 +105,7 @@ permissions:
 # main cannot take its place in the queue: a scheduled run is never cancelled.
 concurrency:
   group: verify-${{ github.event_name == 'schedule' && 'schedule' || (github.event_name == 'push' && github.sha || github.ref) }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' && github.event.action == 'synchronize' }}
 
 jobs:
   changes:
