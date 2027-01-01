@@ -400,8 +400,8 @@ try {
 catch {
     Assert-True 'ps51''s rule evaluates as PowerShell' $false "$($_.Exception.Message) / $ps51Ps"
 }
-Assert-True 'a scheduled run has a concurrency group of its own and cancel-in-progress is only for pull requests' `
-    (($workflow -match "group: verify-\$\{\{ github\.event_name == 'schedule'") -and ($workflow -match "cancel-in-progress: \$\{\{ github\.event_name == 'pull_request' \}\}"))
+Assert-True 'a scheduled run has a concurrency group of its own and cancel-in-progress is only for a new head on a pull request' `
+    (($workflow -match "group: verify-\$\{\{ github\.event_name == 'schedule'") -and ($workflow -match "cancel-in-progress: \$\{\{ github\.event_name == 'pull_request' && github\.event\.action == 'synchronize' \}\}"))
 Assert-True 'a push to main has the concurrency group of its own commit, so no run on main queues behind or replaces another' `
     ($workflow -match "(?m)^\s+group: verify-\$\{\{ github\.event_name == 'schedule' && 'schedule' \|\| \(github\.event_name == 'push' && github\.sha \|\| github\.ref\) \}\}\s*$")
 Assert-True 'every job in verify.yml has a timeout (a step may carry its own as well)' (($jobCount -eq $wfJobs.Count) -and ([regex]::Matches($workflow, '(?m)^ {4}timeout-minutes: \d+').Count -eq $jobCount)) "$jobCount runs-on, $($wfJobs.Count) jobs"
