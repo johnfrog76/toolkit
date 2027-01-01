@@ -294,12 +294,22 @@ def _whole_seconds(value: object) -> int | None:
     return seconds if seconds > 0 else None
 
 
+# The (verb, value) pairs already logged as above the ceiling, so a value
+# read on every call says so once rather than on every page draw.
+_warned: set[tuple[str, str]] = set()
+
+
 def _declared_seconds(name: str, value: object) -> int | None:
     """``_whole_seconds``, with a value above ``MAX_TIMEOUT_SECONDS`` read as
-    unset too, and said in the log so a person can find out why."""
+    unset too, and said in the log -- once per verb and value -- so a person
+    can find out why."""
     seconds = _whole_seconds(value)
     if seconds is None or seconds <= MAX_TIMEOUT_SECONDS:
         return seconds
+    key = (name, str(value))
+    if key in _warned:
+        return None
+    _warned.add(key)
     write_log(
         "WARN",
         f"Agent/{name}",

@@ -864,7 +864,7 @@ class ADeclaredTimeoutIsAWholeNumber(unittest.TestCase):
                 bridge._read_command_map()
                 self.assertEqual(bridge._timeouts.get("Probe"), seconds)
 
-    def test_a_value_above_the_ceiling_is_logged_and_a_zero_is_not(self):
+    def test_a_value_above_the_ceiling_is_logged_once_and_a_zero_is_not(self):
         for value, lines in ((10**30, 1), (0, 0)):
             entry = {"commands": {"Probe": {"bridgeTimeoutSeconds": value}}}
             with (
@@ -873,9 +873,11 @@ class ADeclaredTimeoutIsAWholeNumber(unittest.TestCase):
                 mock.patch.object(bridge, "_timeouts", {}),
                 mock.patch.object(bridge, "load_config", return_value=entry),
                 mock.patch.object(bridge, "write_log") as log,
+                mock.patch.object(bridge, "_warned", set()),
             ):
                 bridge.command_timeout("Probe")
-                self.assertEqual(log.call_count, lines)
+                bridge.command_timeout("Probe")
+                self.assertEqual(log.call_count, lines, "a second read of the same value logs nothing")
                 if lines:
                     level, source, detail = log.call_args.args
                     self.assertEqual((level, source), ("WARN", "Agent/Probe"))
@@ -901,6 +903,7 @@ class ADeclaredTimeoutIsAWholeNumber(unittest.TestCase):
         ):
             body = client.post("/api/cmd/Probe", json={"params": []}).json()
         self.assertEqual(body["status"], "success")
+        # The stand-in cannot overflow; what proves the fix is the timeout it was handed.
         self.assertEqual(given, [bridge.DEFAULT_TIMEOUT_SECONDS])
 
 

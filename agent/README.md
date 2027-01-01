@@ -954,7 +954,7 @@ import, and an ADO round trip is slower than that again. The values that differ 
 command file (`Config/<module>.commands.psd1`): longer for a verb that calls a model or runs the
 suite, shorter for a read the UI polls, such as `Status`, which must not hold a connection for two
 minutes while `az` hangs. The ceiling is 86400 seconds; a value above it is ignored, the default
-applies, and a WARN line in the usage log says so.
+applies, and a WARN line in the usage log says so, once per verb and value.
 
 ### One thing to know about `success`
 
