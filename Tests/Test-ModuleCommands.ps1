@@ -657,8 +657,16 @@ $timeoutCfg = Get-Content $timeoutCfgPath -Raw -Encoding UTF8 | ConvertFrom-Json
 $timeoutOutPath = Join-Path $timeoutPkg 'map.json'
 $timeoutSnippet = "[System.IO.File]::WriteAllText('$($timeoutOutPath -replace "'", "''")', (Get-P20CommandMap))"
 
+# In the host the suite runs in, not a typed pwsh: under Windows PowerShell 5.1
+# the table must be serialized by 5.1, which reads a huge number its own way.
+function Invoke-TimeoutMap {
+    $modulePath = (Join-Path $timeoutPkg 'utilities.psm1') -replace "'", "''"
+    $out = Invoke-P20TestHost -Command "`$ErrorActionPreference = 'Continue'; Import-Module '$modulePath' -Force -DisableNameChecking; $timeoutSnippet"
+    return (($out | ForEach-Object { $_.ToString() }) -join "`n")
+}
+
 # The verbs the table holds, less any the config has no entry for.
-$null = Invoke-InScratch -Package $timeoutPkg -Snippet $timeoutSnippet
+$null = Invoke-TimeoutMap
 $verbs = @((Get-Content $timeoutOutPath -Raw -Encoding UTF8 | ConvertFrom-Json).PSObject.Properties.Name |
         Where-Object { $_ -ne '_timeouts' -and $timeoutCfg.commands.PSObject.Properties[$_] })
 Assert-True 'timeouts: there is a verb for every row, and one to leave undeclared' `
@@ -673,7 +681,7 @@ for ($i = 0; $i -lt $timeoutRows.Count; $i++) {
 [System.IO.File]::WriteAllText($timeoutCfgPath, ($timeoutCfg | ConvertTo-Json -Depth 12), (New-Object System.Text.UTF8Encoding($false)))
 
 Remove-Item $timeoutOutPath -Force
-$timeoutOut = Invoke-InScratch -Package $timeoutPkg -Snippet $timeoutSnippet
+$timeoutOut = Invoke-TimeoutMap
 $timeoutJson = if (Test-Path $timeoutOutPath) { Get-Content $timeoutOutPath -Raw -Encoding UTF8 } else { '' }
 $carried = if ($timeoutJson) { ($timeoutJson | ConvertFrom-Json)._timeouts } else { $null }
 Assert-True 'timeouts: the command table is still valid JSON' ($null -ne $carried) $timeoutOut
