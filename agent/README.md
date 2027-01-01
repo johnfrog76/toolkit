@@ -953,7 +953,9 @@ import, and an ADO round trip is slower than that again. The values that differ 
 `config.default.json`'s `commands.<Name>` entries and in a verb's `Help` entry in a module's
 command file (`Config/<module>.commands.psd1`): longer for a verb that calls a model or runs the
 suite, shorter for a read the UI polls, such as `Status`, which must not hold a connection for two
-minutes while `az` hangs. The ceiling is 86400 seconds; a value above it is ignored, the default
+minutes while `az` hangs. The command table carries the value
+as declared, and the agent alone reads it: a positive whole number, and anything else is unset. The
+ceiling is 86400 seconds; a value above it is ignored, the default
 applies, and a WARN line in the usage log says so, once per verb and value.
 
 ### One thing to know about `success`
