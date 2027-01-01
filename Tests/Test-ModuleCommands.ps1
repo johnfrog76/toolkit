@@ -639,6 +639,78 @@ if ((Test-Path $growthPsd1) -and (Test-Path $growthPs1)) {
     Assert-True 'no wrapper bakes in a prefix' ($ps1Text -cnotmatch '[''"][^''"]*\bgo[A-Z]')
 }
 
+# -- A declared bridge timeout travels as declared -----------------------------
+# One table, Tests/fixtures/parsers/bridge-timeouts.json, which Tests/test_bridge.py
+# reads too. Each row's value is set on a core verb of its own in a scratch
+# package's committed config. Only `declared` is asserted: `seconds` is the
+# agent's rule, and the CLI does not hold a copy of it.
+Write-Host ""
+Write-Host "  Bridge timeouts" -ForegroundColor Magenta
+
+$timeoutRows = @((Get-Content (Join-Path $testDir 'fixtures/parsers/bridge-timeouts.json') -Raw -Encoding UTF8 | ConvertFrom-Json).rows)
+$timeoutPkg = New-ScratchPackage -Name 'timeouts'
+Set-ScratchConfig -Package $timeoutPkg -Local @{ quietStart = $true }
+$timeoutCfgPath = Join-Path $timeoutPkg 'config.default.json'
+$timeoutCfg = Get-Content $timeoutCfgPath -Raw -Encoding UTF8 | ConvertFrom-Json
+
+# Written to a file so no console encoding sits between the table and the assertion.
+$timeoutOutPath = Join-Path $timeoutPkg 'map.json'
+$timeoutSnippet = "[System.IO.File]::WriteAllText('$($timeoutOutPath -replace "'", "''")', (Get-P20CommandMap))"
+
+# In the host the suite runs in, not a typed pwsh: under Windows PowerShell 5.1
+# the table must be serialized by 5.1, which reads a huge number its own way.
+function Invoke-TimeoutMap {
+    $modulePath = (Join-Path $timeoutPkg 'utilities.psm1') -replace "'", "''"
+    $out = Invoke-P20TestHost -Command "`$ErrorActionPreference = 'Continue'; Import-Module '$modulePath' -Force -DisableNameChecking; $timeoutSnippet"
+    return (($out | ForEach-Object { $_.ToString() }) -join "`n")
+}
+
+# The verbs the table holds, less any the config has no entry for.
+$null = Invoke-TimeoutMap
+$verbs = @((Get-Content $timeoutOutPath -Raw -Encoding UTF8 | ConvertFrom-Json).PSObject.Properties.Name |
+        Where-Object { $_ -ne '_timeouts' -and $timeoutCfg.commands.PSObject.Properties[$_] })
+Assert-True 'timeouts: there is a verb for every row, and one to leave undeclared' `
+    ($verbs.Count -gt $timeoutRows.Count) "$($verbs.Count) verbs, $($timeoutRows.Count) rows"
+
+foreach ($entry in $timeoutCfg.commands.PSObject.Properties) {
+    if ($entry.Value.PSObject.Properties['bridgeTimeoutSeconds']) { $entry.Value.PSObject.Properties.Remove('bridgeTimeoutSeconds') }
+}
+for ($i = 0; $i -lt $timeoutRows.Count; $i++) {
+    $timeoutCfg.commands.($verbs[$i]) | Add-Member -NotePropertyName 'bridgeTimeoutSeconds' -NotePropertyValue $timeoutRows[$i].declared -Force
+}
+[System.IO.File]::WriteAllText($timeoutCfgPath, ($timeoutCfg | ConvertTo-Json -Depth 12), (New-Object System.Text.UTF8Encoding($false)))
+
+Remove-Item $timeoutOutPath -Force
+$timeoutOut = Invoke-TimeoutMap
+$timeoutJson = if (Test-Path $timeoutOutPath) { Get-Content $timeoutOutPath -Raw -Encoding UTF8 } else { '' }
+$carried = if ($timeoutJson) { ($timeoutJson | ConvertFrom-Json)._timeouts } else { $null }
+Assert-True 'timeouts: the command table is still valid JSON' ($null -ne $carried) $timeoutOut
+
+# Strings and bools match in kind and value; numbers as doubles, because a huge one is read back in whichever type the host picks.
+function Test-SameDeclared {
+    param($Expected, $Actual)
+    if ($Expected -is [string]) { return ($Actual -is [string]) -and ($Actual -ceq $Expected) }
+    if ($Expected -is [bool]) { return ($Actual -is [bool]) -and ($Actual -eq $Expected) }
+    if ($null -eq $Actual -or $Actual -is [string] -or $Actual -is [bool]) { return $false }
+    return [double]::Parse("$Actual", [cultureinfo]::InvariantCulture) -eq [double]::Parse("$Expected", [cultureinfo]::InvariantCulture)
+}
+
+for ($i = 0; $i -lt $timeoutRows.Count; $i++) {
+    $declared = $timeoutRows[$i].declared
+    $verb = $verbs[$i]
+    $found = if ($carried) { $carried.PSObject.Properties[$verb] } else { $null }
+    $shown = ConvertTo-Json -InputObject $declared -Compress
+    if ($null -eq $declared) {
+        Assert-True 'timeouts: a declared null has no entry' ($null -ne $carried -and $null -eq $found) $timeoutJson
+    }
+    else {
+        Assert-True "timeouts: row $i, $shown, is carried as declared" `
+            ($null -ne $found -and (Test-SameDeclared $declared $found.Value)) $timeoutJson
+    }
+}
+Assert-True 'timeouts: a verb with no declared value has no entry' `
+    ($null -ne $carried -and @($carried.PSObject.Properties.Name).Count -eq @($timeoutRows | Where-Object { $null -ne $_.declared }).Count) $timeoutJson
+
 }
 catch {
     Assert-True 'the cases ran to the end without a terminating error' $false $_.Exception.Message

@@ -1,0 +1,22 @@
+{
+  "_": "ONE table of declared bridgeTimeoutSeconds values, read by both halves. The CLI carries each declared value to the agent unchanged (Get-P20CommandMap, tkTestToolkit -ModuleCommands); the agent reads it as seconds, null meaning unset so the default applies (agent/ado/bridge.py, Tests/test_bridge.py). A declared null is no declaration at all.",
+  "rows": [
+    { "declared": 30, "seconds": 30 },
+    { "declared": 30.0, "seconds": 30 },
+    { "declared": "30", "seconds": 30 },
+    { "declared": " 30 ", "seconds": 30 },
+    { "declared": 30.5, "seconds": null },
+    { "declared": 31.5, "seconds": null },
+    { "declared": 0, "seconds": null },
+    { "declared": -5, "seconds": null },
+    { "declared": true, "seconds": null },
+    { "declared": false, "seconds": null },
+    { "declared": null, "seconds": null },
+    { "declared": "\u0663\u0660", "seconds": null },
+    { "declared": 86400, "seconds": 86400 },
+    { "declared": 86401, "seconds": null },
+    { "declared": 1e300, "seconds": null },
+    { "declared": 1000000000000000000000000000000, "seconds": null },
+    { "declared": "1000000000000000000000000000000", "seconds": null }
+  ]
+}

@@ -817,27 +817,19 @@ class Timeouts(unittest.TestCase):
 
 
 # Each declared value, as JSON writes it, and the seconds it reads as; None is
-# unset, so the default applies. A fraction is unset rather than rounded.
-DECLARED_TIMEOUTS = (
-    ("30", 30),
-    ("30.0", 30),
-    ('"30"', 30),
-    ('" 30 "', 30),
-    ("30.5", None),
-    ("0", None),
-    ("-5", None),
-    ("true", None),
-    ("null", None),
-    ('"\\u0663\\u0660"', None),  # Arabic-Indic digits for 30
-    ("86400", 86400),
-    ("86401", None),
-    ("1e300", None),
-    ("1000000000000000000000000000000", None),
-    ('"1000000000000000000000000000000"', None),
+# unset, so the default applies. The CLI suite reads the same fixture.
+DECLARED_TIMEOUTS = tuple(
+    (json.dumps(row["declared"]), row["seconds"])
+    for row in json.loads(
+        (PKG_ROOT / "Tests" / "fixtures" / "parsers" / "bridge-timeouts.json").read_text(encoding="utf-8")
+    )["rows"]
 )
 
 
 class ADeclaredTimeoutIsAWholeNumber(unittest.TestCase):
+    """The rows of Tests/fixtures/parsers/bridge-timeouts.json, which the CLI
+    suite reads too, on both paths a declared value reaches the agent by."""
+
     def test_on_the_config_entry(self):
         for raw, seconds in DECLARED_TIMEOUTS:
             entry = {"commands": {"Probe": {"bridgeTimeoutSeconds": json.loads(raw)}}}
