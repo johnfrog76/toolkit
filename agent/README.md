@@ -949,9 +949,12 @@ prefixed one, for the same reason the invocation uses the function.
 
 On the verb's own entry in `config.default.json`, beside its help text, rather than in a second
 table here. Absent, the bridge allows 120 seconds -- the floor is a PowerShell start plus a module
-import, and an ADO round trip is slower than that again. Three verbs say otherwise today:
-`TestToolkit` and `AddPRReview` get 300, `Status` gets 30 because the UI polls it and a read must
-not hold a connection for two minutes while `az` hangs.
+import, and an ADO round trip is slower than that again. The values that differ are in
+`config.default.json`'s `commands.<Name>` entries and in a verb's `Help` entry in a module's
+command file (`Config/<module>.commands.psd1`): longer for a verb that calls a model or runs the
+suite, shorter for a read the UI polls, such as `Status`, which must not hold a connection for two
+minutes while `az` hangs. The ceiling is 86400 seconds; a value above it is ignored, the default
+applies, and a WARN line in the usage log says so, once per verb and value.
 
 ### One thing to know about `success`
 
