@@ -344,7 +344,7 @@ function Get-P20ConfigSchema {
 
     foreach ($flag in (Get-P20EngineerFeatureKeys)) {
         $rows += New-P20SchemaRow -Key "features.$flag" -Scope 'machine' -Type 'bool' `
-            -Help "Switch the $flag module on or off in all three halves at once. A feature flag's scope is the engineer, so it holds steady across activeOrg and an org cannot override it."
+            -Help "Switch the $flag module on or off in all three halves at once. A feature flag's scope is the engineer, so it holds steady across activeSpace and an org cannot override it."
     }
 
     # Azure DevOps is not a module, and its flag is not a plain on/off: ABSENT is

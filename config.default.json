@@ -11,7 +11,7 @@
   "_storeSync": "How the prompt store is kept in sync -- 'git' or 'none'. Default none: the tool writes files into a directory and has no opinion about what you do with it. State derivation never reads git (spec 1.3), so the WORKFLOW loses nothing. Reporting is different: review generation reads git log, and cards created before created/closed stamps existed can only be dated from history. If you intend to generate reviews over an existing corpus, set this to 'git' and keep the history. The hub may declare this itself, in <promptsRoot>/hub.json -- whether the store is a git repository is a fact about the hub, so a hub kept in sync from two machines needs no per-machine switch. Order: this file, then the hub, then config.local.json.",
   "storeSync": "none",
   "activeSpace": "azure-demo",
-  "_features": "Feature flags. The default scope is the engineer: a flag here (growth, communication, deck, anything a later module adds) is the person's, holds steady across activeOrg, and an org cannot override it -- nothing other than the ADO flow is org-dependent. The exceptions are flags that belong to the ADO core and describe one org's board or store: sprintAwareness lives on orgs[].features. GET /api/env serves the merged view, and the web shell mounts a module only when its flag is true. Off means absent: no route, no nav entry, no card, no chunk.",
+  "_features": "Feature flags. The default scope is the engineer: a flag here (growth, communication, deck, anything a later module adds) is the person's, holds steady across activeSpace, and an org cannot override it -- nothing other than the ADO flow is org-dependent. The exceptions are flags that belong to the ADO core and describe one org's board or store: sprintAwareness lives on spaces[].features. GET /api/env serves the merged view, and the web shell mounts a module only when its flag is true. Off means absent: no route, no nav entry, no card, no chunk.",
   "features": {},
   "_isDemoDismissed": "Hide the shipped demo Spaces (every one marked example: true -- Demo, the GitHub demo, the Azure demo) from the orgs you pick from -- the switcher, Settings, SwitchOrg Status. It is never removed from config, and the org you are IN is always shown. Off here; the Settings drawer's switch sets it.",
   "isDemoDismissed": false,
@@ -475,7 +475,7 @@
         "-Unset": "Remove a local override. The hub's value and the shipped default stand. spaces.<slug> with -Hub un-declares a Space (its folder stays)",
         "-Schema": "What may be set: key, scope, type, allowed values and one line of help. -Schema -AsJson is what the web card's tooltips come from",
         "-AsJson": "Machine-readable output for -List and -Schema -- what GET /api/config and GET /api/config/schema read through the bridge",
-        "-Local": "Send an orgs.<slug>.* write to config.local.json -- this machine's override -- instead of to the hub",
+        "-Local": "Send a spaces.<slug>.* write to config.local.json -- this machine's override -- instead of to the hub",
         "-Hub": "Write, or unset, the hub's own declaration: storeSync, folders.*, or a field of an org in hub.json",
         "-Help": "Show this help"
       },
@@ -483,7 +483,7 @@
         "{cliPrefix}Config",
         "{cliPrefix}Config -Set email=you@example.com",
         "{cliPrefix}Config -Set features.growth=true,activeSpace=acme",
-        "{cliPrefix}Config -Set orgs.acme.status=archive",
+        "{cliPrefix}Config -Set spaces.acme.status=archive",
         "{cliPrefix}Config -Unset email",
         "{cliPrefix}Config -Schema"
       ],
